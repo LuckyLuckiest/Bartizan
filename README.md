@@ -6,7 +6,7 @@ installed on any Keystone-powered server, not just Gangland's.
 
 ## Install
 
-Drop `Bartizan-0.6.1.jar` beside `Keystone-1.13.0.jar` and `NBTAPI.jar` in `/plugins`. Bartizan `depend`s on both
+Drop `Bartizan-0.6.2.jar` beside `Keystone-1.13.0.jar` and `NBTAPI.jar` in `/plugins`. Bartizan `depend`s on both
 Keystone and NBT-API — both must already be installed and enabled, or Bartizan fails to load (Keystone's
 `NbtBridge.detect()` falls back to a no-op accessor when NBT-API is absent, which makes every Bartizan item inert,
 so it is a hard `depend:`, not a `softdepend:`). Soft-depends on `ViaVersion`, `PlaceholderAPI`.
@@ -60,6 +60,10 @@ private ding for the shooter plus the vanilla crit crunch at the target. An exis
 block until it is replaced by hand. Exact trigger release no longer switches off for the whole server when
 ViaBackwards or ViaRewind is installed: it is decided per player through ViaVersion (1.21.2+ clients exact, older
 ones on the fallback); Geyser or Floodgate still switch it off for everyone. See `documentation/migration.md` §17.
+
+0.6.2 fixes a gun hit leaving a player permanently invulnerable (no fall or mob damage) after dying to an NPC and
+respawning: on Paper 1.21 the invulnerable check also reads true for a dead or still-loading player, and the hit
+restored that as the real flag. See `documentation/migration.md` §18.
 
 ## Package map (as-built, 0.5.1)
 

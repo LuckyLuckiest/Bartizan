@@ -661,10 +661,15 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
 		boolean wasInvulnerable = living.isInvulnerable();
 		living.setInvulnerable(false);
+		// BZ-RT-24: on Paper 1.21 isInvulnerable() is derived, not the raw flag - also true for a removed entity (a
+		// player on the death screen) and a player whose client has not loaded since respawn/join. Still true with the
+		// raw flag cleared means the raw flag was never set; restoring that "true" switched it on for good, and the
+		// respawn reuses the same entity, so the player came back immune to fall and mob damage.
+		boolean rawFlag = wasInvulnerable && !living.isInvulnerable();
 		try {
 			living.damage(amount, shooter);
 		} finally {
-			living.setInvulnerable(wasInvulnerable);
+			living.setInvulnerable(rawFlag);
 		}
 	}
 

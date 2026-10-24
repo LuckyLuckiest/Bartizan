@@ -557,3 +557,15 @@ Still on **Keystone 1.13.0**; no `bartizan-api` changes.
   20% (and stops sprinting) while right-click is held. Clients below 1.21.2 lose both components and stay on the
   repeat fallback, unslowed. If the slowdown matters, set `Exact_Release_Detection: false` (the components come off
   every gun on its next rebuild).
+
+## 18. 0.6.1 → 0.6.2 — gun hits no longer leave a player invulnerable (BZ-RT-24)
+
+Still on **Keystone 1.13.0**; no `bartizan-api` changes, no config changes.
+
+- **A player killed by gunfire no longer respawns immune to fall and mob damage.** A weapon hit clears the target's
+  invulnerable flag so it lands, then puts back what `isInvulnerable()` read before. On Paper 1.21 that getter is
+  not the raw flag: it is also true for a removed entity (a player on the death screen) and for a player whose
+  client has not finished loading after a respawn or join. An NPC still firing at a dead or just-respawned player
+  therefore switched the raw flag on, the respawn reuses the same entity, and the flag was saved to `player.dat`.
+  The restore now writes `true` only when the flag reads false once cleared, i.e. only when it really was set.
+  Players already carrying the flag are cleared on their next join by Gangland's join heal (`WaypointTeleport`).
