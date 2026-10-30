@@ -216,6 +216,19 @@ class EffectsSectionParserTest {
 	}
 
 	@Test
+	@DisplayName("legacy reload end sound also fills On_Reload_Cancel, so a slot-switch cancel still plays it")
+	void legacyLowering_reloadEndSoundAlsoPlaysOnCancel() {
+		SoundData sounds = new SoundData();
+		sounds.setReloadDefaultAfter(new SoundEffect(SoundEffect.SoundType.VANILLA, "BLOCK_PISTON_EXTEND", 0.8F, 1.5F));
+
+		EffectsData data = EffectsData.empty();
+		EffectsSectionParser.lowerLegacySounds(sounds, data);
+
+		assertEquals("BLOCK_PISTON_EXTEND", data.forHook(EffectHook.ON_RELOAD_END).get(0).arg("Sound"));
+		assertEquals("BLOCK_PISTON_EXTEND", data.forHook(EffectHook.ON_RELOAD_CANCEL).get(0).arg("Sound"));
+	}
+
+	@Test
 	@DisplayName("legacy sound lowering with both slots set emits exactly one sound spec (custom_sound, never "
 	             + "both) plus the muzzle flash")
 	void legacyLowering_bothSlotsSet_emitsOnlyCustomSound() {
