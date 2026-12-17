@@ -47,7 +47,8 @@ public class AmmunitionItemRefresher implements ItemRefresher {
 			String name = new ItemBuilder(source).getStringTagData(Ammunition.NBT_KEY);
 			if (name != null && !name.isEmpty()) {
 				Ammunition tagged = ammunitionManager.getAmmunition(name);
-				if (tagged != null) return tagged;
+				// identity: a registered name on another material is someone else's item, never rebuilt (H23)
+				if (tagged != null) return tagged.matches(source) ? tagged : null;
 
 				// Tagged with an ammo id that no longer exists in ammunition.yml (renamed/removed) - fail safe
 				// rather than risking a Material+display-name heuristic match onto an unrelated ammo type. The

@@ -516,4 +516,5 @@ internal-only; see `documentation/migration.md` §14 for the consumer-facing sum
 
 Bartizan does not use `keystone-module` — it is a plain Spigot plugin, not a Keystone module host. There is no
 `ModuleLoader`, no `module.yml`, no `Host_Api`, no `Plugins:` descriptor key. `plugin.yml` declares
-`depend: [Keystone]` and `softdepend: [ViaVersion, PlaceholderAPI, NBTAPI]`.
+`depend: [Keystone]` (2.0.0 or newer, checked in `onEnable`) and `softdepend: [ViaVersion, PlaceholderAPI]`. Since
+0.7.0 nothing needs NBT-API: Keystone 2.0.0 stores item tags natively.

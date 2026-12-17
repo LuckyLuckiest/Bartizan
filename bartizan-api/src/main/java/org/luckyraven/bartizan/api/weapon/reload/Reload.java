@@ -372,9 +372,10 @@ public abstract class Reload implements Cloneable {
 	 * NPC path ({@code inventory == null} — NPCs have unlimited supply). Returns {@code null} for {@code
 	 * Ammo_Type: none}.
 	 *
-	 * @param player the player carrying {@code inventory}, or {@code null} for the NPC path — threaded into the
-	 *               probe {@code buildItem} call so placeholder-bearing ammo names match {@code containsAtLeast}
-	 *               the same way {@code WeaponService.hasAmmunition} and every consume site do.
+	 * <p>Carried ammo is found by identity ({@link Ammunition#matches}), so a stack tagged before Keystone 2.0.0
+	 * counts as well (phase H23).
+	 *
+	 * @param player the player carrying {@code inventory}, or {@code null} for the NPC path
 	 */
 	@Nullable
 	protected Ammunition resolveAmmoType(@Nullable PlayerInventory inventory, @Nullable Player player,
@@ -386,10 +387,19 @@ public abstract class Reload implements Cloneable {
 		if (inventory == null) return types.get(0);
 
 		for (Ammunition candidate : types) {
-			if (inventory.containsAtLeast(candidate.buildItem(player, 1), amountNeeded)) return candidate;
+			if (candidate.count(inventory) >= amountNeeded) return candidate;
 		}
 
 		return types.get(0);
+	}
+
+	/**
+	 * Phase H23: converts the stacks of the ammo this run resolved to ({@link Ammunition#migrate}), so stacks tagged
+	 * before Keystone 2.0.0 merge with new ones again. Correctness never depends on it: every count and take is by
+	 * identity. A no-op for the NPC path and {@code Ammo_Type: none}.
+	 */
+	protected void migrateAmmo(@Nullable PlayerInventory inventory) {
+		if (inventory != null && ammunition != null) ammunition.migrate(inventory);
 	}
 
 	/**
@@ -425,6 +435,8 @@ public abstract class Reload implements Cloneable {
 				// session.
 				Ammunition loaded    = ammunition != null ? ammunition : ammunitionData.getAmmoTypes().get(0);
 				ItemStack  toReturn  = loaded.buildItem(player, amount);
+				// convert old stacks of this ammo first, so the returned rounds merge into them (H23)
+				loaded.migrate(inventory);
 				var        leftover = inventory.addItem(toReturn);
 
 				for (ItemStack overflow : leftover.values()) {

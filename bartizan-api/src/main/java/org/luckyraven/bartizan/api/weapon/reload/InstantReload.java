@@ -59,6 +59,7 @@ public class InstantReload extends Reload {
 
 		unloadAmmoIfConfigured(inventory, player, removeAmmunition);
 		setAmmunition(resolveAmmoType(inventory, player, ammunitionData.getConsumeRate()));
+		migrateAmmo(inventory);
 		resetStageTracking();
 
 		// weapons-roadmap.md gate HO: three stages — open (start to the mid sound), insert (mid sound to the
@@ -144,8 +145,7 @@ public class InstantReload extends Reload {
 
 				if (inventory != null && ammoToConsume != null) {
 					// if ammo was lost before or during the reload start (e.g. dropped), abort immediately
-					boolean contains = inventory.containsAtLeast(ammoToConsume.buildItem(player, 1),
-					                                             ammunitionData.getConsumeRate());
+					boolean contains = ammoToConsume.count(inventory) >= ammunitionData.getConsumeRate();
 					if (removeAmmunition && !contains) {
 						stopReloading();
 						return;
@@ -153,7 +153,7 @@ public class InstantReload extends Reload {
 
 					// remove the magazine the moment it's consumed to prevent bugs
 					if (removeAmmunition) {
-						inventory.removeItem(ammoToConsume.buildItem(player, ammunitionData.getConsumeRate()));
+						ammoToConsume.take(inventory, ammunitionData.getConsumeRate());
 					}
 				}
 				// Ammo_Type: none (ammoToConsume == null) — infinite supply, nothing to check/remove.

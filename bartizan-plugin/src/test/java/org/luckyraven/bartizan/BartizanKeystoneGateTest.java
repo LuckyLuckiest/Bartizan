@@ -82,6 +82,19 @@ class BartizanKeystoneGateTest {
 	}
 
 	@Test
+	@DisplayName("the refusal is one line naming both versions, or 'none' when Keystone is absent")
+	void refusalLine() {
+		Plugin keystone = mock(Plugin.class);
+		when(keystone.getDescription()).thenReturn(
+				new PluginDescriptionFile("Keystone", "1.17.1", "org.luckyraven.keystone.KeystonePlugin"));
+
+		assertEquals("Bartizan 0.7.0 needs Keystone 2.0.0 or newer, found 1.17.1. It stays disabled.",
+		             Bartizan.keystoneVersionRefusal("0.7.0", keystone));
+		assertEquals("Bartizan 0.7.0 needs Keystone 2.0.0 or newer, found none. It stays disabled.",
+		             Bartizan.keystoneVersionRefusal("0.7.0", null));
+	}
+
+	@Test
 	@DisplayName("plugin.yml no longer depends on NBTAPI, only on Keystone")
 	void descriptorDropsNbtApi() throws Exception {
 		try (InputStream in = Bartizan.class.getClassLoader().getResourceAsStream("plugin.yml")) {

@@ -12,9 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  * BZ-NU-02: {@code dependencyHandler()}/the inner {@code Dependency} class always called {@code validate(null)},
  * so {@code Dependency.validate}'s {@code if (runnable != null) runnable.run();} branch was permanently dead, yet
  * it still logged "Found X, linking..." and "Linked X" for every soft dependency present on the server - a
- * misleading pair of log lines describing a link that never happened. Both were dead weight (NBTAPI is a hard
- * {@code plugin.yml} depend routed through this soft-dependency helper besides) and are deleted outright rather
- * than kept for a log line nothing needs.
+ * misleading pair of log lines describing a link that never happened. Both were dead weight (NBTAPI, then a hard
+ * {@code plugin.yml} depend, was routed through this soft-dependency helper besides; since 0.7.0 it is not a
+ * dependency at all) and are deleted outright rather than kept for a log line nothing needs.
  */
 class BartizanSoftDependencyTest {
 
