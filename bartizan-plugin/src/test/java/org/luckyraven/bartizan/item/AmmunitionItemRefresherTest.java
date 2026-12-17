@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
+import org.luckyraven.bartizan.api.support.ItemTagFake;
 import org.luckyraven.bartizan.support.PerStackNbtAccessor;
 import org.luckyraven.keystone.item.ItemBuilder;
 import org.luckyraven.keystone.item.nbt.NbtBridge;
@@ -77,6 +78,29 @@ class AmmunitionItemRefresherTest {
 		when(source.getType()).thenReturn(Material.IRON_INGOT);
 		when(source.getAmount()).thenReturn(1);
 		new ItemBuilder(source).addTag(Ammunition.NBT_KEY, "rifle_ammo");
+
+		AmmunitionItemRefresher refresher = new AmmunitionItemRefresher(manager);
+
+		assertFalse(refresher.canRefresh(source));
+		assertNull(refresher.refresh(source, null));
+	}
+
+	@Test
+	@DisplayName("H23 (T-21): a non-text ammo tag never falls through to the Material+name heuristic")
+	void nonTextAmmoTag_doesNotFallThroughToHeuristicMatch() {
+		NbtBridge.install(new ItemTagFake()); // answers getString like the native accessor: "" for a non-text value
+		Ammunition rifle = new Ammunition("rifle_ammo", "&7Rifle", Material.COAL, 0, List.of());
+		manager.register("rifle_ammo", rifle);
+
+		ItemStack source = mock(ItemStack.class);
+		ItemMeta  meta   = mock(ItemMeta.class);
+		when(source.getType()).thenReturn(Material.COAL);
+		when(source.getAmount()).thenReturn(1);
+		when(source.getItemMeta()).thenReturn(meta);
+		when(meta.hasDisplayName()).thenReturn(true);
+		when(meta.getDisplayName()).thenReturn(ChatUtil.color(rifle.getDisplayName()));
+		// another plugin's item: an int under the generic name "ammo", reads as "" through getString
+		new ItemBuilder(source).addTag(Ammunition.NBT_KEY, 7);
 
 		AmmunitionItemRefresher refresher = new AmmunitionItemRefresher(manager);
 
