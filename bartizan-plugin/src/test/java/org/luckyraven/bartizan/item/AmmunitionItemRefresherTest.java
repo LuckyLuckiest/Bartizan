@@ -68,4 +68,20 @@ class AmmunitionItemRefresherTest {
 		assertNull(refresher.refresh(source, null), "refresh() must not substitute the unrelated ammo type either");
 	}
 
+	@Test
+	@DisplayName("H23 (T-21): a foreign item whose ammo tag names a registered type on another material is left alone")
+	void registeredNameOnOtherMaterial_isNotRefreshed() {
+		manager.register("rifle_ammo", new Ammunition("rifle_ammo", "&7Rifle", Material.COAL, 0, List.of()));
+
+		ItemStack source = mock(ItemStack.class);
+		when(source.getType()).thenReturn(Material.IRON_INGOT);
+		when(source.getAmount()).thenReturn(1);
+		new ItemBuilder(source).addTag(Ammunition.NBT_KEY, "rifle_ammo");
+
+		AmmunitionItemRefresher refresher = new AmmunitionItemRefresher(manager);
+
+		assertFalse(refresher.canRefresh(source));
+		assertNull(refresher.refresh(source, null));
+	}
+
 }

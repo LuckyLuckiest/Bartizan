@@ -8,10 +8,13 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
 import org.luckyraven.bartizan.api.event.WeaponReloadCompleteEvent;
+import org.luckyraven.bartizan.api.support.FakePlayerInventory;
+import org.luckyraven.bartizan.api.support.ItemTagFake;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
@@ -20,6 +23,7 @@ import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadStagesData;
 import org.luckyraven.bartizan.api.weapon.dto.SoundData;
+import org.luckyraven.keystone.item.nbt.NbtBridge;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -56,6 +60,11 @@ import static org.mockito.Mockito.when;
  */
 @DisplayName("Reload — staged reload / Phase 2 resume (gate HO)")
 class ReloadStageResumeTest {
+
+	@AfterEach
+	void resetTags() {
+		NbtBridge.reset();
+	}
 
 	// --- Resume-window maths -------------------------------------------------------------------------------------
 
@@ -242,9 +251,11 @@ class ReloadStageResumeTest {
 	@DisplayName("resume recorded at/past the close stage starts a fresh reload from open, consuming the "
 	             + "magazine exactly once")
 	void instant_resumeAtCloseStage_startsFreshReloadFromOpen_consumesMagazineOnce() {
-		Ammunition mockAmmo     = mock(Ammunition.class);
-		ItemStack  magazineItem = mock(ItemStack.class);
-		when(mockAmmo.buildItem(any(), anyInt())).thenReturn(magazineItem);
+		// a real Ammunition (identity matching runs, H23) whose buildItem skips item meta
+		Ammunition mockAmmo = spy(new Ammunition("mag", "&7Mag", Material.COAL, 0, List.of()));
+		doReturn(mock(ItemStack.class)).when(mockAmmo).buildItem(any(), anyInt());
+		ItemTagFake tags = new ItemTagFake();
+		NbtBridge.install(tags);
 
 		AmmunitionData ammunitionData = new AmmunitionData(mockAmmo, 6, 1, 6);
 		ReloadData     reloadData     = ReloadData.builder().cooldown(4).type(ReloadType.getType("instant"))
@@ -255,10 +266,11 @@ class ReloadStageResumeTest {
 		InstantReload   reload    = weaponStillInInventory(new InstantReload(weapon, mockAmmo));
 		JavaPlugin      plugin    = mock(JavaPlugin.class);
 		Player          player    = mock(Player.class);
-		PlayerInventory inventory = mock(PlayerInventory.class);
+		ItemStack[]     slots     = FakePlayerInventory.slots();
+		slots[0] = mock(ItemStack.class); // the weapon
+		slots[2] = tags.tag(new ItemStack(Material.COAL, 10), Ammunition.NBT_KEY, "mag");
+		PlayerInventory inventory = FakePlayerInventory.of(slots);
 		when(player.getInventory()).thenReturn(inventory);
-		when(inventory.containsAtLeast(any(), anyInt())).thenReturn(true);
-		when(inventory.getItem(0)).thenReturn(mock(ItemStack.class));
 
 		weapon.setCurrentMagCapacity(0);
 
@@ -298,7 +310,7 @@ class ReloadStageResumeTest {
 			callbacks.get(3).accept(timerMock); // close - completes
 		}
 
-		verify(inventory, times(1)).removeItem(magazineItem);
+		assertEquals(9, slots[2].getAmount(), "exactly one magazine (Consume_Rate 1) taken");
 		assertEquals(6, weapon.getCurrentMagCapacity(), "Unload_Ammo_On_Reload zeroed the magazine expecting "
 		             + "the fresh restart's insert stage to re-fill it, not leave the gun empty");
 		assertFalse(reload.isReloading());
