@@ -206,7 +206,8 @@ class ReloadStageResumeTest {
 		Player          player    = mock(Player.class);
 		PlayerInventory inventory = mock(PlayerInventory.class);
 		when(player.getInventory()).thenReturn(inventory);
-		// containsAtLeast defaults to false (Mockito) - simulates the magazine item having gone missing mid-reload.
+		// the mocked Ammunition counts nothing in the inventory - simulates the magazine item having gone missing
+		// mid-reload.
 
 		List<Consumer<SequenceTimer>> callbacks   = new ArrayList<>();
 		List<Event>                   firedEvents = new ArrayList<>();

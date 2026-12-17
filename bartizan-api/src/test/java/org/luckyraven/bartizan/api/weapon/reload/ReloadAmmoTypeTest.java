@@ -43,10 +43,9 @@ import static org.mockito.Mockito.when;
  * InstantReload} against a bare {@link MeleeWeapon} fixture — both methods live on the shared {@code Reload} base
  * class and don't care which concrete reload type or weapon category calls them.
  *
- * <p>{@code Ammunition} is mocked (rather than built from the real class) so {@code buildItem}'s NBT-tagging path
- * — which needs a live NBT-API provider outside a plain unit test — never runs; only the identity of which
- * configured {@code Ammunition} gets picked, and the plain {@code ItemStack} its stubbed {@code buildItem} hands
- * back, matter here.
+ * <p>{@code Ammunition} is a spied real instance: identity matching ({@code matches}, phase H23) runs for real against
+ * an {@link org.luckyraven.bartizan.api.support.ItemTagFake}, while {@code buildItem} is stubbed because building a
+ * real stack needs item meta, which a unit test has no server for.
  */
 @DisplayName("Reload — resolveAmmoType / unloadAmmoIfConfigured")
 class ReloadAmmoTypeTest {

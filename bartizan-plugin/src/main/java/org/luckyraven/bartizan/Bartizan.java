@@ -29,7 +29,8 @@ public final class Bartizan extends JavaPlugin {
 
 	@Override
 	public void onEnable() {
-		// H23: the first statement, before anything Keystone 1.x lacks is touched. Bukkit calls only.
+		// H23: the first statement, before anything Keystone 1.x lacks is touched. Bukkit calls only, plus the class's
+		// Keystone log field, which every Keystone 1.x has as well.
 		String refusal = keystoneVersionRefusal(getDescription().getVersion(),
 		                                        getServer().getPluginManager().getPlugin("Keystone"));
 		if (refusal != null) {

@@ -601,10 +601,13 @@ Keystone 2.0.0 stores custom item tags in the item's `PersistentDataContainer` i
   and new stacks merge into one again; changed slots are written back. Rounds handed back by
   `Unload_Ammo_On_Reload` are converted the same way first. A stack is converted only after its `ammo` value named a
   registered ammunition on the right material: an `ammo` tag of another plugin (an int, an unknown name, a known
-  name on another material) is never counted, consumed, converted or refreshed.
+  name on another material) is never counted, consumed, converted or refreshed, and Bartizan's item vocabulary no
+  longer claims it as ammunition (before, any stack with an `ammo` tag was described as Bartizan ammunition).
 - **Until converted, old and new ammo do not merge** in an inventory (a fresh `/btz ammo give` lands in its own
   slot). Nothing is lost; the next reload merges them.
 - **`Extra_Tags`:** a name Keystone cannot store (over 246 characters once encoded) is reported at load as
   `wearable.extra_tag_name` and skipped; the wearable's other tags still work.
+- **Not converted:** old throwable stacks (grenades) are not converted by a reload; until each of their tags has
+  been rewritten they do not merge with newly given ones. They still work.
 - **New API (`bartizan-api`):** `Ammunition.matches(ItemStack)`, `count(Inventory)`, `take(Inventory, int)` and
   `migrate(Inventory)`; `Reload.migrateAmmo(PlayerInventory)` (protected).
