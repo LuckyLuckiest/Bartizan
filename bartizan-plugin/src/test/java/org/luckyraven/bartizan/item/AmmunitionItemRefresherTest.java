@@ -17,8 +17,10 @@ import org.luckyraven.keystone.util.ChatUtil;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -70,8 +72,8 @@ class AmmunitionItemRefresherTest {
 	}
 
 	@Test
-	@DisplayName("H23 (T-21): a foreign item whose ammo tag names a registered type on another material is left alone")
-	void registeredNameOnOtherMaterial_isNotRefreshed() {
+	@DisplayName("H23 (T-21): an ammo tag naming a registered type on another material is still rebuilt to the config")
+	void registeredNameOnOtherMaterial_isRefreshed() {
 		manager.register("rifle_ammo", new Ammunition("rifle_ammo", "&7Rifle", Material.COAL, 0, List.of()));
 
 		ItemStack source = mock(ItemStack.class);
@@ -81,8 +83,8 @@ class AmmunitionItemRefresherTest {
 
 		AmmunitionItemRefresher refresher = new AmmunitionItemRefresher(manager);
 
-		assertFalse(refresher.canRefresh(source));
-		assertNull(refresher.refresh(source, null));
+		assertTrue(refresher.canRefresh(source));
+		assertEquals(Material.COAL, refresher.refresh(source, null).getType());
 	}
 
 	@Test

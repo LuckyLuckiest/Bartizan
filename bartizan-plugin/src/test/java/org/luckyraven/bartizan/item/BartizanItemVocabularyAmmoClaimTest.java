@@ -87,11 +87,16 @@ class BartizanItemVocabularyAmmoClaimTest {
 	}
 
 	@Test
-	@DisplayName("an int tag, an unknown name and a known name on another material are not claimed")
+	@DisplayName("an int tag and an unknown name are not claimed")
 	void foreignAmmoTagsNotClaimed() {
 		assertFalse(ammoClaim.test(stack(Material.COAL, 7)));
 		assertFalse(ammoClaim.test(stack(Material.COAL, "other_plugin_ammo")));
-		assertFalse(ammoClaim.test(stack(Material.IRON_INGOT, "rifle_ammo")));
+	}
+
+	@Test
+	@DisplayName("a registered name on another material is still claimed, as in 0.6.2")
+	void registeredNameOnOtherMaterialClaimed() {
+		assertTrue(ammoClaim.test(stack(Material.IRON_INGOT, "rifle_ammo")));
 	}
 
 	private ItemStack stack(Material material, Object ammoTag) {

@@ -601,8 +601,15 @@ Keystone 2.0.0 stores custom item tags in the item's `PersistentDataContainer` i
   and new stacks merge into one again; changed slots are written back. Rounds handed back by
   `Unload_Ammo_On_Reload` are converted the same way first. A stack is converted only after its `ammo` value named a
   registered ammunition on the right material: an `ammo` tag of another plugin (an int, an unknown name, a known
-  name on another material) is never counted, consumed, converted or refreshed, and Bartizan's item vocabulary no
-  longer claims it as ammunition (before, any stack with an `ammo` tag was described as Bartizan ammunition).
+  name on another material) is never counted, consumed or converted. The item refresher still rebuilds a stack whose
+  `ammo` tag names a registered ammunition on another material (a shop entry saved before a `Material` change) to
+  the current config, as in 0.6.2. Bartizan's item vocabulary no longer claims a stack whose `ammo` tag names no
+  registered ammunition (before, any stack with an `ammo` tag was described as Bartizan ammunition).
+- **Known limit:** matching is by identity, not by name or lore, so ammo survives config changes to either. A foreign
+  item on the same material whose generic `ammo` tag equals a Bartizan ammunition name (for example another plugin's
+  prize item tagged `ammo=shell` on `IRON_NUGGET`) is therefore counted and consumed by a reload, and a reload's
+  conversion moves its `ammo` tag from the root into Keystone's `keystone:` namespace, where the other plugin no
+  longer reads it. Avoid giving another plugin's items an `ammo` tag naming a Bartizan ammunition.
 - **Until converted, old and new ammo do not merge** in an inventory (a fresh `/btz ammo give` lands in its own
   slot). Nothing is lost; the next reload merges them.
 - **`Extra_Tags`:** a name Keystone cannot store (over 246 characters once encoded) is reported at load as
