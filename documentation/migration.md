@@ -580,7 +580,5 @@ Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config ch
   `WeaponRayTargetHitEvent` with the damage a non-living entity would take there and ends the ray: no penetration,
   ricochet, `WeaponRaytraceImpactEvent` or `impactHandler` for it. See `documentation/bartizan-api.md`, "0.6.3 API
   delta".
-- **Without a provider nothing changes**, with one exception: a gravity shot now ends its drop arc at every
-  entity that stops it, not only at a living entity that took the damage. Before, the arc carried on through the
-  entity when it was non-living, when a listener cancelled its `WeaponRaytraceImpactEvent`, or when the damage was
-  blocked.
+- **Without a provider nothing changes.** A gravity shot ends its drop arc on a target it hits; every other shot,
+  a gravity shot on a non-living entity included, keeps its 0.6.2 path.

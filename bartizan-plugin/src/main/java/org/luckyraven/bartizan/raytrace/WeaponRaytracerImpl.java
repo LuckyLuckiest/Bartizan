@@ -48,10 +48,12 @@ import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.keystone.bean.BeanLifecycle;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Unified server-side raytracer used by every weapon action (gun, incendiary, biological, melee, throwable). Decouples
@@ -100,6 +102,10 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	private final Random               random;
 	// Provider classes already warned about, so a provider that throws on every step logs once (main thread only).
 	private final Set<Class<?>>        warnedProviders = new HashSet<>();
+	// Contexts whose ray ended on a provider target, so only those stop the gravity arc and a shot with no provider
+	// behaves as on 0.6.2. Weak keys: a stepped projectile's context is dropped without cleanup. RaytraceContext
+	// keeps Object identity equals, so this is an identity set (main thread only).
+	private final Set<RaytraceContext> endedOnTarget   = Collections.newSetFromMap(new WeakHashMap<>());
 
 	public WeaponRaytracerImpl(WearableService wearableService, BlockDamageManager blockDamageManager,
 	                           WeaponVisualSpawner visualSpawner, EffectRunner effectRunner) {
@@ -229,9 +235,9 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		// guards against the entity-hit branch below now also zeroing remaining (gate HI part b) — without it, a
 		// gravity gun that lands a direct hit within its effective range would incorrectly keep extending the
 		// arc past the entity it just hit.
-		// !isTerminalHit(): a ray target hit (0.6.3) also zeroes remaining without setting hitEntity, and so does a
-		// non-penetrating hit on a non-living entity — neither may arc on past what it hit.
-		if (request.getGravity() > 0 && ctx.getRemaining() <= 0 && !ctx.isHitEntity() && !ctx.isTerminalHit()) {
+		// endedOnTarget: a ray target hit (0.6.3) also zeroes remaining without setting hitEntity, and may not arc on
+		// past what it hit. Only target hits: every other shot keeps its 0.6.2 path.
+		if (request.getGravity() > 0 && ctx.getRemaining() <= 0 && !ctx.isHitEntity() && !endedOnTarget.contains(ctx)) {
 			extendWithGravity(ctx);
 		}
 
@@ -315,7 +321,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			// non-penetrating entity hit (which also zeroes remaining, see advanceRay) reads as a miss here and the
 			// arc keeps extending straight through the entity, re-running handleEntityImpact on later segments
 			// (HI-b review #2).
-			if (ctx.getRemaining() > 0.02 || ctx.isHitEntity() || ctx.isTerminalHit()) {
+			if (ctx.getRemaining() > 0.02 || ctx.isHitEntity() || endedOnTarget.contains(ctx)) {
 				break;
 			}
 
@@ -387,6 +393,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 					request.getWeapon(), shooter, target, impactPt, nonLivingDamage(ctx)));
 			ctx.setRemaining(0);
 			ctx.setTerminalHit(true);
+			endedOnTarget.add(ctx);
 			return false;
 		}
 
