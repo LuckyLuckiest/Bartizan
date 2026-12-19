@@ -91,12 +91,16 @@ class WeaponRaytracerTargetTest {
 	}
 
 	private RaytraceRequest request(double gravity) {
+		return request(gravity, 64);
+	}
+
+	private RaytraceRequest request(double gravity, double maxDistance) {
 		return RaytraceRequest.builder()
 		                      .shooter(mock(LivingEntity.class))
 		                      .weapon(weapon)
 		                      .origin(new Location(world, 0, 0, 0))
 		                      .direction(new Vector(1, 0, 0))
-		                      .maxDistance(64)
+		                      .maxDistance(maxDistance)
 		                      .gravity(gravity)
 		                      .build();
 	}
@@ -390,14 +394,24 @@ class WeaponRaytracerTargetTest {
 	}
 
 	@Test
-	@DisplayName("a gravity shot ends on the target instead of arcing on past it")
+	@DisplayName("a gravity shot ends on the target, in range or on the drop arc, instead of flying on past it")
 	void gravityShot_endsOnTarget() {
 		modifiers(new ModifiersData());
 
-		withProviders(() -> raytracer().fireInstant(request(0.5)), targetAt(6, "t"));
+		for (double maxDistance : new double[] {64, 4}) {
+			events.clear();
+			double[]          furthestAsked = {0};
+			RayTargetProvider provider      = (request, origin, direction, max) -> {
+				furthestAsked[0] = Math.max(furthestAsked[0], origin.getX());
+				return new RayTarget("t", Math.max(0, 6 - origin.getX()));
+			};
 
-		assertEquals(1, events.size());
-		assertEquals(1, targetEvents().size());
+			withProviders(() -> raytracer().fireInstant(request(0.5, maxDistance)), provider);
+
+			assertEquals(1, events.size(), "max " + maxDistance);
+			assertEquals(1, targetEvents().size(), "max " + maxDistance);
+			assertTrue(furthestAsked[0] <= 6, "the ray went on past the target from x=" + furthestAsked[0]);
+		}
 	}
 
 	@Test

@@ -484,7 +484,8 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			try {
 				target = provider.trace(ctx.getRequest(), ctx.getCurrentOrigin().clone(), ctx.getCurrentDir().clone(),
 				                        scanDist);
-			} catch (RuntimeException exception) {
+			} catch (RuntimeException | LinkageError exception) {
+				// LinkageError too: a provider compiled against another API level must not kill the shot.
 				if (warnedProviders.add(provider.getClass())) {
 					log.warn("Ray target provider " + provider.getClass().getName() + " threw; it is skipped for "
 					         + "that step (logged once per provider class)", exception);
