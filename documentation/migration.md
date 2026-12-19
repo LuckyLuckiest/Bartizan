@@ -569,3 +569,17 @@ Still on **Keystone 1.13.0**; no `bartizan-api` changes, no config changes.
   therefore switched the raw flag on, the respawn reuses the same entity, and the flag was saved to `player.dat`.
   The restore now writes `true` only when the flag reads false once cleared, i.e. only when it really was set.
   Players already carrying the flag are cleared on their next join by Gangland's join heal (`WaypointTeleport`).
+
+## 19. 0.6.2 → 0.6.3 — ray targets from other plugins
+
+Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config changes.
+
+- **Another plugin can give a bullet something to hit.** A plugin whose targets are neither Bukkit entities nor
+  blocks registers a `RayTargetProvider` on the ServicesManager. Bartizan asks every provider at each step of every
+  ray; the nearest of entity, target and block wins (ties: entity, then target, then block). A target hit fires
+  `WeaponRayTargetHitEvent` with the damage a non-living entity would take there and ends the ray: no penetration,
+  ricochet, `WeaponRaytraceImpactEvent` or `impactHandler` for it. See `documentation/bartizan-api.md`, "0.6.3 API
+  delta".
+- **Without a provider nothing changes**, with one exception: a gravity shot that ends on a non-living entity
+  without piercing it no longer continues its drop arc past that entity (the arc already stopped for living
+  entities).

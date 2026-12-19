@@ -6,7 +6,7 @@ installed on any Keystone-powered server, not just Gangland's.
 
 ## Install
 
-Drop `Bartizan-0.6.2.jar` beside `Keystone-1.13.0.jar` and `NBTAPI.jar` in `/plugins`. Bartizan `depend`s on both
+Drop `Bartizan-0.6.3.jar` beside `Keystone-1.13.0.jar` and `NBTAPI.jar` in `/plugins`. Bartizan `depend`s on both
 Keystone and NBT-API — both must already be installed and enabled, or Bartizan fails to load (Keystone's
 `NbtBridge.detect()` falls back to a no-op accessor when NBT-API is absent, which makes every Bartizan item inert,
 so it is a hard `depend:`, not a `softdepend:`). Soft-depends on `ViaVersion`, `PlaceholderAPI`.
@@ -65,6 +65,10 @@ ones on the fallback); Geyser or Floodgate still switch it off for everyone. See
 respawning: on Paper 1.21 the invulnerable check also reads true for a dead or still-loading player, and the hit
 restored that as the real flag. See `documentation/migration.md` §18.
 
+0.6.3 lets another plugin give a bullet something to hit that is neither an entity nor a block: register a
+`RayTargetProvider` on the ServicesManager, and a hit on its target fires `WeaponRayTargetHitEvent` and ends the
+ray. Additive only; without a provider nothing changes. See `documentation/migration.md` §19.
+
 ## Package map (as-built, 0.5.1)
 
 ```
@@ -77,10 +81,12 @@ bartizan-api   org.luckyraven.bartizan.api                    BartizanApi
                                                                 WeaponReloadEvent/Start/Complete, WeaponReloadStageEvent (gate HO),
                                                                 WeaponChangeSelectiveFireEvent,
                                                                 WeaponChargeLevelEvent, WeaponBeamFireEvent,
-                                                                WeaponStatusApplyEvent, WeaponStatusExpireEvent
+                                                                WeaponStatusApplyEvent, WeaponStatusExpireEvent,
+                                                                WeaponRayTargetHitEvent (0.6.3)
                                        .item                   WeaponItemApi, AttributeModifiers
                                        .npc                    NpcWeaponFactory, NpcWeaponController
-                                       .raytrace                WeaponRaytracer, RaytraceContext, RaytraceRequest, WeaponVisualSpawner
+                                       .raytrace                WeaponRaytracer, RaytraceContext, RaytraceRequest, WeaponVisualSpawner,
+                                                                RayTargetProvider, RayTarget (0.6.3)
                                        .weapon                 Weapon + 6 subclasses (incl. BeamWeapon), WeaponType, ThrowableType,
                                                                 SelectiveFire, WeaponTag, ProjectileType, ProjectileState, WeaponCatalog,
                                                                 BodyZone (gate HK), SkinState (gate HJ)

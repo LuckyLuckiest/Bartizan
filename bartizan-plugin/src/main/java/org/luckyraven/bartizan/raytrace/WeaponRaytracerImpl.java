@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.raytrace;
 
 import com.cryptomorin.xseries.XAttribute;
+import lombok.CustomLog;
 import com.cryptomorin.xseries.particles.XParticle;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
@@ -8,6 +9,7 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.*;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
@@ -25,6 +27,7 @@ import org.luckyraven.bartizan.api.weapon.dto.SoundData;
 import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent.DamageKind;
+import org.luckyraven.bartizan.api.event.WeaponRayTargetHitEvent;
 import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
 import org.luckyraven.bartizan.api.weapon.modifiers.DamageMath;
@@ -35,6 +38,8 @@ import org.luckyraven.bartizan.api.weapon.modifiers.action.TracerModifier;
 import org.luckyraven.bartizan.api.weapon.ProjectileState;
 import org.luckyraven.bartizan.api.weapon.BodyZone;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.raytrace.RayTarget;
+import org.luckyraven.bartizan.api.raytrace.RayTargetProvider;
 import org.luckyraven.bartizan.api.raytrace.RaytraceContext;
 import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
@@ -42,8 +47,11 @@ import org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.keystone.bean.BeanLifecycle;
 
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * Unified server-side raytracer used by every weapon action (gun, incendiary, biological, melee, throwable). Decouples
@@ -69,6 +77,7 @@ import java.util.Random;
  * {@code isRaytraceDamageInProgress()}/{@code setRaytraceDamageInProgress(boolean)} ThreadLocal flag lives on the
  * interface itself now (static members), not on this class.
  */
+@CustomLog
 public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 
 	/**
@@ -89,6 +98,8 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	private final WeaponVisualSpawner  visualSpawner;
 	private final EffectRunner         effectRunner;
 	private final Random               random;
+	// Provider classes already warned about, so a provider that throws on every step logs once (main thread only).
+	private final Set<Class<?>>        warnedProviders = new HashSet<>();
 
 	public WeaponRaytracerImpl(WearableService wearableService, BlockDamageManager blockDamageManager,
 	                           WeaponVisualSpawner visualSpawner, EffectRunner effectRunner) {
@@ -218,7 +229,9 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		// guards against the entity-hit branch below now also zeroing remaining (gate HI part b) — without it, a
 		// gravity gun that lands a direct hit within its effective range would incorrectly keep extending the
 		// arc past the entity it just hit.
-		if (request.getGravity() > 0 && ctx.getRemaining() <= 0 && !ctx.isHitEntity()) {
+		// !isTerminalHit(): a ray target hit (0.6.3) also zeroes remaining without setting hitEntity, and so does a
+		// non-penetrating hit on a non-living entity — neither may arc on past what it hit.
+		if (request.getGravity() > 0 && ctx.getRemaining() <= 0 && !ctx.isHitEntity() && !ctx.isTerminalHit()) {
 			extendWithGravity(ctx);
 		}
 
@@ -302,7 +315,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			// non-penetrating entity hit (which also zeroes remaining, see advanceRay) reads as a miss here and the
 			// arc keeps extending straight through the entity, re-running handleEntityImpact on later segments
 			// (HI-b review #2).
-			if (ctx.getRemaining() > 0.02 || ctx.isHitEntity()) {
+			if (ctx.getRemaining() > 0.02 || ctx.isHitEntity() || ctx.isTerminalHit()) {
 				break;
 			}
 
@@ -362,6 +375,20 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		double entityDist = entityHit != null ?
 		                    entityHit.getHitPosition().distance(ctx.getCurrentOrigin().toVector()) :
 		                    Double.POSITIVE_INFINITY;
+
+		// Other plugins' targets (0.6.3): nearest wins, ties go entity, then target, then block. A target hit ends
+		// the ray outright — no penetration, ricochet, entity/block impact or impactHandler for this step.
+		RayTarget target = nearestRayTarget(ctx, scanDist);
+		if (target != null && target.distance() < entityDist && target.distance() <= blockDist) {
+			Location impactPt = ctx.getCurrentOrigin().clone()
+			                       .add(ctx.getCurrentDir().clone().multiply(target.distance()));
+			ctx.getTracerSegments().add(impactPt);
+			Bukkit.getPluginManager().callEvent(new WeaponRayTargetHitEvent(
+					request.getWeapon(), shooter, target, impactPt, nonLivingDamage(ctx)));
+			ctx.setRemaining(0);
+			ctx.setTerminalHit(true);
+			return false;
+		}
 
 		// Entity hit takes precedence on ties — a body in front of a wall takes the shot.
 		if (entityHit != null && entityDist <= blockDist) {
@@ -435,6 +462,50 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 				ctx.getCurrentOrigin().clone().add(ctx.getCurrentDir().clone().multiply(scanDist)));
 		ctx.setRemaining(0);
 		return false;
+	}
+
+	/**
+	 * Asks every {@link RayTargetProvider} on the ServicesManager for its nearest target on this step, read fresh on
+	 * every call so providers may come and go at any time. Null with no server (unit tests), no providers, or no
+	 * answer within {@code scanDist}. A provider that throws is skipped for this step and warned about once per class.
+	 */
+	@Nullable
+	private RayTarget nearestRayTarget(RaytraceContext ctx, double scanDist) {
+		if (Bukkit.getServer() == null) {
+			return null;
+		}
+		Collection<RegisteredServiceProvider<RayTargetProvider>> registrations =
+				Bukkit.getServicesManager().getRegistrations(RayTargetProvider.class);
+
+		RayTarget nearest = null;
+		for (RegisteredServiceProvider<RayTargetProvider> registration : registrations) {
+			RayTargetProvider provider = registration.getProvider();
+			RayTarget         target;
+			try {
+				target = provider.trace(ctx.getRequest(), ctx.getCurrentOrigin().clone(), ctx.getCurrentDir().clone(),
+				                        scanDist);
+			} catch (RuntimeException exception) {
+				if (warnedProviders.add(provider.getClass())) {
+					log.warn("Ray target provider " + provider.getClass().getName() + " threw; it is skipped for "
+					         + "that step (logged once per provider class)", exception);
+				}
+				continue;
+			}
+			if (target != null && target.distance() <= scanDist
+			    && (nearest == null || target.distance() < nearest.distance())) {
+				nearest = target;
+			}
+		}
+		return nearest;
+	}
+
+	/**
+	 * The damage a non-living entity takes: armor, wearables and hit zones skipped, flat damage still applied so
+	 * vehicle hits see the configured bonus, floored at zero. Shared with {@link WeaponRayTargetHitEvent}.
+	 */
+	private static double nonLivingDamage(RaytraceContext ctx) {
+		return Math.max(0.0, ModifierHandler.applyFlatDamage(ctx.getState().getCurrentDamage(),
+		                                                     ctx.getRequest().getWeapon()));
 	}
 
 	/**
@@ -517,9 +588,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 				damage *= DamageMath.percentMultiplier(damageModifierPercent(living));
 			}
 		} else {
-			// Non-living: skip armor / wearable / headshot. Flat damage still applies so vehicle hits
-			// see the configured bonus.
-			damage = ModifierHandler.applyFlatDamage(damage, weapon);
+			damage = nonLivingDamage(ctx);
 		}
 
 		// Additive negative deltas (dropoff, zone, wearable reduction) can sum below zero; a negative damage
