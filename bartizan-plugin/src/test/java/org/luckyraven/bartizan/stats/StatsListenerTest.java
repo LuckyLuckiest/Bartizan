@@ -22,7 +22,6 @@ import org.luckyraven.bartizan.status.StatusEffectService;
 import org.luckyraven.bartizan.weapon.WeaponManager;
 import org.mockito.MockedStatic;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 
 import java.lang.reflect.Field;
 import java.util.Optional;
@@ -44,7 +43,7 @@ import static org.mockito.Mockito.when;
  * BZ-HU-04 review: a Citizens player-NPC raises {@code PlayerDeathEvent} too, so the unconditional death count wrote
  * a stats file for every dying NPC's random uuid. {@code isNpc} is stubbed: {@code NpcSupport} needs Citizens.
  */
-@DisplayName("StatsListener - deaths")
+@DisplayName("StatsListener - damage and deaths")
 class StatsListenerTest {
 
 	@AfterEach
