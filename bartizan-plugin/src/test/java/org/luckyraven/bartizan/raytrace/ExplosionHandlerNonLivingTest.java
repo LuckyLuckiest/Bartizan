@@ -1,28 +1,18 @@
 package org.luckyraven.bartizan.raytrace;
 
 import org.bukkit.Bukkit;
-import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
-import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
-import org.bukkit.entity.ExperienceOrb;
-import org.bukkit.entity.Item;
-import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.Event;
 import org.bukkit.persistence.PersistentDataContainer;
-import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BoundingBox;
-import org.bukkit.util.RayTraceResult;
-import org.bukkit.util.Vector;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,7 +27,6 @@ import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
 import org.luckyraven.bartizan.api.weapon.dto.ThrowableData;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
-import org.luckyraven.bartizan.api.weapon.modifiers.ExplosionMath;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.weapon.WeaponService;
@@ -56,21 +45,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 0.6.3 owner ruling: a blast reaches non-living entities (a minecart car) as a bullet does, with the shape,
- * line-of-sight and falloff a living victim gets, and fires one {@link DamageKind#EXPLOSION}
- * {@link WeaponEntityDamageEvent} each. Bartizan's own visuals and kinds a bullet should not stop on get nothing.
+ * Review R2 (0.6.3): car balance stays as in 0.6.2 until the owner rules on it. A rocket's blast fires nothing for a
+ * non-living entity; a grenade fires one full-damage {@link DamageKind#EXPLOSION} {@link WeaponEntityDamageEvent} for
+ * each non-living entity in range before its blast, as it did in 0.6.2. A living victim is unchanged.
  */
 @DisplayName("ExplosionHandler.explode - non-living entities in the blast")
 class ExplosionHandlerNonLivingTest {
@@ -131,88 +118,10 @@ class ExplosionHandlerNonLivingTest {
 		             .toList();
 	}
 
-	private void cover() {
-		when(world.rayTraceBlocks(any(Location.class), any(Vector.class), anyDouble(), any(FluidCollisionMode.class),
-		                          anyBoolean()))
-				.thenReturn(new RayTraceResult(new Vector(1, 64, 0), mock(Block.class), BlockFace.WEST));
-	}
-
 	@Test
-	@DisplayName("a minecart 2 blocks out: one EXPLOSION event with the falloff a living victim there gets")
-	void minecartInRange_oneExplosionEvent() {
-		Minecart cart = entity(Minecart.class, 2);
-
-		explode(data(ExplosionData.Exposure.DISTANCE), cart);
-
-		List<WeaponEntityDamageEvent> hits = damageEvents();
-		assertEquals(1, hits.size());
-		assertSame(cart, hits.get(0).getEntity());
-		assertSame(shooter, hits.get(0).getShooter());
-		assertEquals(DamageKind.EXPLOSION, hits.get(0).kind());
-		assertEquals("test_rocket", hits.get(0).weaponName());
-		assertEquals(ExplosionMath.damageAt(ExplosionData.Shape.SPHERE, 5, 50, new Vector(2, 0, 0)),
-		             hits.get(0).getDamage(), 1e-9);
-		assertEquals(30.0, hits.get(0).getDamage(), 1e-9);
-	}
-
-	@Test
-	@DisplayName("a minecart outside the radius gets nothing")
-	void minecartOutOfRange_nothing() {
-		explode(data(ExplosionData.Exposure.DISTANCE), entity(Minecart.class, 6));
-
-		assertTrue(damageEvents().isEmpty());
-	}
-
-	@Test
-	@DisplayName("Line_Of_Sight: a minecart behind cover gets nothing, one in the open gets the event")
-	void lineOfSight_coverBlocks() {
-		explode(data(ExplosionData.Exposure.LINE_OF_SIGHT), entity(Minecart.class, 2));
-		assertEquals(1, damageEvents().size());
-
-		events.clear();
-		cover();
-		explode(data(ExplosionData.Exposure.LINE_OF_SIGHT), entity(Minecart.class, 2));
-		assertTrue(damageEvents().isEmpty());
-	}
-
-	@Test
-	@DisplayName("Line_Of_Sight is checked to the middle of the entity's box, not its feet")
-	void lineOfSight_aimsAtMiddle() {
-		explode(data(ExplosionData.Exposure.LINE_OF_SIGHT), entity(Minecart.class, 2));
-
-		// From the centre (0, 64, 0) to the middle (2, 64.35, 0) of the cart's box.
-		ArgumentCaptor<Vector> direction = ArgumentCaptor.forClass(Vector.class);
-		ArgumentCaptor<Double> distance  = ArgumentCaptor.forClass(Double.class);
-		verify(world).rayTraceBlocks(eq(centre), direction.capture(), distance.capture(),
-		                             eq(FluidCollisionMode.NEVER), eq(true));
-		Vector aimed = direction.getValue().multiply(distance.getValue());
-		assertEquals(2.0, aimed.getX(), 1e-9);
-		assertEquals(0.35, aimed.getY(), 1e-9);
-		assertEquals(0.0, aimed.getZ(), 1e-9);
-	}
-
-	@Test
-	@DisplayName("Bartizan's own visual and a cosmetic-tagged entity get nothing")
-	void cosmetic_nothing() {
-		Minecart visual = entity(Minecart.class, 2);
-		when(visual.getEntityId()).thenReturn(77);
-		when(visuals.isCosmetic(77)).thenReturn(true);
-
-		Minecart tagged = entity(Minecart.class, 2);
-		PersistentDataContainer pdc = mock(PersistentDataContainer.class);
-		when(pdc.has(any(), eq(PersistentDataType.BYTE))).thenReturn(true);
-		when(tagged.getPersistentDataContainer()).thenReturn(pdc);
-
-		explode(data(ExplosionData.Exposure.DISTANCE), visual, tagged);
-
-		assertTrue(damageEvents().isEmpty());
-	}
-
-	@Test
-	@DisplayName("a dropped item, an arrow, an experience orb and an item frame get nothing")
-	void ineligibleKinds_nothing() {
-		explode(data(ExplosionData.Exposure.DISTANCE), entity(Item.class, 2), entity(Arrow.class, 2),
-		        entity(ExperienceOrb.class, 2), entity(ItemFrame.class, 2));
+	@DisplayName("a rocket's blast fires nothing for a minecart in range, as in 0.6.2")
+	void minecartInRocketBlast_nothing() {
+		explode(data(ExplosionData.Exposure.DISTANCE), entity(Minecart.class, 2));
 
 		assertTrue(damageEvents().isEmpty());
 	}
@@ -232,8 +141,8 @@ class ExplosionHandlerNonLivingTest {
 	}
 
 	@Test
-	@DisplayName("a grenade fires no event of its own before the blast: a car is hit once, by the blast")
-	void grenade_noSecondEvent() throws Exception {
+	@DisplayName("a grenade fires one full-damage EXPLOSION event for a minecart in range, as in 0.6.2")
+	void grenade_fullDamageEventForMinecart() throws Exception {
 		ThrowableData throwable = new ThrowableData();
 		throwable.setFuseTime(60);
 		throwable.setExplosionRadius(5.0);
@@ -264,7 +173,11 @@ class ExplosionHandlerNonLivingTest {
 
 			detonate.invoke(action, centre, throwable, shooter, world);
 
-			verify(pluginManager, never()).callEvent(any(WeaponEntityDamageEvent.class));
+			ArgumentCaptor<WeaponEntityDamageEvent> hit = ArgumentCaptor.forClass(WeaponEntityDamageEvent.class);
+			verify(pluginManager).callEvent(hit.capture());
+			assertSame(cart, hit.getValue().getEntity());
+			assertEquals(DamageKind.EXPLOSION, hit.getValue().kind());
+			assertEquals(50.0, hit.getValue().getDamage(), 1e-9);
 			verify(blast).explode(eq(grenade), any(ExplosionData.class), eq(centre), eq(shooter), anyInt());
 		} finally {
 			instance.set(null, previous);

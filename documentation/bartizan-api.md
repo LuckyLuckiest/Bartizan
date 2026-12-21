@@ -400,9 +400,9 @@ listener never looks up a short-lived side table keyed by entity UUID. `kind()` 
 (`DIRECT`, `EXPLOSION`, `FIRE`, `BIOLOGICAL`, `MELEE`). As of gate `HK` every value is actually produced:
 `DIRECT` by the default raytracer damage path (guns) and by `BeamAction`'s short-circuited impact handler,
 `EXPLOSION` by the unified `ExplosionHandler` (gate `HI-a`) for every living-entity hit of any explosion — rockets
-and throwables alike. Since 0.6.3 it also fires for every eligible non-living entity in the blast (a minecart car, a
-boat), with the falloff a living victim at that spot gets; Bartizan applies nothing to that entity itself, the event
-is the whole hit. `FIRE` by `IncendiaryAction`, `BIOLOGICAL` by `BiologicalAction`, and `MELEE` by
+and throwables alike (a grenade also fires it, at full damage, for each non-living entity in range before its blast;
+a rocket's blast fires none for a non-living entity), `FIRE` by `IncendiaryAction`, `BIOLOGICAL` by
+`BiologicalAction`, and `MELEE` by
 `MeleeAction` — each fires it only for a `Player` shooter, after it has applied its own damage. `getZone()`
 (`@Nullable` `BodyZone` — `HEAD`/`BODY`/`ARMS`/`LEGS`/`FEET`, promoted from the plugin-only `raytrace.HitZone`
 record) and `getDistance()` are new at gate `HK`; both are `null`/`0` unless the firing path computed them (guns
@@ -535,8 +535,6 @@ internal-only; see `documentation/migration.md` §14 for the consumer-facing sum
   The shot counts as a miss for `fireInstant`'s return value (no living entity took it).
 - A non-living entity hit by a bullet takes the same damage as a target at that spot: the `WeaponRaytraceImpactEvent`
   for it now carries a gun's `Damage.Dropoff` too (a behaviour change; a living target is unchanged).
-- `WeaponEntityDamageEvent` with `DamageKind.EXPLOSION` now also fires for a non-living entity in a blast (a
-  behaviour change; see the `DamageKind` paragraph above). A blast reaches entities only, not registered ray targets.
 - No existing type changes shape. See `documentation/migration.md` §19.
 
 ## What Bartizan does *not* use

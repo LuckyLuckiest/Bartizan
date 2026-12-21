@@ -56,7 +56,7 @@ public class WeaponRayTargetHitEvent extends WeaponEvent implements Cancellable 
 	 * The bullet's damage at this point: its current damage plus, for a gun, the {@code Damage.Dropoff} for the
 	 * straight distance from the shot's origin to the impact point (the drop a living target there would get), then
 	 * the weapon's flat damage, floored at zero. Armour, wearables, critical hits and hit zones do not apply. A weapon
-	 * that is not a gun (a rocket) has no drop.
+	 * that is not a gun has no drop.
 	 *
 	 * @return the bullet's damage at this point, never negative
 	 */

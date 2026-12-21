@@ -67,9 +67,8 @@ restored that as the real flag. See `documentation/migration.md` §18.
 
 0.6.3 lets another plugin give a bullet something to hit that is neither an entity nor a block: register a
 `RayTargetProvider` on the ServicesManager, and a hit on its target fires `WeaponRayTargetHitEvent` and ends the
-ray. The event's damage includes a gun's distance drop, as a living target's does. Two changes reach every server:
-a non-living entity hit by a gun (a car) now also loses damage with distance, and a blast now reaches non-living
-entities. See `documentation/migration.md` §19.
+ray. The event's damage includes a gun's distance drop, as a living target's does. One change reaches every server:
+a non-living entity hit by a gun (a car) now also loses damage with distance. See `documentation/migration.md` §19.
 
 ## Package map (as-built, 0.5.1)
 
