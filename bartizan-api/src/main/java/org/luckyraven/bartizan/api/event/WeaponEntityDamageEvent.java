@@ -14,10 +14,9 @@ import java.util.Objects;
 
 /**
  * Fired when a weapon's damage lands on an entity, for a player shooter only. A living victim gets it once the hit has
- * landed. A grenade fires one {@link DamageKind#EXPLOSION} event at its full damage for each non-living entity in
- * range (a minecart car), with no falloff; a rocket's blast fires none for a non-living entity. A listener such as
- * {@code CarDamageListener} applies that damage itself. A bullet on a non-living entity fires
- * {@code WeaponRaytraceImpactEvent} instead.
+ * landed. A non-living entity in a blast (a minecart car, a boat) gets one {@link DamageKind#EXPLOSION}
+ * event with the blast's falloff and nothing else: it has no health, so a listener such as {@code CarDamageListener}
+ * applies the damage itself. A bullet on a non-living entity fires {@code WeaponRaytraceImpactEvent} instead.
  *
  * <p>{@link #weaponName()} / {@link #kind()} replace the old {@code ThrowableAction} static maps
  * ({@code pendingKillerWeapon}, {@code pendingVehicleExplosionDamage} - bartizan.md §1.6(3)): the firing action

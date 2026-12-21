@@ -589,6 +589,14 @@ Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config ch
   that spot: the bullet's damage plus the gun's `Damage.Dropoff`, then the flat damage, never below zero. In 0.6.2 it
   had no drop, so a car took full damage at any range. A gun without a drop and a weapon that is not a gun are
   unchanged. A living target's damage is unchanged.
+- **Behaviour change: a blast now reaches non-living entities.** A rocket's or grenade's explosion fires one
+  `WeaponEntityDamageEvent` with `DamageKind.EXPLOSION` for each minecart, boat or other object in it, with the
+  shape, falloff and `Exposure` (line of sight, aimed at the middle of the object) a living victim at that spot
+  gets. In 0.6.2 a rocket's blast never reached a car, and a grenade fired full damage, with no falloff or cover, at
+  every non-living entity in range, dropped items included. Left out now: dropped items, experience orbs,
+  projectiles, item frames, paintings, falling blocks, area effect clouds, display and marker entities, and
+  Bartizan's own visuals. Bartizan only fires the event (the object has no health); the shooter must be a player,
+  as for a living victim. A blast reaches entities only, not registered ray targets.
 - **Without a provider, ray targets change nothing.** A gravity shot ends its drop arc on a target it hits; every
   other shot, a gravity shot on a non-living entity included, keeps its 0.6.2 path.
 - **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws
