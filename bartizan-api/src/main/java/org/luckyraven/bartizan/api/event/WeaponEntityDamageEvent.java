@@ -17,6 +17,8 @@ import java.util.Objects;
  * landed. A non-living entity in a blast (a minecart car, a boat) gets one {@link DamageKind#EXPLOSION}
  * event with the blast's falloff and nothing else: it has no health, so a listener such as {@code CarDamageListener}
  * applies the damage itself. A bullet on a non-living entity fires {@code WeaponRaytraceImpactEvent} instead.
+ * {@code Owner_Immunity} and {@code Ignore_Teams} do not cover an object, so a player's own blast fires it for their
+ * own car too. Bartizan's player stats ignore this event for a non-living entity: a hit on an object counts nothing.
  *
  * <p>{@link #weaponName()} / {@link #kind()} replace the old {@code ThrowableAction} static maps
  * ({@code pendingKillerWeapon}, {@code pendingVehicleExplosionDamage} - bartizan.md §1.6(3)): the firing action

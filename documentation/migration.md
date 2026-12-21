@@ -598,6 +598,12 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   projectiles, item frames, paintings, falling blocks, area effect clouds, display and marker entities, and
   Bartizan's own visuals. Bartizan only fires the event (the object has no health); the shooter must be a player,
   as for a living victim. A blast reaches entities only, not registered ray targets.
+- **A hit on an object counts nothing in player stats.** A blast on a car or any other non-living entity fires the
+  event above, and a bullet on one fires `WeaponRaytraceImpactEvent`, but the stats count a hit and damage dealt only
+  for a player or another living victim. A player who dies inside a car from a bullet is counted like any other
+  kill: a kill for the shooter and a death for the victim.
+- **A player's own blast damages their own car.** `Owner_Immunity` and `Ignore_Teams` cover living victims only, so
+  they do not cover an object: the event fires for the shooter's own car too.
 - **Without a provider, ray targets change nothing.** A gravity shot ends its drop arc on a target it hits; every
   other shot, a gravity shot on a non-living entity included, keeps its 0.6.2 path.
 - **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws

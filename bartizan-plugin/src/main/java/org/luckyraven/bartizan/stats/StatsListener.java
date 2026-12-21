@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.stats;
 
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -40,10 +41,14 @@ public class StatsListener implements Listener {
 		statsService.recordShot(shooter, event.getWeapon().getName());
 	}
 
+	/**
+	 * Player stats are about players and other living victims: a blast on an object (a car, any non-living entity)
+	 * fires this event too, and counts nothing.
+	 */
 	@EventHandler
 	public void onDamage(WeaponEntityDamageEvent event) {
 		Player shooter = event.getShooter();
-		if (shooter == null) return;
+		if (shooter == null || !(event.getEntity() instanceof LivingEntity)) return;
 
 		statsService.recordDamage(shooter, event.getEntity(), event.weaponName(), event.getDamage(),
 				event.getZone(), event.getDistance());
