@@ -526,7 +526,8 @@ internal-only; see `documentation/migration.md` §14 for the consumer-facing sum
 - The nearest of entity, target and block wins; on a tie the entity, then the target, then the block. A target hit
   puts the impact point at `origin + direction * distance`, adds it to the tracer, fires
   `event.WeaponRayTargetHitEvent` (new: `getShooter()`, `getTarget()`, `getImpactPoint()` — a copy — and
-  `getDamage()`, the bullet's damage there as a non-living entity would take it) and ends the ray. Penetration and
+  `getDamage()`, the bullet's damage there with a gun's `Damage.Dropoff` for the distance from the shot's origin,
+  then the flat damage, floored at zero; no armour, wearables, crits or hit zones) and ends the ray. Penetration and
   ricochet do not apply to a target, no `WeaponRaytraceImpactEvent` fires for it and the request's
   `impactHandler` is not called. Cancelling the event is for listeners only: the bullet has stopped either way.
   The shot counts as a miss for `fireInstant`'s return value (no living entity took it).

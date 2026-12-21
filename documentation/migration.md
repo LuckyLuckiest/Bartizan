@@ -577,9 +577,13 @@ Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config ch
 - **Another plugin can give a bullet something to hit.** A plugin whose targets are neither Bukkit entities nor
   blocks registers a `RayTargetProvider` on the ServicesManager. Bartizan asks every provider at each step of every
   ray; the nearest of entity, target and block wins (ties: entity, then target, then block). A target hit fires
-  `WeaponRayTargetHitEvent` with the damage a non-living entity would take there and ends the ray: no penetration,
-  ricochet, `WeaponRaytraceImpactEvent` or `impactHandler` for it. See `documentation/bartizan-api.md`, "0.6.3 API
-  delta".
+  `WeaponRayTargetHitEvent` and ends the ray: no penetration, ricochet, `WeaponRaytraceImpactEvent` or
+  `impactHandler` for it. See `documentation/bartizan-api.md`, "0.6.3 API delta".
+- **A target hit loses damage with distance, like a living target.** The event's `getDamage()` is the bullet's
+  damage plus a gun's `Damage.Dropoff` for the straight distance from the shot's origin to the impact point, then
+  the flat damage, never below zero. A target and a living entity at the same spot get the same drop. Armour,
+  wearables, critical hits and hit zones do not apply. A weapon that is not a gun (a rocket) has no drop. A
+  non-living entity still takes no drop, as in 0.6.2.
 - **Without a provider nothing changes.** A gravity shot ends its drop arc on a target it hits; every other shot,
   a gravity shot on a non-living entity included, keeps its 0.6.2 path.
 - **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws

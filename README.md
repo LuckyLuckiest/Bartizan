@@ -67,7 +67,7 @@ restored that as the real flag. See `documentation/migration.md` §18.
 
 0.6.3 lets another plugin give a bullet something to hit that is neither an entity nor a block: register a
 `RayTargetProvider` on the ServicesManager, and a hit on its target fires `WeaponRayTargetHitEvent` and ends the
-ray. Additive only; without a provider nothing changes. See `documentation/migration.md` §19.
+ray. The event's damage includes a gun's distance drop, as a living target's does. Additive only; without a provider nothing changes. See `documentation/migration.md` §19.
 
 ## Package map (as-built, 0.5.1)
 

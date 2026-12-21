@@ -30,9 +30,13 @@ import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner;
 import org.luckyraven.bartizan.api.testsupport.BukkitRegistryFixture;
 import org.luckyraven.bartizan.api.weapon.ProjectileState;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
+import org.luckyraven.bartizan.api.weapon.dto.DamageData;
+import org.luckyraven.bartizan.api.weapon.dto.DropoffStep;
 import org.luckyraven.bartizan.api.weapon.dto.ModifiersData;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
+import org.luckyraven.bartizan.api.weapon.modifiers.DamageMath;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.FlatDamageModifier;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.PenetrationModifier;
 import org.luckyraven.bartizan.effect.EffectRunner;
@@ -351,7 +355,7 @@ class WeaponRaytracerTargetTest {
 	}
 
 	@Test
-	@DisplayName("the event's damage equals what a non-living entity takes at the same distance")
+	@DisplayName("a weapon that is not a gun: the event's damage equals what a non-living entity takes there")
 	void damage_matchesNonLivingEntity() {
 		ModifiersData data = new ModifiersData();
 		data.setFlatDamage(new FlatDamageModifier(2.5));
@@ -440,6 +444,90 @@ class WeaponRaytracerTargetTest {
 		WeaponRayTargetHitEvent event = targetEvents().get(0);
 		event.getImpactPoint().setX(99);
 		assertEquals(6.0, event.getImpactPoint().getX(), 1e-9);
+	}
+
+	// ------------------------------------------------------------------
+	// Distance drop (0.6.3 owner ruling: a ray target takes the gun's drop, like a living target)
+	// ------------------------------------------------------------------
+
+	private static final List<DropoffStep> DROP = List.of(new DropoffStep(10, -3));
+
+	private GunWeapon gun(List<DropoffStep> drop, double flat) {
+		GunWeapon     gun    = mock(GunWeapon.class);
+		DamageData    damage = new DamageData();
+		ModifiersData mods   = new ModifiersData();
+		damage.setDropoff(drop);
+		if (flat != 0) mods.setFlatDamage(new FlatDamageModifier(flat));
+		when(gun.getDamageData()).thenReturn(damage);
+		when(gun.getModifiersData()).thenReturn(mods);
+		return gun;
+	}
+
+	/** The damage the target event reports for a shot from x=0 whose current step starts at {@code from}. */
+	private double targetDamage(Weapon shotWeapon, double baseDamage, double from, double targetX) {
+		events.clear();
+		RaytraceRequest request = RaytraceRequest.builder()
+		                                         .shooter(mock(LivingEntity.class))
+		                                         .weapon(shotWeapon)
+		                                         .origin(new Location(world, 0, 0, 0))
+		                                         .direction(new Vector(1, 0, 0))
+		                                         .maxDistance(64)
+		                                         .gravity(0)
+		                                         .build();
+		RaytraceContext ctx = new RaytraceContext(request, new ProjectileState(shotWeapon, baseDamage));
+		withProviders(() -> raytracer().advanceSegment(ctx, new Location(world, from, 0, 0),
+		                                               new Location(world, from + 30, 0, 0)), targetAt(targetX, "t"));
+		return targetEvents().get(0).getDamage();
+	}
+
+	@Test
+	@DisplayName("a gun with a drop: the far target hit reports less, by exactly the drop a living target gets")
+	void gunDrop_farHitReportsLess() {
+		GunWeapon gun = gun(DROP, 0);
+
+		double near = targetDamage(gun, 10.0, 0, 5);
+		double far  = targetDamage(gun, 10.0, 0, 15);
+
+		assertEquals(10.0, near, 1e-9);
+		assertEquals(10.0 + DamageMath.dropoff(DROP, 15), far, 1e-9);
+		assertEquals(7.0, far, 1e-9);
+	}
+
+	@Test
+	@DisplayName("the drop is measured from the shot's origin, not from the current step, as for a living target")
+	void gunDrop_measuredFromShotOrigin() {
+		// Step starts at x=10, target at x=15: 5 blocks into the step, 15 from the muzzle.
+		assertEquals(7.0, targetDamage(gun(DROP, 0), 10.0, 10, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a gun with a drop: the drop comes before the flat damage")
+	void gunDrop_thenFlatDamage() {
+		assertEquals(9.5, targetDamage(gun(DROP, 2.5), 10.0, 0, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a gun without a drop reports the same near and far")
+	void gunWithoutDrop_sameNearAndFar() {
+		GunWeapon gun = gun(List.of(), 0);
+
+		assertEquals(10.0, targetDamage(gun, 10.0, 0, 5), 1e-9);
+		assertEquals(10.0, targetDamage(gun, 10.0, 0, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a weapon that is not a gun has no drop")
+	void nonGun_noDrop() {
+		modifiers(new ModifiersData());
+
+		assertEquals(10.0, targetDamage(weapon, 10.0, 0, 5), 1e-9);
+		assertEquals(10.0, targetDamage(weapon, 10.0, 0, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a drop larger than the damage floors the reported damage at zero")
+	void gunDrop_flooredAtZero() {
+		assertEquals(0.0, targetDamage(gun(List.of(new DropoffStep(10, -50)), 0), 10.0, 0, 15), 1e-9);
 	}
 
 }
