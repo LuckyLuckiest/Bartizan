@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.stats;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.minecart.RideableMinecart;
@@ -58,6 +59,17 @@ class StatsListenerTest {
 		StatsListener listener     = new StatsListener(statsService);
 
 		listener.onDamage(damageOn(mock(RideableMinecart.class)));
+
+		verify(statsService, never()).recordDamage(any(), any(), anyString(), anyDouble(), any(), anyDouble());
+	}
+
+	@Test
+	@DisplayName("a hit on an armor stand (a LivingEntity in Bukkit, but an object) counts nothing")
+	void damageOnArmorStand_notRecorded() {
+		StatsService  statsService = mock(StatsService.class);
+		StatsListener listener     = new StatsListener(statsService);
+
+		listener.onDamage(damageOn(mock(ArmorStand.class)));
 
 		verify(statsService, never()).recordDamage(any(), any(), anyString(), anyDouble(), any(), anyDouble());
 	}
