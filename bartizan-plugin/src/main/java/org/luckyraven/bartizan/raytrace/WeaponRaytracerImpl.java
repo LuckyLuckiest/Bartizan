@@ -360,7 +360,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		RayTraceResult entityHit = world.rayTraceEntities(
 				ctx.getCurrentOrigin(), ctx.getCurrentDir(), scanDist,
 				request.getHitboxExpansion(),
-				e -> isEligibleTarget(e, shooter, request));
+				e -> isScanTarget(e, shooter, request));
 
 		// Discard hits on entities that are behind or exactly beside the ray origin — these are
 		// caught only because hitboxExpansion inflates the detection sphere at the start point.
@@ -514,6 +514,15 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	private static double nonLivingDamage(RaytraceContext ctx) {
 		return Math.max(0.0, ModifierHandler.applyFlatDamage(ctx.getState().getCurrentDamage(),
 		                                                     ctx.getRequest().getWeapon()));
+	}
+
+	/**
+	 * The entity-scan predicate of {@code advanceRay}: {@link #isEligibleTarget} minus Bartizan's own projectile
+	 * visuals. A stepped rocket's fireball flies ahead of the rocket's first step, so the scan found it about two
+	 * blocks out and the rocket exploded there; a visual that stays on the ray hid every entity behind it.
+	 */
+	boolean isScanTarget(Entity candidate, LivingEntity shooter, RaytraceRequest request) {
+		return !visualSpawner.isCosmetic(candidate.getEntityId()) && isEligibleTarget(candidate, shooter, request);
 	}
 
 	/**
