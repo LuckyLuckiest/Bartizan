@@ -582,7 +582,8 @@ Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config ch
   delta".
 - **Without a provider nothing changes.** A gravity shot ends its drop arc on a target it hits; every other shot,
   a gravity shot on a non-living entity included, keeps its 0.6.2 path.
-- **A rocket or flare no longer stops on its own visual.** A projectile weapon (`rocket_launcher`, `flare_gun`) draws
+- **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws
   a fireball or firework that flies ahead of the rocket's first step. The rocket's entity scan found that visual about
   two blocks from the muzzle and exploded there, so nothing farther than about six blocks was reached; a visual that
-  stayed on the ray hid the entities behind it. Bartizan's own projectile visuals are now left out of the scan.
+  stayed on the ray hid the entities behind it. Bartizan's own projectile visuals are now left out of the scan;
+  the rocket was checked on a server, the flare was not.
