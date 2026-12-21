@@ -6,9 +6,15 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.ExperienceOrb;
+import org.bukkit.entity.FallingBlock;
+import org.bukkit.entity.Hanging;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
@@ -28,6 +34,7 @@ import org.luckyraven.bartizan.api.weapon.modifiers.ExplosionMath;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.BlockBreakModifier;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.listener.projectile.CosmeticTag;
 import org.luckyraven.bartizan.weapon.DamageRules;
 import org.luckyraven.keystone.util.ParticleUtil;
 
@@ -81,7 +88,8 @@ public class ExplosionHandler {
 	}
 
 	/**
-	 * Detonates {@code data} at {@code centre}: cosmetic particle burst, per-victim damage/fire/knockback, optional
+	 * Detonates {@code data} at {@code centre}: cosmetic particle burst, per-victim damage/fire/knockback, an
+	 * {@code EXPLOSION} event for each eligible non-living entity ({@link #hitNonLiving}), optional
 	 * block damage, {@code ON_EXPLODE}, then (only at {@code depth == 0}) any configured cluster/airstrike
 	 * sub-munitions.
 	 *
@@ -102,7 +110,10 @@ public class ExplosionHandler {
 		}
 
 		for (Entity entity : world.getNearbyEntities(centre, radius, radius, radius)) {
-			if (!(entity instanceof LivingEntity target)) continue;
+			if (!(entity instanceof LivingEntity target)) {
+				hitNonLiving(weapon, data, shooter, entity, centre);
+				continue;
+			}
 			if (!isEligible(data, shooter, target, centre, this::hasLineOfSight)) continue;
 
 			Vector offset = target.getLocation().toVector().subtract(centre.toVector());
@@ -175,6 +186,48 @@ public class ExplosionHandler {
 		if (data.getFireTicks() > 0) {
 			target.setFireTicks(data.getFireTicks());
 		}
+	}
+
+	/**
+	 * A blast on a non-living entity (a minecart car, a boat): the shape, falloff and {@code Exposure} a living victim
+	 * at the same spot gets, line of sight aimed at the middle of the entity's box (it has no eyes, and its feet sit on
+	 * the ground). It has no health, so like a bullet hit Bartizan only reports it: one {@link DamageKind#EXPLOSION}
+	 * {@link WeaponEntityDamageEvent}, no knockback, no fire. A shooter that is not a player gets no event, as for a
+	 * living victim. {@code Owner_Immunity} and {@code Ignore_Teams} do not apply: an object is neither the shooter
+	 * nor a team member, and a bullet does not check them on one either.
+	 */
+	void hitNonLiving(Weapon weapon, ExplosionData data, @Nullable LivingEntity shooter, Entity entity,
+	                  Location centre) {
+		if (!(shooter instanceof Player player) || !isBlastTarget(entity)) return;
+		if (raytracer.getVisualSpawner().isCosmetic(entity.getEntityId())) return;
+		if (data.getExposure() == ExplosionData.Exposure.LINE_OF_SIGHT
+		    && !hasLineOfSight(centre, entity.getBoundingBox().getCenter().toLocation(centre.getWorld()))) {
+			return;
+		}
+
+		Vector offset = entity.getLocation().toVector().subtract(centre.toVector());
+		double damage = ExplosionMath.damageAt(data.getShape(), data.getRadius(), data.getDamage(), offset);
+		if (damage <= 0) return;
+
+		Bukkit.getPluginManager().callEvent(new WeaponEntityDamageEvent(
+				weapon, entity, damage, player, weapon.getName(), DamageKind.EXPLOSION));
+	}
+
+	/**
+	 * The non-living kinds a blast reports: everything a bullet can hit except what is not an object in the world.
+	 * Left out: a dropped item, an experience orb, any projectile (arrows, fireballs, snowballs), a hanging entity
+	 * (item frame, painting, leash knot), a falling block, an area effect cloud, display and marker entities (named by
+	 * type, since the 1.16.5 API has no class for them) and anything {@link CosmeticTag} marks. What stays: minecarts,
+	 * boats, end crystals, primed TNT, interaction entities and other plugin objects.
+	 */
+	static boolean isBlastTarget(Entity entity) {
+		if (entity instanceof Item || entity instanceof ExperienceOrb || entity instanceof Projectile
+		    || entity instanceof Hanging || entity instanceof FallingBlock || entity instanceof AreaEffectCloud) {
+			return false;
+		}
+		String type = entity.getType() == null ? "" : entity.getType().name();
+		if (type.endsWith("_DISPLAY") || type.equals("MARKER")) return false;
+		return !CosmeticTag.isMarked(entity);
 	}
 
 	/**

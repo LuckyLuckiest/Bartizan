@@ -16,6 +16,7 @@ import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.ServicesManager;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.BeforeAll;
@@ -528,6 +529,100 @@ class WeaponRaytracerTargetTest {
 	@DisplayName("a drop larger than the damage floors the reported damage at zero")
 	void gunDrop_flooredAtZero() {
 		assertEquals(0.0, targetDamage(gun(List.of(new DropoffStep(10, -50)), 0), 10.0, 0, 15), 1e-9);
+	}
+
+	// ------------------------------------------------------------------
+	// Non-living entities take the same damage as a ray target (0.6.3 owner ruling: one damage for a hit)
+	// ------------------------------------------------------------------
+
+	/** The damage the impact event reports for {@code hit} at {@code hitX}, shot from x=0, step starting at {@code from}. */
+	private double impactDamage(WeaponRaytracerImpl tracer, Weapon shotWeapon, double baseDamage, double from,
+	                            Entity hit, double hitX) {
+		events.clear();
+		when(hit.getLocation()).thenReturn(new Location(world, hitX, 0, 0));
+		when(world.rayTraceEntities(any(Location.class), any(Vector.class), anyDouble(), anyDouble(),
+		                            any(Predicate.class))).thenReturn(new RayTraceResult(new Vector(hitX, 0, 0), hit));
+		RaytraceRequest request = RaytraceRequest.builder()
+		                                         .shooter(mock(LivingEntity.class))
+		                                         .weapon(shotWeapon)
+		                                         .origin(new Location(world, 0, 0, 0))
+		                                         .direction(new Vector(1, 0, 0))
+		                                         .maxDistance(64)
+		                                         .gravity(0)
+		                                         .build();
+		RaytraceContext ctx = new RaytraceContext(request, new ProjectileState(shotWeapon, baseDamage));
+		withProviders(() -> tracer.advanceSegment(ctx, new Location(world, from, 0, 0),
+		                                          new Location(world, from + 30, 0, 0)));
+		return impactEvents().get(0).getDamage();
+	}
+
+	private double entityDamage(Weapon shotWeapon, double baseDamage, double from, double entityX) {
+		return impactDamage(raytracer(), shotWeapon, baseDamage, from, mock(Entity.class), entityX);
+	}
+
+	@Test
+	@DisplayName("a gun with a drop: a far non-living entity takes less, by exactly the drop a living target gets")
+	void nonLiving_gunDrop_farHitTakesLess() {
+		GunWeapon gun = gun(DROP, 0);
+
+		double near = entityDamage(gun, 10.0, 0, 5);
+		double far  = entityDamage(gun, 10.0, 0, 15);
+
+		assertEquals(10.0, near, 1e-9);
+		assertEquals(10.0 + DamageMath.dropoff(DROP, 15), far, 1e-9);
+		assertEquals(7.0, far, 1e-9);
+	}
+
+	@Test
+	@DisplayName("a non-living entity: the drop is measured from the shot's origin, then the flat damage")
+	void nonLiving_gunDrop_fromOriginThenFlat() {
+		assertEquals(7.0, entityDamage(gun(DROP, 0), 10.0, 10, 15), 1e-9);
+		assertEquals(9.5, entityDamage(gun(DROP, 2.5), 10.0, 0, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a non-living entity: a gun without a drop and a weapon that is not a gun are the same near and far")
+	void nonLiving_noDrop_unchanged() {
+		assertEquals(10.0, entityDamage(gun(List.of(), 0), 10.0, 0, 5), 1e-9);
+		assertEquals(10.0, entityDamage(gun(List.of(), 0), 10.0, 0, 15), 1e-9);
+
+		modifiers(new ModifiersData());
+		assertEquals(10.0, entityDamage(weapon, 10.0, 0, 5), 1e-9);
+		assertEquals(10.0, entityDamage(weapon, 10.0, 0, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a non-living entity: a drop larger than the damage floors it at zero")
+	void nonLiving_gunDrop_flooredAtZero() {
+		assertEquals(0.0, entityDamage(gun(List.of(new DropoffStep(10, -50)), 0), 10.0, 0, 15), 1e-9);
+	}
+
+	@Test
+	@DisplayName("a non-living entity and a ray target at the same spot take the same damage")
+	void nonLiving_equalsRayTarget() {
+		GunWeapon gun = gun(DROP, 2.5);
+
+		double entity = entityDamage(gun, 10.0, 0, 15);
+		when(world.rayTraceEntities(any(Location.class), any(Vector.class), anyDouble(), anyDouble(),
+		                            any(Predicate.class))).thenReturn(null);
+
+		assertEquals(targetDamage(gun, 10.0, 0, 15), entity, 1e-9);
+	}
+
+	@Test
+	@DisplayName("a living target's damage is unchanged: base 10, drop -3 at 15 blocks, no armour, gives 7")
+	void living_gunDrop_unchanged() {
+		WearableService wearables = mock(WearableService.class);
+		when(wearables.applyWearableReduction(anyDouble(), any(), anyBoolean()))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+		WeaponRaytracerImpl tracer = new WeaponRaytracerImpl(wearables, mock(BlockDamageManager.class),
+		                                                     mock(WeaponVisualSpawner.class), mock(EffectRunner.class));
+
+		// Hit at mid-body height, so no hit-zone bonus applies.
+		LivingEntity living = mock(LivingEntity.class);
+		when(living.getBoundingBox()).thenReturn(new BoundingBox(14.7, -1.0, -0.3, 15.3, 0.8, 0.3));
+
+		assertEquals(7.0, impactDamage(tracer, gun(DROP, 0), 10.0, 0, living, 15), 1e-9);
 	}
 
 }

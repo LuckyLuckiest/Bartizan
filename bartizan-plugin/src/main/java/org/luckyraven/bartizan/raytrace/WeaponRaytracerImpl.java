@@ -390,7 +390,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			                       .add(ctx.getCurrentDir().clone().multiply(target.distance()));
 			ctx.getTracerSegments().add(impactPt);
 			Bukkit.getPluginManager().callEvent(new WeaponRayTargetHitEvent(
-					request.getWeapon(), shooter, target, impactPt, rayTargetDamage(ctx, impactPt)));
+					request.getWeapon(), shooter, target, impactPt, nonLivingDamage(ctx, impactPt)));
 			ctx.setRemaining(0);
 			ctx.setTerminalHit(true);
 			endedOnTarget.add(ctx);
@@ -508,31 +508,19 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	}
 
 	/**
-	 * The damage a non-living entity takes: armor, wearables and hit zones skipped, flat damage still applied so
-	 * vehicle hits see the configured bonus, floored at zero. No distance drop: that is shipped behaviour for a
-	 * non-living entity. A {@link WeaponRayTargetHitEvent} adds the drop first, see {@link #rayTargetDamage}.
+	 * The one damage of a bullet hit on anything that is not living: a non-living entity (a minecart car) and a
+	 * {@link WeaponRayTargetHitEvent} both take it. The current damage plus a gun's {@code Damage.Dropoff} for the
+	 * straight distance from the shot's origin to the impact (the measure {@link #handleEntityImpact} gives a living
+	 * target, whatever leg of the ray the hit is on), then the flat damage, floored at zero. Armour, wearables,
+	 * critical hits and hit zones do not apply. A weapon that is not a {@link GunWeapon} has no drop.
 	 */
-	private static double nonLivingDamage(RaytraceContext ctx) {
-		return nonLivingDamage(ctx, ctx.getState().getCurrentDamage());
-	}
-
-	private static double nonLivingDamage(RaytraceContext ctx, double damage) {
-		return Math.max(0.0, ModifierHandler.applyFlatDamage(damage, ctx.getRequest().getWeapon()));
-	}
-
-	/**
-	 * The damage a {@link WeaponRayTargetHitEvent} reports: the current damage plus a gun's {@code Damage.Dropoff}
-	 * for the straight distance from the shot's origin to the impact (the measure {@link #handleEntityImpact} gives
-	 * a living target, whatever leg of the ray the hit is on), then the flat damage, floored at zero. A weapon that
-	 * is not a {@link GunWeapon} has no drop.
-	 */
-	private static double rayTargetDamage(RaytraceContext ctx, Location impactPt) {
+	private static double nonLivingDamage(RaytraceContext ctx, Location impactPt) {
 		double damage = ctx.getState().getCurrentDamage();
 		if (ctx.getRequest().getWeapon() instanceof GunWeapon gun) {
 			damage += DamageMath.dropoff(gun.getDamageData().getDropoff(),
 			                             ctx.getRequest().getOrigin().distance(impactPt));
 		}
-		return nonLivingDamage(ctx, damage);
+		return Math.max(0.0, ModifierHandler.applyFlatDamage(damage, ctx.getRequest().getWeapon()));
 	}
 
 	/**
@@ -624,7 +612,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 				damage *= DamageMath.percentMultiplier(damageModifierPercent(living));
 			}
 		} else {
-			damage = nonLivingDamage(ctx);
+			damage = nonLivingDamage(ctx, impactPt);
 		}
 
 		// Additive negative deltas (dropoff, zone, wearable reduction) can sum below zero; a negative damage
