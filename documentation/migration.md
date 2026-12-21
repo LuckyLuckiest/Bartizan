@@ -572,7 +572,7 @@ Still on **Keystone 1.13.0**; no `bartizan-api` changes, no config changes.
 
 ## 19. 0.6.2 → 0.6.3 — ray targets from other plugins
 
-Still on **Keystone 1.13.0**; additive `bartizan-api` changes, three behaviour changes, and one changed shipped weapon
+Still on **Keystone 1.13.0**; additive `bartizan-api` changes, four behaviour changes, and one changed shipped weapon
 file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it by hand).
 
 - **Another plugin can give a bullet something to hit.** A plugin whose targets are neither Bukkit entities nor
@@ -598,10 +598,11 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   projectiles, item frames, paintings, falling blocks, area effect clouds, display and marker entities, and
   Bartizan's own visuals. Bartizan only fires the event (the object has no health); the shooter must be a player,
   as for a living victim. A blast reaches entities only, not registered ray targets.
-- **A hit on an object counts nothing in player stats.** A blast on a car or any other non-living entity fires the
+- **Behaviour change: a hit on an object counts nothing in player stats.** A blast on a car or any other non-living entity fires the
   event above, and a bullet on one fires `WeaponRaytraceImpactEvent`, but the stats count a hit and damage dealt only
   for a player or another living victim. A player who dies inside a car from a bullet is counted like any other
-  kill: a kill for the shooter and a death for the victim.
+  kill: a kill for the shooter and a death for the victim. In 0.6.2 a grenade counted a hit and its full damage for
+  every non-living entity in range. Numbers already saved in the stats files are not corrected.
 - **A player's own blast damages their own car.** `Owner_Immunity` and `Ignore_Teams` cover living victims only, so
   they do not cover an object: the event fires for the shooter's own car too.
 - **Without a provider, ray targets change nothing.** A gravity shot ends its drop arc on a target it hits; every
