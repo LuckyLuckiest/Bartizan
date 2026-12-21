@@ -108,6 +108,7 @@ class ExplosionHandlerNonLivingTest {
 		when(entity.getLocation()).thenReturn(new Location(world, x, 64, 0));
 		when(entity.getBoundingBox()).thenReturn(new BoundingBox(x - 0.5, 64, -0.5, x + 0.5, 64.7, 0.5));
 		when(entity.getPersistentDataContainer()).thenReturn(mock(PersistentDataContainer.class));
+		when(entity.isValid()).thenReturn(true);
 		return entity;
 	}
 
@@ -189,6 +190,19 @@ class ExplosionHandlerNonLivingTest {
 		assertEquals(2.0, aimed.getX(), 1e-9);
 		assertEquals(0.35, aimed.getY(), 1e-9);
 		assertEquals(0.0, aimed.getZ(), 1e-9);
+	}
+
+	@Test
+	@DisplayName("an entity already removed this tick (dead or no longer valid) gets nothing")
+	void removedEntity_nothing() {
+		Minecart invalid = entity(Minecart.class, 2);
+		when(invalid.isValid()).thenReturn(false);
+		Minecart dead = entity(Minecart.class, 2);
+		when(dead.isDead()).thenReturn(true);
+
+		explode(data(ExplosionData.Exposure.DISTANCE), invalid, dead);
+
+		assertTrue(damageEvents().isEmpty());
 	}
 
 	@Test

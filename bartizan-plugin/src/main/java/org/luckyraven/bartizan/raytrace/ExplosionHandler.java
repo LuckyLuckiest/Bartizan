@@ -199,6 +199,8 @@ public class ExplosionHandler {
 	void hitNonLiving(Weapon weapon, ExplosionData data, @Nullable LivingEntity shooter, Entity entity,
 	                  Location centre) {
 		if (!(shooter instanceof Player player) || !isBlastTarget(entity)) return;
+		// removed earlier this tick (a rocket's own visual, or by a listener): 1.16.5 can still list it nearby
+		if (entity.isDead() || !entity.isValid()) return;
 		if (raytracer.getVisualSpawner().isCosmetic(entity.getEntityId())) return;
 		if (data.getExposure() == ExplosionData.Exposure.LINE_OF_SIGHT
 		    && !hasLineOfSight(centre, entity.getBoundingBox().getCenter().toLocation(centre.getWorld()))) {
