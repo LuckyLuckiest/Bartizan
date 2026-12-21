@@ -32,6 +32,10 @@ Shoot:
          Critical_Hit:
             Chance: 5
             Amount: 3
+         # Range drop, a first proposal for the owner's tuning session: 5 under 15 blocks, 4 from 15, 3 from 25.
+         Dropoff:
+            - "15 -1"
+            - "25 -2"
       Consumed_Amount: 1
       Per_Shot: 3
       Cooldown: 0.3
