@@ -572,7 +572,8 @@ Still on **Keystone 1.13.0**; no `bartizan-api` changes, no config changes.
 
 ## 19. 0.6.2 → 0.6.3 — ray targets from other plugins
 
-Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config changes.
+Still on **Keystone 1.13.0**; additive `bartizan-api` changes, three behaviour changes, and one changed shipped weapon
+file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it by hand).
 
 - **Another plugin can give a bullet something to hit.** A plugin whose targets are neither Bukkit entities nor
   blocks registers a `RayTargetProvider` on the ServicesManager. Bartizan asks every provider at each step of every
@@ -608,6 +609,14 @@ Still on **Keystone 1.13.0**; additive `bartizan-api` changes only, no config ch
   `Damage.Dropoff` (`"15 -1"`, `"25 -2"`), so a pistol shot does its `Base` 5 under 15 blocks, 4 from 15 blocks and 3
   from 25 blocks (its `Distance` is 30). The two numbers are a first proposal for the tuning session. Bartizan never overwrites a weapon file that is already in `plugins/Bartizan/weapon/` (a
   default is copied only when the file is absent, and none of the shipped weapon files carries a `Config_Version`),
-  so an existing server keeps its old pistol, with no drop, until you add these two lines under the pistol's
-  `Shoot.Projectile.Damage` by hand, or delete `pistol.yml` and let it be recreated. No other shipped weapon has a
-  `Dropoff` (`awp.yml` carries a commented example only).
+  so an existing server keeps its old pistol, with no drop, until you add these three lines under the pistol's
+  `Shoot.Projectile.Damage` by hand (`Dropoff:` at the same indent as `Base`), or delete `pistol.yml` and let it be
+  recreated:
+
+  ```yaml
+  Dropoff:
+     - "15 -1"
+     - "25 -2"
+  ```
+
+  No other shipped weapon has a `Dropoff` (`awp.yml` carries a commented example only).
