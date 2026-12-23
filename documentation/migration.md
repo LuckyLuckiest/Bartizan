@@ -607,7 +607,8 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   they do not cover an object: the event fires for the shooter's own car too.
 - **Behaviour change: an Interaction entity (Minecraft 1.19.4 or later) is air to every weapon.** It no longer stops
   a shot, a beam or a melee swing, and it gets no blast event. A right click on one that another plugin has already
-  cancelled no longer fires the gun. A left click on one that no plugin used fires a `left_click` gun, swings a melee
+  cancelled no longer fires the gun. A right click on one that no plugin used works like a right click in the air: it
+  fires, throws, sprays, charges or scopes, because the client sends no second packet there. A left click on one that no plugin used fires a `left_click` gun, swings a melee
   weapon and toggles the scope of any other scoped weapon, once per click, also when the client sends no arm swing
   (`Interaction#setResponsive`). For a plugin that uses these clicks itself: cancel the right click before Bartizan's
   `NORMAL` handler. Bartizan cancels the left click at `LOWEST` while a weapon is held, so only an earlier `LOWEST`

@@ -417,13 +417,19 @@ public class WeaponInteract implements Listener {
 		Weapon weapon = weaponService.validateAndGetWeapon(player, item);
 		if (weapon == null) return;
 
-		// non-GUN types: no right-click-on-entity behavior
-		if (!(weapon instanceof GunWeapon gunWeapon)) return;
+		// non-GUN types: no right-click-on-entity behavior, they act on the USE_ITEM that follows
+		if (!(weapon instanceof GunWeapon gunWeapon)) {
+			handleClickBoxUse(event, item);
+			return;
+		}
 
 		// Shoot.Trigger: left_click - right click is the scope input, never a shot (BZ-EV-14). Not scoped here: the
 		// client follows up with a USE_ITEM that reaches onPlayerInteract as RIGHT_CLICK_AIR and scopes there, and
 		// cycleScope toggles, so scoping in both handlers would scope straight back out.
-		if (isLeftClickTrigger(gunWeapon)) return;
+		if (isLeftClickTrigger(gunWeapon)) {
+			handleClickBoxUse(event, item);
+			return;
+		}
 
 		if (gunWeapon.isReloading()) {
 			return;
@@ -499,6 +505,18 @@ public class WeaponInteract implements Listener {
 		event.setCancelled(true);
 
 		if (clickBox) handleClickBoxSwing(player);
+	}
+
+	/**
+	 * A right click on an Interaction entity is used up on the client: unlike at any other entity, no USE_ITEM follows
+	 * it. That packet's {@code RIGHT_CLICK_AIR} is what throws a grenade, sprays a flamethrower or scopes a left_click
+	 * gun, so the click is handled as that event here. Does nothing for any other entity, nor for the off hand.
+	 */
+	private void handleClickBoxUse(PlayerInteractEntityEvent event, ItemStack item) {
+		if (event.getHand() != EquipmentSlot.HAND || !InteractionEntity.matches(event.getRightClicked())) return;
+
+		onPlayerInteract(new PlayerInteractEvent(event.getPlayer(), Action.RIGHT_CLICK_AIR, item, null, BlockFace.SELF,
+		                                         EquipmentSlot.HAND));
 	}
 
 	/**

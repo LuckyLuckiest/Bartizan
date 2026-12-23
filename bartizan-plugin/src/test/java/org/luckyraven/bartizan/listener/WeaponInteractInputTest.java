@@ -37,10 +37,12 @@ import org.luckyraven.bartizan.api.weapon.BiologicalWeapon;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.IncendiaryWeapon;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
+import org.luckyraven.bartizan.api.weapon.ThrowableWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.weapon.action.ChargeController;
 import org.luckyraven.bartizan.weapon.action.FullAutoTask;
 import org.luckyraven.bartizan.weapon.action.IncendiaryAction;
+import org.luckyraven.bartizan.weapon.action.ThrowableAction;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.weapon.action.MeleeAction;
 import org.luckyraven.bartizan.api.weapon.dto.DurabilityData;
@@ -650,6 +652,56 @@ class WeaponInteractInputTest {
 			assertTrue(swings.constructed().isEmpty());
 			assertTrue(shots.constructed().isEmpty());
 		}
+	}
+
+	private void grenade() {
+		ThrowableWeapon grenade = WeaponFixtures.throwableWeapon(1);
+		when(weaponService.isWeapon(item)).thenReturn(true);
+		when(weaponService.validateAndGetWeapon(player, item)).thenReturn(grenade);
+	}
+
+	@Test
+	@DisplayName("a right click on an Interaction nobody used throws a grenade once per press")
+	void interactionRightClick_unused_throwsOnce() {
+		grenade();
+
+		PlayerInteractEntityEvent event = rightClick(InteractionFixture.interaction(), false);
+		try (MockedConstruction<ThrowableAction> thrown = mockConstruction(ThrowableAction.class)) {
+			listener.onPlayerInteractWithEntity(event);
+			assertEquals(1, thrown.constructed().size());
+
+			// the button is still held: the client clicks the box again
+			listener.onPlayerInteractWithEntity(rightClick(InteractionFixture.interaction(), false));
+			assertEquals(1, thrown.constructed().size());
+		}
+		assertTrue(event.isCancelled());
+	}
+
+	@Test
+	@DisplayName("no grenade leaves the hand when another plugin used the click, at any other entity, or for the off hand")
+	void rightClick_grenadeStays() {
+		grenade();
+
+		try (MockedConstruction<ThrowableAction> thrown = mockConstruction(ThrowableAction.class)) {
+			listener.onPlayerInteractWithEntity(rightClick(InteractionFixture.interaction(), true));
+			listener.onPlayerInteractWithEntity(rightClick(mock(Entity.class), false));
+			listener.onPlayerInteractWithEntity(new PlayerInteractEntityEvent(player, InteractionFixture.interaction(),
+			                                                                  EquipmentSlot.OFF_HAND));
+
+			assertTrue(thrown.constructed().isEmpty());
+		}
+	}
+
+	@Test
+	@DisplayName("a right click on an Interaction toggles a left_click gun's scope, at any other entity the USE_ITEM does")
+	void interactionRightClick_leftClickGun_togglesScope() {
+		ScopeData scope = scopeLevel(gun(HandlingData.Trigger.LEFT_CLICK));
+
+		listener.onPlayerInteractWithEntity(rightClick(mock(Entity.class), false));
+		assertFalse(scope.isScoped());
+
+		listener.onPlayerInteractWithEntity(rightClick(InteractionFixture.interaction(), false));
+		assertTrue(scope.isScoped());
 	}
 
 }
