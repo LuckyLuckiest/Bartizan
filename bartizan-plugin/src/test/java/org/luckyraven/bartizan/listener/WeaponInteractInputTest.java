@@ -92,6 +92,7 @@ class WeaponInteractInputTest {
 	@BeforeEach
 	void setUp() {
 		when(player.getInventory()).thenReturn(inventory);
+		when(player.getUniqueId()).thenReturn(UUID.randomUUID());
 		when(inventory.getItemInMainHand()).thenReturn(item);
 
 		CombatEligibility eligibility = mock(CombatEligibility.class);
@@ -576,6 +577,64 @@ class WeaponInteractInputTest {
 			verify(swings.constructed().get(0)).activate(player);
 		}
 		verify(event).setCancelled(true);
+	}
+
+	private ScopeData scopeLevel(Weapon weapon) {
+		ScopeData scope = new ScopeData();
+		scope.setLevel(4);
+		weapon.setScopeData(scope);
+		return scope;
+	}
+
+	@Test
+	@DisplayName("a left click on an Interaction toggles a right_click gun's scope once when no arm swing follows")
+	void interactionLeftClick_rightClickGun_togglesScope() {
+		ScopeData scope = scopeLevel(gun(HandlingData.Trigger.RIGHT_CLICK));
+
+		listener.onEntityDamage(leftClick(InteractionFixture.interaction(), false));
+		assertTrue(scope.isScoped());
+
+		listener.onEntityDamage(leftClick(InteractionFixture.interaction(), false));
+		assertFalse(scope.isScoped(), "a second click, however quick, is a click of its own");
+	}
+
+	@Test
+	@DisplayName("the arm swing that follows a left click on an Interaction does not toggle the scope back, a later click does")
+	void interactionLeftClick_rightClickGun_swingDoesNotToggleAgain() {
+		ScopeData scope = scopeLevel(gun(HandlingData.Trigger.RIGHT_CLICK));
+
+		listener.onEntityDamage(leftClick(InteractionFixture.interaction(), false));
+		listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+		assertTrue(scope.isScoped());
+
+		listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+		assertFalse(scope.isScoped(), "only one swing belongs to the click");
+	}
+
+	@Test
+	@DisplayName("a left click on an Interaction swings a scoped melee weapon and toggles its scope, once each")
+	void interactionLeftClick_scopedMelee_swingsAndScopesOnce() {
+		ScopeData scope = scopeLevel(melee());
+
+		try (MockedConstruction<MeleeAction> swings = mockConstruction(MeleeAction.class)) {
+			listener.onEntityDamage(leftClick(InteractionFixture.interaction(), false));
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+
+			assertEquals(1, swings.constructed().size());
+		}
+		assertTrue(scope.isScoped());
+	}
+
+	@Test
+	@DisplayName("a left click on any other entity leaves the scope to its arm swing")
+	void otherEntityLeftClick_scopeLeftToTheSwing() {
+		ScopeData scope = scopeLevel(gun(HandlingData.Trigger.RIGHT_CLICK));
+
+		listener.onEntityDamage(leftClick(mock(Entity.class), false));
+		assertFalse(scope.isScoped());
+
+		listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+		assertTrue(scope.isScoped());
 	}
 
 	@Test

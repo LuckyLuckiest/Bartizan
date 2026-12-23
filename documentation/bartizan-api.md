@@ -541,7 +541,8 @@ internal-only; see `documentation/migration.md` §14 for the consumer-facing sum
   melee swing stops at it or fires an event for it. Clicks go to its owner first: cancel the
   `PlayerInteractEntityEvent` below `NORMAL` priority and Bartizan does nothing with that right click. A left click
   (`EntityDamageByEntityEvent`) is read at `LOWEST`, so only a listener that runs before Bartizan's can claim it. A click
-  nobody used fires or swings the weapon as a click on any entity does.
+  nobody used fires, swings or scopes the weapon as a click on any entity does, whether or not the client sends an arm
+  swing for it (`Interaction#setResponsive`).
 - No existing type changes shape. See `documentation/migration.md` §19.
 
 ## What Bartizan does *not* use
