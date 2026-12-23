@@ -572,7 +572,7 @@ Still on **Keystone 1.13.0**; no `bartizan-api` changes, no config changes.
 
 ## 19. 0.6.2 → 0.6.3 — ray targets from other plugins
 
-Still on **Keystone 1.13.0**; additive `bartizan-api` changes, four behaviour changes, and one changed shipped weapon
+Still on **Keystone 1.13.0**; additive `bartizan-api` changes, five behaviour changes, and one changed shipped weapon
 file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it by hand).
 
 - **Another plugin can give a bullet something to hit.** A plugin whose targets are neither Bukkit entities nor
@@ -605,6 +605,14 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   and its full damage for every non-living entity in range. Numbers already saved in the stats files are not corrected.
 - **A player's own blast damages their own car.** `Owner_Immunity` and `Ignore_Teams` cover living victims only, so
   they do not cover an object: the event fires for the shooter's own car too.
+- **Behaviour change: an Interaction entity (Minecraft 1.19.4 or later) is air to every weapon.** It no longer stops
+  a shot, a beam or a melee swing, and it gets no blast event. A right click on one that another plugin has already
+  cancelled no longer fires the gun. A left click on one that no plugin used fires a `left_click` gun, swings a melee
+  weapon and toggles the scope of any other scoped weapon, once per click, also when the client sends no arm swing
+  (`Interaction#setResponsive`). For a plugin that uses these clicks itself: cancel the right click before Bartizan's
+  `NORMAL` handler. Bartizan cancels the left click at `LOWEST` while a weapon is held, so only an earlier `LOWEST`
+  listener can claim it. Known limit: on a box that sends no swing, one left click in the air within 150 ms after a
+  click on the box does not toggle the scope. None of this about Interaction entities has been checked on a server.
 - **Without a provider, ray targets change nothing.** A gravity shot ends its drop arc on a target it hits; every
   other shot, a gravity shot on a non-living entity included, keeps its 0.6.2 path.
 - **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws
