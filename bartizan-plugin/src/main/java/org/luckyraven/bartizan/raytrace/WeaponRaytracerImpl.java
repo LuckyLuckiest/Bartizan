@@ -20,6 +20,7 @@ import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.file.BartizanSettings;
+import org.luckyraven.bartizan.util.InteractionEntity;
 import org.luckyraven.bartizan.weapon.DamageRules;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.DamageData;
@@ -533,7 +534,8 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	}
 
 	/**
-	 * The {@code advanceRay} entity-scan predicate: not the shooter, not an {@code ItemFrame}/{@code ArmorStand},
+	 * The {@code advanceRay} entity-scan predicate: not the shooter, not an {@code ItemFrame}/{@code ArmorStand}
+	 * or an {@link InteractionEntity} (another plugin's invisible click box, for example over a car),
 	 * not protected under {@code Damage.Owner_Immunity}/{@code Ignore_Teams} (guns only — {@code DamageData} lives
 	 * on {@code GunWeapon}), not a {@code Player} {@link CombatEligibility} has ruled un-hittable for ANY weapon
 	 * type, and passing the request's own {@code entityFilter}.
@@ -548,7 +550,8 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		if (candidate == shooter) {
 			return false;
 		}
-		if (candidate instanceof ItemFrame || candidate instanceof ArmorStand) {
+		if (candidate instanceof ItemFrame || candidate instanceof ArmorStand
+				|| InteractionEntity.matches(candidate)) {
 			return false;
 		}
 		if (request.getWeapon() instanceof GunWeapon gun && candidate instanceof LivingEntity livingCandidate

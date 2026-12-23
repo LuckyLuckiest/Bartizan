@@ -595,7 +595,7 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   shape, falloff and `Exposure` (line of sight, aimed at the middle of the object) a living victim at that spot
   gets. In 0.6.2 a rocket's blast never reached a car, and a grenade fired full damage, with no falloff or cover, at
   every non-living entity in range, dropped items included. Left out now: dropped items, experience orbs,
-  projectiles, item frames, paintings, falling blocks, area effect clouds, display and marker entities, and
+  projectiles, item frames, paintings, falling blocks, area effect clouds, display, marker and interaction entities, and
   Bartizan's own visuals. Bartizan only fires the event (the object has no health); the shooter must be a player,
   as for a living victim. A blast reaches entities only, not registered ray targets.
 - **Behaviour change: a hit on an object counts nothing in player stats.** A blast on a car or any other non-living entity fires the

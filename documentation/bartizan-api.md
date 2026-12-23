@@ -537,6 +537,11 @@ internal-only; see `documentation/migration.md` §14 for the consumer-facing sum
   for it now carries a gun's `Damage.Dropoff` too (a behaviour change; a living target is unchanged).
 - `WeaponEntityDamageEvent` with `DamageKind.EXPLOSION` now also fires for a non-living entity in a blast (a
   behaviour change; see the `DamageKind` paragraph above). A blast reaches entities only, not registered ray targets.
+- An Interaction entity (Minecraft 1.19.4+, an invisible click box) is air to every weapon: no shot, beam, blast or
+  melee swing stops at it or fires an event for it. Clicks go to its owner first: cancel the
+  `PlayerInteractEntityEvent` below `NORMAL` priority and Bartizan does nothing with that right click. A left click
+  (`EntityDamageByEntityEvent`) is read at `LOWEST`, so only a listener that runs before Bartizan's can claim it. A click
+  nobody used fires or swings the weapon as a click on any entity does.
 - No existing type changes shape. See `documentation/migration.md` §19.
 
 ## What Bartizan does *not* use

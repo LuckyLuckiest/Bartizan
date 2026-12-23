@@ -35,6 +35,7 @@ import org.luckyraven.bartizan.api.weapon.modifiers.action.BlockBreakModifier;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.listener.projectile.CosmeticTag;
+import org.luckyraven.bartizan.util.InteractionEntity;
 import org.luckyraven.bartizan.weapon.DamageRules;
 import org.luckyraven.keystone.util.ParticleUtil;
 
@@ -218,9 +219,9 @@ public class ExplosionHandler {
 	/**
 	 * The non-living kinds a blast reports: everything a bullet can hit except what is not an object in the world.
 	 * Left out: a dropped item, an experience orb, any projectile (arrows, fireballs, snowballs), a hanging entity
-	 * (item frame, painting, leash knot), a falling block, an area effect cloud, display and marker entities (named by
-	 * type, since the 1.16.5 API has no class for them) and anything {@link CosmeticTag} marks. What stays: minecarts,
-	 * boats, end crystals, primed TNT, interaction entities and other plugin objects.
+	 * (item frame, painting, leash knot), a falling block, an area effect cloud, display, marker and interaction
+	 * entities (named by type, since the 1.16.5 API has no class for them) and anything {@link CosmeticTag} marks. What
+	 * stays: minecarts, boats, end crystals, primed TNT and other plugin objects.
 	 */
 	static boolean isBlastTarget(Entity entity) {
 		if (entity instanceof Item || entity instanceof ExperienceOrb || entity instanceof Projectile
@@ -228,7 +229,7 @@ public class ExplosionHandler {
 			return false;
 		}
 		String type = entity.getType() == null ? "" : entity.getType().name();
-		if (type.endsWith("_DISPLAY") || type.equals("MARKER")) return false;
+		if (type.endsWith("_DISPLAY") || type.equals("MARKER") || InteractionEntity.matches(entity)) return false;
 		return !CosmeticTag.isMarked(entity);
 	}
 

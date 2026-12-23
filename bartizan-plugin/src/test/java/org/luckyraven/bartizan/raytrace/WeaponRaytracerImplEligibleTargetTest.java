@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -19,6 +20,7 @@ import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
+import org.luckyraven.bartizan.support.InteractionFixture;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -180,4 +182,19 @@ class WeaponRaytracerImplEligibleTargetTest {
 		assertFalse(raytracer.isScanTarget(visual, shooter, request));
 		assertTrue(raytracer.isScanTarget(real, shooter, request));
 	}
+
+	@Test
+	@DisplayName("an Interaction entity (a car's click box) is air to a gun and to a melee swing; a plain entity is not")
+	void interactionEntity_neverATarget() {
+		LivingEntity shooter     = mock(LivingEntity.class);
+		Entity       interaction = InteractionFixture.interaction();
+
+		GunWeapon   gun   = WeaponFixtures.gunWeapon(30, 1);
+		MeleeWeapon melee = WeaponFixtures.meleeWeapon(1);
+
+		assertFalse(WeaponRaytracerImpl.isEligibleTarget(interaction, shooter, request(shooter, gun)));
+		assertFalse(WeaponRaytracerImpl.isEligibleTarget(interaction, shooter, request(shooter, melee)));
+		assertTrue(WeaponRaytracerImpl.isEligibleTarget(mock(Entity.class), shooter, request(shooter, gun)));
+	}
+
 }

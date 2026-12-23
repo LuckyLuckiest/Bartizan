@@ -41,6 +41,7 @@ import org.luckyraven.bartizan.api.weapon.modifiers.ExplosionMath;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.weapon.WeaponService;
+import org.luckyraven.bartizan.support.InteractionFixture;
 import org.luckyraven.bartizan.weapon.action.ThrowableAction;
 import org.luckyraven.keystone.util.ParticleUtil;
 import org.mockito.ArgumentCaptor;
@@ -283,6 +284,17 @@ class ExplosionHandlerNonLivingTest {
 		} finally {
 			instance.set(null, previous);
 		}
+	}
+
+	@Test
+	@DisplayName("an Interaction entity (a car's click box) gets nothing, the minecart beside it still does")
+	void interactionEntity_nothing() {
+		Minecart cart = entity(Minecart.class, 2);
+
+		explode(data(ExplosionData.Exposure.DISTANCE), InteractionFixture.asInteraction(entity(Entity.class, 2)), cart);
+
+		assertEquals(1, damageEvents().size());
+		assertSame(cart, damageEvents().get(0).getEntity());
 	}
 
 }

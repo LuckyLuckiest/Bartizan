@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.listener;
 
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -66,6 +67,7 @@ import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.weapon.action.ThrowableAction;
 import org.luckyraven.bartizan.api.weapon.ThrowableWeapon;
 import org.luckyraven.bartizan.util.EmptyMagSoundGate;
+import org.luckyraven.bartizan.util.InteractionEntity;
 
 import java.util.Map;
 import java.util.Set;
@@ -398,6 +400,8 @@ public class WeaponInteract implements Listener {
 
 		if (!weaponService.isWeapon(item)) return;
 		if (isNpc(event.getRightClicked())) return;
+		// a click box whose plugin already used the click, for example to seat the player in a car
+		if (event.isCancelled() && InteractionEntity.matches(event.getRightClicked())) return;
 		event.setCancelled(true);
 
 		if (player.isDead() || !combatEligibility.canBeHit(player)) return;
@@ -459,6 +463,10 @@ public class WeaponInteract implements Listener {
 		// IncendiaryAction themselves outside the raytracer flag window.
 		if (wasMeleeRefire || wasThrowableRefire || wasIncendRefire) return;
 
+		// a click box whose plugin already used the click
+		boolean clickBox = InteractionEntity.matches(event.getEntity());
+		if (clickBox && event.isCancelled()) return;
+
 		ItemStack item = player.getInventory().getItemInMainHand();
 		if (!weaponService.isWeapon(item)) return;
 
@@ -480,6 +488,14 @@ public class WeaponInteract implements Listener {
 
 		// cancel the default Minecraft attack damage for all other weapon types.
 		event.setCancelled(true);
+
+		// The client may send no arm swing for a click on an Interaction entity, and that swing's LEFT_CLICK_AIR is what
+		// fires a left_click gun at any other entity. So the click is handled as that event here; if a swing does
+		// follow, the press gate drops it as a repeat of the same press.
+		if (clickBox && weapon instanceof GunWeapon && isLeftClickTrigger(weapon)) {
+			onPlayerInteract(new PlayerInteractEvent(player, Action.LEFT_CLICK_AIR, item, null, BlockFace.SELF,
+			                                         EquipmentSlot.HAND));
+		}
 	}
 
 	/**

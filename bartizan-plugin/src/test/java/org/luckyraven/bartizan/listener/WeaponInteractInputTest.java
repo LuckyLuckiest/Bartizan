@@ -5,6 +5,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -29,6 +30,7 @@ import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.scope.SpyglassScopeTask;
 import org.luckyraven.bartizan.status.StatusEffectService;
+import org.luckyraven.bartizan.support.InteractionFixture;
 import org.luckyraven.bartizan.weapon.WeaponService;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.BiologicalWeapon;
@@ -453,6 +455,142 @@ class WeaponInteractInputTest {
 			verify(charges.constructed().get(0), never()).start(player);
 		}
 		verify(effectRunner).run(eq(biological), eq(EffectHook.ON_EMPTY), any());
+	}
+
+	// Interaction entities: the invisible click boxes another plugin puts over a car
+
+	private PlayerInteractEntityEvent rightClick(Entity entity, boolean cancelled) {
+		PlayerInteractEntityEvent event = new PlayerInteractEntityEvent(player, entity);
+		event.setCancelled(cancelled);
+		return event;
+	}
+
+	private EntityDamageByEntityEvent leftClick(Entity entity, boolean cancelled) {
+		when(entity.getUniqueId()).thenReturn(UUID.randomUUID());
+		EntityDamageByEntityEvent event = mock(EntityDamageByEntityEvent.class);
+		when(event.getDamager()).thenReturn(player);
+		when(event.getEntity()).thenReturn(entity);
+		when(event.isCancelled()).thenReturn(cancelled);
+		return event;
+	}
+
+	private MeleeWeapon melee() {
+		MeleeWeapon melee = WeaponFixtures.meleeWeapon(1);
+		when(weaponService.isWeapon(item)).thenReturn(true);
+		when(weaponService.validateAndGetWeapon(player, item)).thenReturn(melee);
+		return melee;
+	}
+
+	@Test
+	@DisplayName("a right click on an Interaction that another plugin used (cancelled) does not fire the gun")
+	void interactionRightClick_usedByAnotherPlugin_doesNothing() {
+		GunWeapon gun = gun(HandlingData.Trigger.RIGHT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteractWithEntity(rightClick(InteractionFixture.interaction(), true));
+
+			assertTrue(shots.constructed().isEmpty());
+		}
+		assertFalse(GunFireDispatcher.isLocked(gun.getUuid()));
+	}
+
+	@Test
+	@DisplayName("a right click on an Interaction nobody used fires the gun and cancels the event")
+	void interactionRightClick_unused_fires() {
+		gun(HandlingData.Trigger.RIGHT_CLICK);
+
+		PlayerInteractEntityEvent event = rightClick(InteractionFixture.interaction(), false);
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteractWithEntity(event);
+
+			assertEquals(1, shots.constructed().size());
+		}
+		assertTrue(event.isCancelled());
+	}
+
+	@Test
+	@DisplayName("a cancelled right click on any other entity still fires the gun")
+	void otherEntityRightClick_cancelled_stillFires() {
+		gun(HandlingData.Trigger.RIGHT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteractWithEntity(rightClick(mock(Entity.class), true));
+
+			assertEquals(1, shots.constructed().size());
+		}
+	}
+
+	@Test
+	@DisplayName("a left click on an Interaction fires a left_click gun once, even if an arm swing follows, and does it no damage")
+	void interactionLeftClick_leftClickGun_firesOnce() {
+		gun(HandlingData.Trigger.LEFT_CLICK);
+
+		EntityDamageByEntityEvent event = leftClick(InteractionFixture.interaction(), false);
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onEntityDamage(event);
+			assertEquals(1, shots.constructed().size());
+
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+			assertEquals(1, shots.constructed().size());
+		}
+		verify(event).setCancelled(true);
+	}
+
+	@Test
+	@DisplayName("a left click on an Interaction does not fire a right_click gun, and does it no damage")
+	void interactionLeftClick_rightClickGun_doesNotFire() {
+		gun(HandlingData.Trigger.RIGHT_CLICK);
+
+		EntityDamageByEntityEvent event = leftClick(InteractionFixture.interaction(), false);
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onEntityDamage(event);
+
+			assertTrue(shots.constructed().isEmpty());
+		}
+		verify(event).setCancelled(true);
+	}
+
+	@Test
+	@DisplayName("a left click on any other entity does not fire a left_click gun from the damage event: its arm swing does")
+	void otherEntityLeftClick_leftClickGun_leftToTheSwing() {
+		gun(HandlingData.Trigger.LEFT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onEntityDamage(leftClick(mock(Entity.class), false));
+
+			assertTrue(shots.constructed().isEmpty());
+		}
+	}
+
+	@Test
+	@DisplayName("a left click on an Interaction swings a melee weapon once, even if an arm swing follows, and does it no damage")
+	void interactionLeftClick_melee_swingsOnce() {
+		melee();
+
+		EntityDamageByEntityEvent event = leftClick(InteractionFixture.interaction(), false);
+		try (MockedConstruction<MeleeAction> swings = mockConstruction(MeleeAction.class)) {
+			listener.onEntityDamage(event);
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+
+			assertEquals(1, swings.constructed().size());
+			verify(swings.constructed().get(0)).activate(player);
+		}
+		verify(event).setCancelled(true);
+	}
+
+	@Test
+	@DisplayName("a left click on an Interaction that another plugin used (cancelled) neither swings nor fires")
+	void interactionLeftClick_usedByAnotherPlugin_doesNothing() {
+		try (MockedConstruction<MeleeAction> swings = mockConstruction(MeleeAction.class);
+		     MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			melee();
+			listener.onEntityDamage(leftClick(InteractionFixture.interaction(), true));
+			gun(HandlingData.Trigger.LEFT_CLICK);
+			listener.onEntityDamage(leftClick(InteractionFixture.interaction(), true));
+
+			assertTrue(swings.constructed().isEmpty());
+			assertTrue(shots.constructed().isEmpty());
+		}
 	}
 
 }
