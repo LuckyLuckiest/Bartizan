@@ -68,16 +68,16 @@ ones on the fallback); Geyser or Floodgate still switch it off for everyone. See
 respawning: on Paper 1.21 the invulnerable check also reads true for a dead or still-loading player, and the hit
 restored that as the real flag. See `documentation/migration.md` §18.
 
-0.7.0 needs Keystone 2.0.0, which stores item tags natively, so NBT-API is no longer a dependency. Items made before
-the upgrade keep working. Ammunition is now found, counted and consumed by its `ammo` tag and material instead of by
-comparing with a freshly built stack, so old and new ammo both load a weapon, in the same amounts as before. The
-upgrade is one-way: back up first. See `documentation/migration.md` §20.
-
 0.6.3 lets another plugin give a bullet something to hit that is neither an entity nor a block: register a
 `RayTargetProvider` on the ServicesManager, and a hit on its target fires `WeaponRayTargetHitEvent` and ends the
 ray. The event's damage includes a gun's distance drop, as a living target's does. Three changes reach servers
 with no provider: a non-living entity hit by a gun (a car) now also loses damage with distance, a blast now reaches
 non-living entities, and an Interaction entity no longer stops a shot, a beam or a melee swing. See `documentation/migration.md` §19.
+
+0.7.0 needs Keystone 2.0.0, which stores item tags natively, so NBT-API is no longer a dependency. Items made before
+the upgrade keep working. Ammunition is now found, counted and consumed by its `ammo` tag and material instead of by
+comparing with a freshly built stack, so old and new ammo both load a weapon, in the same amounts as before. The
+upgrade is one-way: back up first. See `documentation/migration.md` §20.
 
 ## Package map (as-built, 0.5.1)
 
