@@ -39,11 +39,12 @@ Weapon rifle = api.weapons().getWeaponTemplate("rifle");
 | `org.luckyraven.bartizan.api.BartizanApi` | `WiringConfig.bartizanApi(...)` | `Normal` | Any consumer plugin (Gangland's `civilians`, `copsncrooks`, `gadget` modules) |
 | `org.luckyraven.keystone.item.spi.ItemVocabulary` | `ItemConfig.bartizanItemVocabulary(...)` | `Normal` | Keystone-side item vocabulary folding (a consumer's `ItemConfig.itemVocabularies(...)`) |
 | `org.luckyraven.bartizan.api.raytrace.WeaponRaytracer` | `WiringConfig.weaponRaytracer(...)` | `Normal` | Bartizan's own `NpcWeaponControllerImpl`; published for third-party consumers. No consumer is required to use it — the only historical Gangland caller was the static `WeaponRaytracer.isRaytraceDamageInProgress()`. |
+| `org.luckyraven.bartizan.api.raytrace.RayTargetProvider` | **Any plugin** registers one or more; Bartizan **pulls** every registration (0.6.3) | any | Bartizan's `WeaponRaytracerImpl`, at every ray step |
 | `org.luckyraven.bartizan.api.combat.CombatEligibility` | **The consumer** registers it; Bartizan **pulls** it (`CombatEligibility.resolve()`) | `Normal` | Bartizan's `WeaponInteract`, `NumberedReload`, `InstantReload` |
 
-Direction is fixed: Bartizan publishes the first three, and pulls the fourth. Bartizan never looks up a consumer's
+Direction is fixed: Bartizan publishes the first three, and pulls the last two. Bartizan never looks up a consumer's
 class by name — it only reads a small number of consumer-implemented interfaces it defines itself
-(`CombatEligibility`).
+(`RayTargetProvider`, `CombatEligibility`).
 
 `CombatEligibility.resolve()` is null-safe with no server installed and falls back to `CombatEligibility.DEFAULT`
 (`player -> !player.isDead()`) when no consumer has registered one — a downed-player gate, a PvP-zone gate, or any
@@ -399,7 +400,9 @@ listener never looks up a short-lived side table keyed by entity UUID. `kind()` 
 (`DIRECT`, `EXPLOSION`, `FIRE`, `BIOLOGICAL`, `MELEE`). As of gate `HK` every value is actually produced:
 `DIRECT` by the default raytracer damage path (guns) and by `BeamAction`'s short-circuited impact handler,
 `EXPLOSION` by the unified `ExplosionHandler` (gate `HI-a`) for every living-entity hit of any explosion — rockets
-and throwables alike, `FIRE` by `IncendiaryAction`, `BIOLOGICAL` by `BiologicalAction`, and `MELEE` by
+and throwables alike. Since 0.6.3 it also fires for every eligible non-living entity in the blast (a minecart car, a
+boat), with the falloff a living victim at that spot gets; Bartizan applies nothing to that entity itself, the event
+is the whole hit. `FIRE` by `IncendiaryAction`, `BIOLOGICAL` by `BiologicalAction`, and `MELEE` by
 `MeleeAction` — each fires it only for a `Player` shooter, after it has applied its own damage. `getZone()`
 (`@Nullable` `BodyZone` — `HEAD`/`BODY`/`ARMS`/`LEGS`/`FEET`, promoted from the plugin-only `raytrace.HitZone`
 record) and `getDistance()` are new at gate `HK`; both are `null`/`0` unless the firing path computed them (guns
@@ -511,6 +514,36 @@ internal-only; see `documentation/migration.md` §14 for the consumer-facing sum
   (`setFireRateScale(aiTickRate)` reproduces the 0.5.x cadence exactly; the default 1.0 fires up to `aiTickRate`
   times faster, so ship 0.6.0 with a consumer that sets it) — and `isReloading()`. No new Bartizan-owned API; see
   `documentation/migration.md` §16.
+
+## 0.6.3 API delta
+
+- `raytrace.RayTargetProvider` and `raytrace.RayTarget` (new, additive): something that is not a Bukkit entity or
+  block but can stop a bullet. Register a provider on Bukkit's ServicesManager; Bartizan reads every registration
+  (`getRegistrations`) at each step of every ray — instant shots, each pellet, each tick of a stepped projectile —
+  so registering or unregistering takes effect on the next step. `trace(request, origin, direction, max)` returns
+  the provider's nearest target on that stretch or null; it runs on the main thread, must not change the world,
+  and gets copies of the origin and direction. `new RayTarget(handle, distance)` throws unless the distance is
+  finite and `>= 0`; a distance over `max` is ignored. A provider that throws is skipped for that step and logged
+  once per provider class.
+- The nearest of entity, target and block wins; on a tie the entity, then the target, then the block. A target hit
+  puts the impact point at `origin + direction * distance`, adds it to the tracer, fires
+  `event.WeaponRayTargetHitEvent` (new: `getShooter()`, `getTarget()`, `getImpactPoint()` — a copy — and
+  `getDamage()`, the bullet's damage there with a gun's `Damage.Dropoff` for the distance from the shot's origin,
+  then the flat damage, floored at zero; no armour, wearables, crits or hit zones) and ends the ray. Penetration and
+  ricochet do not apply to a target, no `WeaponRaytraceImpactEvent` fires for it and the request's
+  `impactHandler` is not called. Cancelling the event is for listeners only: the bullet has stopped either way.
+  The shot counts as a miss for `fireInstant`'s return value (no living entity took it).
+- A non-living entity hit by a bullet takes the same damage as a target at that spot: the `WeaponRaytraceImpactEvent`
+  for it now carries a gun's `Damage.Dropoff` too (a behaviour change; a living target is unchanged).
+- `WeaponEntityDamageEvent` with `DamageKind.EXPLOSION` now also fires for a non-living entity in a blast (a
+  behaviour change; see the `DamageKind` paragraph above). A blast reaches entities only, not registered ray targets.
+- An Interaction entity (Minecraft 1.19.4+, an invisible click box) is air to every weapon: no shot, beam, blast or
+  melee swing stops at it or fires an event for it. Clicks go to its owner first: cancel the
+  `PlayerInteractEntityEvent` below `NORMAL` priority and Bartizan does nothing with that right click. A left click
+  (`EntityDamageByEntityEvent`) is read at `LOWEST`, so only a listener that runs before Bartizan's can claim it. A click
+  nobody used fires, swings or scopes the weapon as a click on any entity does, whether or not the client sends an arm
+  swing for it (`Interaction#setResponsive`).
+- No existing type changes shape. See `documentation/migration.md` §19.
 
 ## What Bartizan does *not* use
 

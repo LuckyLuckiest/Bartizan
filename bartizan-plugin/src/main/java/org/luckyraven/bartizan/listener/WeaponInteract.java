@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.listener;
 
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -66,6 +67,7 @@ import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.weapon.action.ThrowableAction;
 import org.luckyraven.bartizan.api.weapon.ThrowableWeapon;
 import org.luckyraven.bartizan.util.EmptyMagSoundGate;
+import org.luckyraven.bartizan.util.InteractionEntity;
 
 import java.util.Map;
 import java.util.Set;
@@ -173,6 +175,11 @@ public class WeaponInteract implements Listener {
 	 */
 	private final Map<UUID, Long>                        lastMeleeSwingMs;
 	/**
+	 * Per-player timestamp of the last left click handled by {@link #handleClickBoxSwing}, in milliseconds, until the
+	 * arm swing of that same click uses it up (see {@link #isClickBoxSwing}).
+	 */
+	private final Map<UUID, Long>                        lastClickBoxMs;
+	/**
 	 * Players whose client was seen sending a right-click while the server held its gun's use state - a client in
 	 * the use state sends none, so this one does not follow it (an older or Bedrock client through ViaBackwards,
 	 * ViaRewind or Geyser on a proxy, where {@link TriggerRelease}'s plugin check can't see them). Their guns use the
@@ -208,6 +215,7 @@ public class WeaponInteract implements Listener {
 		this.activeTasks        = new ConcurrentHashMap<>();
 		this.meleeCooldowns     = new ConcurrentHashMap<>();
 		this.lastMeleeSwingMs   = new ConcurrentHashMap<>();
+		this.lastClickBoxMs     = new ConcurrentHashMap<>();
 		this.repeatClients      = ConcurrentHashMap.newKeySet();
 		instance                = this;
 	}
@@ -281,6 +289,8 @@ public class WeaponInteract implements Listener {
 			// zoom/raised-arm/movement-slowdown/scope-overlay off that use, no packets or NMS involved (weapons-
 			// roadmap.md gate HP). Every other scope keeps DENY, today's behaviour.
 			event.setUseItemInHand(spyglassScope ? Event.Result.ALLOW : Event.Result.DENY);
+
+			if (event.getAction() == Action.LEFT_CLICK_AIR && isClickBoxSwing(player)) return;
 
 			boolean scopingIn = ScopeToggle.apply(weapon, player, weaponService, effectRunner);
 
@@ -398,6 +408,8 @@ public class WeaponInteract implements Listener {
 
 		if (!weaponService.isWeapon(item)) return;
 		if (isNpc(event.getRightClicked())) return;
+		// a click box whose plugin already used the click, for example to seat the player in a car
+		if (event.isCancelled() && InteractionEntity.matches(event.getRightClicked())) return;
 		event.setCancelled(true);
 
 		if (player.isDead() || !combatEligibility.canBeHit(player)) return;
@@ -405,13 +417,19 @@ public class WeaponInteract implements Listener {
 		Weapon weapon = weaponService.validateAndGetWeapon(player, item);
 		if (weapon == null) return;
 
-		// non-GUN types: no right-click-on-entity behavior
-		if (!(weapon instanceof GunWeapon gunWeapon)) return;
+		// non-GUN types: no right-click-on-entity behavior, they act on the USE_ITEM that follows
+		if (!(weapon instanceof GunWeapon gunWeapon)) {
+			handleClickBoxUse(event, item);
+			return;
+		}
 
 		// Shoot.Trigger: left_click - right click is the scope input, never a shot (BZ-EV-14). Not scoped here: the
 		// client follows up with a USE_ITEM that reaches onPlayerInteract as RIGHT_CLICK_AIR and scopes there, and
 		// cycleScope toggles, so scoping in both handlers would scope straight back out.
-		if (isLeftClickTrigger(gunWeapon)) return;
+		if (isLeftClickTrigger(gunWeapon)) {
+			handleClickBoxUse(event, item);
+			return;
+		}
 
 		if (gunWeapon.isReloading()) {
 			return;
@@ -459,6 +477,10 @@ public class WeaponInteract implements Listener {
 		// IncendiaryAction themselves outside the raytracer flag window.
 		if (wasMeleeRefire || wasThrowableRefire || wasIncendRefire) return;
 
+		// a click box whose plugin already used the click
+		boolean clickBox = InteractionEntity.matches(event.getEntity());
+		if (clickBox && event.isCancelled()) return;
+
 		ItemStack item = player.getInventory().getItemInMainHand();
 		if (!weaponService.isWeapon(item)) return;
 
@@ -475,11 +497,52 @@ public class WeaponInteract implements Listener {
 				boolean hit = new MeleeAction(melee, raytracer, meleeCooldowns, effectRunner, weaponService).activate(player);
 				if (hit) melee.applyOnHitDurability(player, player.getInventory().getHeldItemSlot());
 			}
+			if (clickBox) handleClickBoxSwing(player);
 			return;
 		}
 
 		// cancel the default Minecraft attack damage for all other weapon types.
 		event.setCancelled(true);
+
+		if (clickBox) handleClickBoxSwing(player);
+	}
+
+	/**
+	 * A right click on an Interaction entity is used up on the client: unlike at any other entity, no USE_ITEM follows
+	 * it. That packet's {@code RIGHT_CLICK_AIR} is what throws a grenade, sprays a flamethrower or scopes a left_click
+	 * gun, so the click is handled as that event here. Does nothing for any other entity, nor for the off hand.
+	 */
+	private void handleClickBoxUse(PlayerInteractEntityEvent event, ItemStack item) {
+		if (event.getHand() != EquipmentSlot.HAND || !InteractionEntity.matches(event.getRightClicked())) return;
+
+		onPlayerInteract(new PlayerInteractEvent(event.getPlayer(), Action.RIGHT_CLICK_AIR, item, null, BlockFace.SELF,
+		                                         EquipmentSlot.HAND));
+	}
+
+	/**
+	 * The client may send no arm swing for a left click on an Interaction entity, and at any other entity that swing's
+	 * {@code LEFT_CLICK_AIR} is what fires a left_click gun and toggles every other weapon's scope. So the click is
+	 * handled as that event here. If a swing does follow, it must not act again: the press gate drops a second shot,
+	 * {@link #tryClaimMeleeSwing} a second melee swing and {@link #isClickBoxSwing} a second scope toggle.
+	 */
+	private void handleClickBoxSwing(Player player) {
+		// read again: a melee hit may just have worn the item out
+		ItemStack item = player.getInventory().getItemInMainHand();
+
+		// an unused mark of the click before must not swallow this one
+		lastClickBoxMs.remove(player.getUniqueId());
+		onPlayerInteract(new PlayerInteractEvent(player, Action.LEFT_CLICK_AIR, item, null, BlockFace.SELF,
+		                                         EquipmentSlot.HAND));
+		lastClickBoxMs.put(player.getUniqueId(), System.currentTimeMillis());
+	}
+
+	/**
+	 * Whether a {@code LEFT_CLICK_AIR} is only the arm swing of a click {@link #handleClickBoxSwing} already handled:
+	 * the first one within {@link #MELEE_DEDUP_WINDOW_MS} of it. Uses the mark up, since one click has one swing.
+	 */
+	private boolean isClickBoxSwing(Player player) {
+		Long last = lastClickBoxMs.remove(player.getUniqueId());
+		return last != null && System.currentTimeMillis() - last < MELEE_DEDUP_WINDOW_MS;
 	}
 
 	/**
@@ -503,6 +566,7 @@ public class WeaponInteract implements Listener {
 	@EventHandler
 	public void onQuit(PlayerQuitEvent event) {
 		repeatClients.remove(event.getPlayer().getUniqueId());
+		lastClickBoxMs.remove(event.getPlayer().getUniqueId());
 	}
 
 	/**

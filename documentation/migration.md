@@ -557,3 +557,84 @@ Still on **Keystone 1.13.0**; no `bartizan-api` changes.
   20% (and stops sprinting) while right-click is held. Clients below 1.21.2 lose both components and stay on the
   repeat fallback, unslowed. If the slowdown matters, set `Exact_Release_Detection: false` (the components come off
   every gun on its next rebuild).
+
+## 18. 0.6.1 → 0.6.2 — gun hits no longer leave a player invulnerable (BZ-RT-24)
+
+Still on **Keystone 1.13.0**; no `bartizan-api` changes, no config changes.
+
+- **A player killed by gunfire no longer respawns immune to fall and mob damage.** A weapon hit clears the target's
+  invulnerable flag so it lands, then puts back what `isInvulnerable()` read before. On Paper 1.21 that getter is
+  not the raw flag: it is also true for a removed entity (a player on the death screen) and for a player whose
+  client has not finished loading after a respawn or join. An NPC still firing at a dead or just-respawned player
+  therefore switched the raw flag on, the respawn reuses the same entity, and the flag was saved to `player.dat`.
+  The restore now writes `true` only when the flag reads false once cleared, i.e. only when it really was set.
+  Players already carrying the flag are cleared on their next join by Gangland's join heal (`WaypointTeleport`).
+
+## 19. 0.6.2 → 0.6.3 — ray targets from other plugins
+
+Still on **Keystone 1.13.0**; additive `bartizan-api` changes, five behaviour changes, and one changed shipped weapon
+file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it by hand).
+
+- **Another plugin can give a bullet something to hit.** A plugin whose targets are neither Bukkit entities nor
+  blocks registers a `RayTargetProvider` on the ServicesManager. Bartizan asks every provider at each step of every
+  ray; the nearest of entity, target and block wins (ties: entity, then target, then block). A target hit fires
+  `WeaponRayTargetHitEvent` and ends the ray: no penetration, ricochet, `WeaponRaytraceImpactEvent` or
+  `impactHandler` for it. See `documentation/bartizan-api.md`, "0.6.3 API delta".
+- **A target hit loses damage with distance, like a living target.** The event's `getDamage()` is the bullet's
+  damage plus a gun's `Damage.Dropoff` for the straight distance from the shot's origin to the impact point, then
+  the flat damage, never below zero. A target and a living entity at the same spot get the same drop. Armour,
+  wearables, critical hits and hit zones do not apply. A weapon that is not a gun has no drop; the
+  rocket launcher is a gun, so its `Damage.Dropoff` applies.
+- **Behaviour change: a vehicle or other non-living entity hit by a gun now takes less at range, like a living
+  target.** Its damage (the `WeaponRaytraceImpactEvent` a car listener reads) is now the same as a ray target's at
+  that spot: the bullet's damage plus the gun's `Damage.Dropoff`, then the flat damage, never below zero. In 0.6.2 it
+  had no drop, so a car took full damage at any range. A gun without a drop and a weapon that is not a gun are
+  unchanged. A living target's damage is unchanged.
+- **Behaviour change: a blast now reaches non-living entities.** A rocket's or grenade's explosion fires one
+  `WeaponEntityDamageEvent` with `DamageKind.EXPLOSION` for each minecart, boat or other object in it, with the
+  shape, falloff and `Exposure` (line of sight, aimed at the middle of the object) a living victim at that spot
+  gets. In 0.6.2 a rocket's blast never reached a car, and a grenade fired full damage, with no falloff or cover, at
+  every non-living entity in range, dropped items included. Left out now: dropped items, experience orbs,
+  projectiles, item frames, paintings, falling blocks, area effect clouds, display, marker and interaction entities, and
+  Bartizan's own visuals. Bartizan only fires the event (the object has no health); the shooter must be a player,
+  as for a living victim. A blast reaches entities only, not registered ray targets.
+- **Behaviour change: a hit on an object counts nothing in player stats.** A blast on a car or any other non-living entity fires the
+  event above, and a bullet on one fires `WeaponRaytraceImpactEvent`, but the stats count a hit and damage dealt only
+  for a player or another living victim. Armor stands count as objects. A player who dies inside a car from a bullet
+  is counted like any other kill: a kill for the shooter and a death for the victim. In 0.6.2 a grenade counted a hit
+  and its full damage for every non-living entity in range. Numbers already saved in the stats files are not corrected.
+- **A player's own blast damages their own car.** `Owner_Immunity` and `Ignore_Teams` cover living victims only, so
+  they do not cover an object: the event fires for the shooter's own car too.
+- **Behaviour change: an Interaction entity (Minecraft 1.19.4 or later) is air to every weapon.** It no longer stops
+  a shot, a beam or a melee swing, and it gets no blast event. A right click on one that another plugin has already
+  cancelled no longer fires the gun. A right click on one that no plugin used works like a right click in the air: it
+  fires, throws, sprays, charges or scopes, because the client sends no second packet there. A left click on one that no plugin used fires a `left_click` gun, swings a melee
+  weapon and toggles the scope of any other scoped weapon, once per click, also when the client sends no arm swing
+  (`Interaction#setResponsive`). For a plugin that uses these clicks itself: cancel the right click before Bartizan's
+  `NORMAL` handler. Bartizan cancels the left click at `LOWEST` while a weapon is held, so only an earlier `LOWEST`
+  listener can claim it. Known limit: on a box that sends no swing, one left click in the air within 150 ms after a
+  click on the box does not toggle the scope. Checked on
+  a server (1.21.11): the right click with a `right_click` pistol, on a box another plugin used and on one nobody
+  used. The other weapons and the left click have unit tests only.
+- **Without a provider, ray targets change nothing.** A gravity shot ends its drop arc on a target it hits; every
+  other shot, a gravity shot on a non-living entity included, keeps its 0.6.2 path.
+- **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws
+  a fireball or firework that flies ahead of the rocket's first step. The rocket's entity scan found that visual about
+  two blocks from the muzzle and exploded there, so nothing farther than about six blocks was reached; a visual that
+  stayed on the ray hid the entities behind it. Bartizan's own projectile visuals are now left out of the scan;
+  the rocket was checked on a server, the flare was not.
+- **Behaviour change: the shipped pistol now loses damage with distance.** `weapon/pistol.yml` gained
+  `Damage.Dropoff` (`"15 -1"`, `"25 -2"`), so a pistol shot does its `Base` 5 under 15 blocks, 4 from 15 blocks and 3
+  from 25 blocks (its `Distance` is 30). The two numbers are a first proposal for the tuning session. Bartizan never overwrites a weapon file that is already in `plugins/Bartizan/weapon/` (a
+  default is copied only when the file is absent, and none of the shipped weapon files carries a `Config_Version`),
+  so an existing server keeps its old pistol, with no drop, until you add these three lines under the pistol's
+  `Shoot.Projectile.Damage` by hand (`Dropoff:` at the same indent as `Base`), or delete `pistol.yml` and let it be
+  recreated:
+
+  ```yaml
+  Dropoff:
+     - "15 -1"
+     - "25 -2"
+  ```
+
+  No other shipped weapon has a `Dropoff` (`awp.yml` carries a commented example only).

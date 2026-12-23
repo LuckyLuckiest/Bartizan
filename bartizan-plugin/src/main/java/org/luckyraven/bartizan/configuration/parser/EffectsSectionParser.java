@@ -161,6 +161,9 @@ public final class EffectsSectionParser {
 		         "source", null, false);
 		lowerPair(effects, EffectHook.ON_RELOAD_END, sounds.getReloadDefaultAfter(), sounds.getReloadCustomEnd(),
 		         "source", null, false);
+		// a cancelled reload (hotbar switch, death) skips On_Reload_End, so it plays the same end sound here
+		lowerPair(effects, EffectHook.ON_RELOAD_CANCEL, sounds.getReloadDefaultAfter(), sounds.getReloadCustomEnd(),
+		         "source", null, false);
 	}
 
 	private static void lowerPair(EffectsData effects, EffectHook hook, @Nullable SoundEffect vanilla,

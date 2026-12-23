@@ -20,7 +20,6 @@ import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadStagesData;
 import org.luckyraven.bartizan.api.weapon.dto.SoundData;
-import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -204,7 +203,6 @@ class ReloadStageResumeTest {
 		List<Event>                   firedEvents = new ArrayList<>();
 
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
-		     MockedStatic<SoundEffect> soundEffect = mockStatic(SoundEffect.class);
 		     MockedConstruction<SequenceTimer> timerCtor = mockConstruction(SequenceTimer.class,
 				     (timerMock, context) -> doAnswer(invocation -> {
 					     callbacks.add(invocation.getArgument(1));
@@ -279,7 +277,6 @@ class ReloadStageResumeTest {
 		List<Consumer<SequenceTimer>> callbacks = new ArrayList<>();
 
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
-		     MockedStatic<SoundEffect> soundEffect = mockStatic(SoundEffect.class);
 		     MockedConstruction<SequenceTimer> timerCtor = mockConstruction(SequenceTimer.class,
 				     (timerMock, context) -> doAnswer(invocation -> {
 					     callbacks.add(invocation.getArgument(1));
