@@ -19,7 +19,6 @@ import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Detonation;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Trigger;
 import org.luckyraven.bartizan.api.weapon.dto.ThrowableData;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent;
-import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent.DamageKind;
 import org.luckyraven.bartizan.api.event.WeaponShootEvent;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
@@ -41,12 +40,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * {@code WeaponDeathMessageContributor} and gadget's {@code CarDamageListener} — are deleted, along with the 1-tick
  * cleanup task that drained {@code pendingVehicleExplosionDamage}. Both consumers now read
  * {@link WeaponEntityDamageEvent#weaponName()} / {@link WeaponEntityDamageEvent#kind()} instead: the event is fired
- * once per living target (now inside the unified {@code ExplosionHandler}, gate {@code HI-a}) and, by the same
- * reasoning given the event's own javadoc ("hits a non-living entity such as a vehicle"), once per non-living
- * entity in the pre-registration loop below that used to populate {@code pendingVehicleExplosionDamage} —
- * recorded as a deviation in bartizan.md §7 task B13, since the checklist's own line citation only names the
- * living-entity call site and P3's {@code CarDamageListener} rewrite (out of this stream's scope) needs a firing
- * site for vehicles too.
+ * once per living target and, since 0.6.3, once per eligible non-living entity, both inside the unified
+ * {@code ExplosionHandler} (gate {@code HI-a}). The loop this class used to run for non-living entities is gone: it
+ * fired full damage with no falloff, and with the handler's own event it would hit a car twice.
  * <p>
  * Gate {@code HI-a} deletes the vanilla {@code World#createExplosion} blast this class used to fire alongside its
  * own damage loop (and the {@code vanillaBlastImmune} bookkeeping that existed only to undo that blast's own
@@ -335,24 +331,10 @@ public class ThrowableAction {
 			explosionData.setDamage(explosionData.getDamage() + weapon.getModifiersData().getFlatDamage().bonus());
 		}
 
-		double radius   = explosionData.getRadius();
-		double radiusSq = radius * radius;
-
-		// Fire the canonical WeaponEntityDamageEvent for every non-living entity (vehicles) in range so a listener
-		// such as CarDamageListener can react — unchanged from before gate HI-a deletes the vanilla
-		// World#createExplosion call itself (that call never covered non-living entities on its own; this
-		// pre-emptive notification did, and still does).
-		if (explosionData.getDamage() > 0) {
-			for (Entity nearby : world.getNearbyEntities(center, radius, radius, radius)) {
-				if (nearby instanceof LivingEntity) continue;
-				if (nearby.getLocation().distanceSquared(center) > radiusSq) continue;
-				Bukkit.getPluginManager().callEvent(new WeaponEntityDamageEvent(
-						weapon, nearby, explosionData.getDamage(), player, weapon.getName(), DamageKind.EXPLOSION));
-			}
-		}
-
+		// Non-living entities in range (cars) get their EXPLOSION event from ExplosionHandler.explode since 0.6.3,
+		// with the blast's falloff and cover; the full-damage event this method used to fire here would hit a car twice.
 		if (explosionData.getFireTicks() > 0) {
-			placeTempFire(center, radius, explosionData.getFireTicks(), world);
+			placeTempFire(center, explosionData.getRadius(), explosionData.getFireTicks(), world);
 		}
 
 		handler.explode(weapon, explosionData, center, player, 0);

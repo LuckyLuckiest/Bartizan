@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -19,6 +20,7 @@ import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
+import org.luckyraven.bartizan.support.InteractionFixture;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -156,6 +158,43 @@ class WeaponRaytracerImplEligibleTargetTest {
 		                                         .build();
 
 		assertFalse(WeaponRaytracerImpl.isEligibleTarget(mobVictim, shooter, request));
+	}
+
+	@Test
+	@DisplayName("a projectile's own cosmetic visual (the rocket's fireball) is not a target: the stepped rocket no "
+			+ "longer explodes on it two blocks from the muzzle, and it no longer hides the entities behind it")
+	void cosmeticVisual_isNotATarget() {
+		org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner spawner =
+				mock(org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner.class);
+		when(spawner.isCosmetic(7)).thenReturn(true);
+		WeaponRaytracerImpl raytracer = new WeaponRaytracerImpl(
+				mock(org.luckyraven.bartizan.wearable.WearableService.class),
+				mock(org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager.class), spawner,
+				mock(org.luckyraven.bartizan.effect.EffectRunner.class));
+
+		LivingEntity shooter = mock(LivingEntity.class);
+		RaytraceRequest request = request(shooter, mock(MeleeWeapon.class));
+		org.bukkit.entity.Fireball visual = mock(org.bukkit.entity.Fireball.class);
+		when(visual.getEntityId()).thenReturn(7);
+		org.bukkit.entity.Fireball real = mock(org.bukkit.entity.Fireball.class);
+		when(real.getEntityId()).thenReturn(8);
+
+		assertFalse(raytracer.isScanTarget(visual, shooter, request));
+		assertTrue(raytracer.isScanTarget(real, shooter, request));
+	}
+
+	@Test
+	@DisplayName("an Interaction entity (a car's click box) is air to a gun and to a melee swing; a plain entity is not")
+	void interactionEntity_neverATarget() {
+		LivingEntity shooter     = mock(LivingEntity.class);
+		Entity       interaction = InteractionFixture.interaction();
+
+		GunWeapon   gun   = WeaponFixtures.gunWeapon(30, 1);
+		MeleeWeapon melee = WeaponFixtures.meleeWeapon(1);
+
+		assertFalse(WeaponRaytracerImpl.isEligibleTarget(interaction, shooter, request(shooter, gun)));
+		assertFalse(WeaponRaytracerImpl.isEligibleTarget(interaction, shooter, request(shooter, melee)));
+		assertTrue(WeaponRaytracerImpl.isEligibleTarget(mock(Entity.class), shooter, request(shooter, gun)));
 	}
 
 }

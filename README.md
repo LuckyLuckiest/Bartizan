@@ -11,7 +11,7 @@ Drop `Bartizan-0.7.0.jar` beside `Keystone-2.0.0.jar` in `/plugins`. Bartizan `d
 wrote on items made before the upgrade, so NBT-API is no longer needed. Bartizan refuses to enable on a Keystone
 older than 2.0.0 and logs `Bartizan <version> needs Keystone 2.0.0 or newer, found <version>. It stays disabled.`
 Upgrading an existing server is one-way: back up first, then replace Keystone, Bartizan and Gangland Warfare (with its
-module jars) in the same restart, following `documentation/migration.md` §19.
+module jars) in the same restart, following `documentation/migration.md` §20.
 Soft-depends on `ViaVersion`, `PlaceholderAPI`.
 
 ## Data folder
@@ -71,7 +71,13 @@ restored that as the real flag. See `documentation/migration.md` §18.
 0.7.0 needs Keystone 2.0.0, which stores item tags natively, so NBT-API is no longer a dependency. Items made before
 the upgrade keep working. Ammunition is now found, counted and consumed by its `ammo` tag and material instead of by
 comparing with a freshly built stack, so old and new ammo both load a weapon, in the same amounts as before. The
-upgrade is one-way: back up first. See `documentation/migration.md` §19.
+upgrade is one-way: back up first. See `documentation/migration.md` §20.
+
+0.6.3 lets another plugin give a bullet something to hit that is neither an entity nor a block: register a
+`RayTargetProvider` on the ServicesManager, and a hit on its target fires `WeaponRayTargetHitEvent` and ends the
+ray. The event's damage includes a gun's distance drop, as a living target's does. Three changes reach servers
+with no provider: a non-living entity hit by a gun (a car) now also loses damage with distance, a blast now reaches
+non-living entities, and an Interaction entity no longer stops a shot, a beam or a melee swing. See `documentation/migration.md` §19.
 
 ## Package map (as-built, 0.5.1)
 
@@ -85,10 +91,12 @@ bartizan-api   org.luckyraven.bartizan.api                    BartizanApi
                                                                 WeaponReloadEvent/Start/Complete, WeaponReloadStageEvent (gate HO),
                                                                 WeaponChangeSelectiveFireEvent,
                                                                 WeaponChargeLevelEvent, WeaponBeamFireEvent,
-                                                                WeaponStatusApplyEvent, WeaponStatusExpireEvent
+                                                                WeaponStatusApplyEvent, WeaponStatusExpireEvent,
+                                                                WeaponRayTargetHitEvent (0.6.3)
                                        .item                   WeaponItemApi, AttributeModifiers
                                        .npc                    NpcWeaponFactory, NpcWeaponController
-                                       .raytrace                WeaponRaytracer, RaytraceContext, RaytraceRequest, WeaponVisualSpawner
+                                       .raytrace                WeaponRaytracer, RaytraceContext, RaytraceRequest, WeaponVisualSpawner,
+                                                                RayTargetProvider, RayTarget (0.6.3)
                                        .weapon                 Weapon + 6 subclasses (incl. BeamWeapon), WeaponType, ThrowableType,
                                                                 SelectiveFire, WeaponTag, ProjectileType, ProjectileState, WeaponCatalog,
                                                                 BodyZone (gate HK), SkinState (gate HJ)
