@@ -613,7 +613,9 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   (`Interaction#setResponsive`). For a plugin that uses these clicks itself: cancel the right click before Bartizan's
   `NORMAL` handler. Bartizan cancels the left click at `LOWEST` while a weapon is held, so only an earlier `LOWEST`
   listener can claim it. Known limit: on a box that sends no swing, one left click in the air within 150 ms after a
-  click on the box does not toggle the scope. None of this about Interaction entities has been checked on a server.
+  click on the box does not toggle the scope. Checked on
+  a server (1.21.11): the right click with a `right_click` pistol, on a box another plugin used and on one nobody
+  used. The other weapons and the left click have unit tests only.
 - **Without a provider, ray targets change nothing.** A gravity shot ends its drop arc on a target it hits; every
   other shot, a gravity shot on a non-living entity included, keeps its 0.6.2 path.
 - **A rocket no longer stops on its own visual.** A projectile weapon (`rocket_launcher`; `flare_gun` uses the same scan) draws
