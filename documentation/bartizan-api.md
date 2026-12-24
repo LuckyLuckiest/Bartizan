@@ -303,7 +303,7 @@ listen for `WeaponEntityDamageEvent`/`ON_EXPLODE` instead.
 
 - `getAttributes()` (`List<weapon.dto.HandlingData.AttributeEntry>`, never `null`) — the wearable's `Attributes:`
   map (`Armor: 4.0`, `Armor_Toughness`, `Knockback_Resistance`, `Max_Health`, …), each entry an `ADD_NUMBER`
-  modifier. Stamped by `buildItem()` via the new `item.AttributeModifiers.apply(ItemStack, List<AttributeEntry>,
+  modifier. Stamped by `buildItem()`, together with the armour points the material has by itself, via the new `item.AttributeModifiers.apply(ItemStack, List<AttributeEntry>,
   EquipmentSlotGroup, String keyPrefix)` — the same helper `Weapon#applyAttributeModifiers` now delegates to, so a
   weapon's `Information.Attributes` and a wearable's `Attributes:` stamp modifiers identically (stable
   per-attribute `NamespacedKey`, survives a rebuild without duplicating). `Wearable.armorSlotGroup(Material)`
