@@ -730,8 +730,8 @@ Pieces made with an older version keep the values they were made with; a newly g
 Checked on Paper 1.16.5, 1.18.2, 1.20.4 and 1.21.11 and on Spigot 1.20.4, 1.20.6, 1.21.1, 1.21.3 to 1.21.6, 1.21.8,
 1.21.10 and 1.21.11: all 25 shipped weapons and 16 wearables are created, and every vanilla armour piece keeps its own
 points beside a configured one. With two players on Paper 1.16.5, 1.18.2 and 1.21.11 and Spigot 1.21.11: carrying the AWP
-slows by 5 %, its shot does 55 damage, and 51.4 against `hazmat_chest`; on 1.16.5, 1.18.2 and Spigot 1.21.11 the chest still
-gives 7 armour after leaving and joining again.
+slows by 5 %, its shot does 55 damage, and 51.4 against `hazmat_chest`, which still gives 7 armour after leaving and joining
+again. `scout` was created on every one of these servers but not fired.
 
 **Still open:** Bartizan does not start on Spigot 26.1.2, 26.2 and 26.3 (0.7.1 and 0.7.2 alike): XSeries 13.6.0, which Keystone
 ships, cannot read a version number like `26.2` (`Failed to parse server version`).
