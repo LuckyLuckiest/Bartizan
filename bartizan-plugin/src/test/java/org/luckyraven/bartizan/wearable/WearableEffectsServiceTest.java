@@ -133,6 +133,29 @@ class WearableEffectsServiceTest {
 	}
 
 	@Test
+	@DisplayName("Spigot: the empty armour slots of a player are null, the worn piece still gets its effects")
+	void tick_emptySlotsAreNullOnSpigot() {
+		FakeWearableService    service        = new FakeWearableService();
+		EffectRunner           effectRunner   = mock(EffectRunner.class);
+		WearableEffectsService effectsService = new WearableEffectsService(mock(JavaPlugin.class), service,
+		                                                                  effectRunner);
+
+		EffectsData     effects   = effectsWithHook(EffectHook.ON_EQUIP);
+		EntityEquipment equipment = mock(EntityEquipment.class);
+		Wearable        vest      = wearable("vest", List.of(), effects);
+		service.wear(equipment, EquipmentSlot.CHEST, vest);
+		service.register("vest", vest);
+		Player player = playerWithEquipment(equipment);
+
+		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+			bukkit.when(Bukkit::getOnlinePlayers).thenReturn(List.of(player));
+			effectsService.tick();
+		}
+
+		verify(effectRunner).run(eq(effects), eq("&7vest"), eq(EffectHook.ON_EQUIP), any(EffectContext.class));
+	}
+
+	@Test
 	@DisplayName("first seeing a worn wearable fires its On_Equip hook")
 	void tick_newlyWornWearable_firesOnEquip() {
 		FakeWearableService    service        = new FakeWearableService();

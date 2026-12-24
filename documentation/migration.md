@@ -687,3 +687,29 @@ Keystone 2.0.0 stores custom item tags in the item's `PersistentDataContainer` i
   been rewritten they do not merge with newly given ones. They still work.
 - **New API (`bartizan-api`):** `Ammunition.matches(ItemStack)`, `count(Inventory)`, `take(Inventory, int)` and
   `migrate(Inventory)`; `Reload.migrateAmmo(PlayerInventory)` (protected).
+
+## 21. 0.7.0 → 0.7.1 — shots at players on Spigot
+
+Replace the jar. No configuration or API change; Keystone 2.0.0 or newer, as before. On Spigot, take Keystone 2.0.2 as
+well: before it, every shot there logs an error and the view does not kick.
+
+**Fixed, on every Spigot version and on Paper 1.16.5.** An empty armour slot of a player is `null` there; Paper gives an air
+stack from 1.18.2 at the latest. Bartizan did not expect `null`:
+
+- A shot at a player with any empty armour slot did nothing: no damage, no ammo used, one error in the log. Mobs were
+  not affected.
+- Worn effects (`Effects_While_Worn`, `On_Equip`, `On_Unequip`) never ran for such a player, with a warning every second
+  (`wearable effects tick failed`).
+
+Checked with two players and the same shots on Paper 1.16.5 and Spigot 1.21.11. 0.7.0: health stays at 20 and the ammo
+count does not move, with or without a chest piece. 0.7.1: 5 damage per body shot without armour; with `hazmat_chest`
+4.64, its slowness, and wear on the piece. The `null` slot itself was read on Spigot 1.20.4, 1.20.6, 1.21.1, 1.21.3 to
+1.21.6, 1.21.8, 1.21.10, 1.21.11 and 26.1.2.
+
+**Still open:**
+
+- A weapon or wearable with an `Attributes:` section cannot be created on some servers (`this.attributeModifiers is null`):
+  seen on Paper 1.16.5, 1.18.2 and 1.20.4 and on Spigot 1.21.11, not on Paper 1.20.6 and 1.21.11. Of the shipped ones that is
+  `awp` (seen), `hazmat_chest` (seen on 1.16.5) and `scout` (same section, not run).
+- On 1.16.5 and 1.18.2, saved weapon statistics cannot be read back (`Can not set final java.util.EnumMap field ...
+  zoneHits`).
