@@ -173,14 +173,13 @@ existing placed signs keep working without the owner re-placing them. This rewri
   `MELEE`) exist for future firing actions, not because anything currently produces them.
 - **Compiled against `spigot-api 1.16.5-R0.1-SNAPSHOT` — Keystone's API floor (`bukkit.version` in the root pom).**
   Newer Bukkit members are used only when the running server has them: `ItemMeta#setItemModel` (1.21.2+), the
-  3-arg `Player#sendBlockDamage`, `Material#getDefaultAttributeModifiers` and `Firework#setMaxLife` (all 1.19.4+)
-  go through cached reflective lookups that are null on an older server; `Particle.BLOCK` resolves through
+  3-arg `Player#sendBlockDamage` and `Firework#setMaxLife` (1.19.4+) and `Material#getDefaultAttributeModifiers`
+  (there on 1.18.2, not on 1.16.5) go through cached reflective lookups that are null on an older server; `Particle.BLOCK` resolves through
   `XParticle`; the protection enchantments are looked up by namespaced key (`Enchantment.getByKey`, present on
   both ends of the range); attribute modifiers use the five-argument `UUID` constructor, the one shape shared by
   1.16.5 and 1.21; `isClimbing()` became the `CLIMBABLE` block tag and `INFINITE_DURATION` became
   `Integer.MAX_VALUE`. Known ceilings below 1.19.4 are marked with `ponytail:` comments at the call sites
-  (firework visuals self-detonate after the vanilla fuse, a wearable with `Attributes:` loses its vanilla armour
-  points, crack overlays are keyed per viewer). Anything added later that needs a newer API follows the same
+  (firework visuals self-detonate after the vanilla fuse, crack overlays are keyed per viewer). Anything added later that needs a newer API follows the same
   pattern: reflective or XSeries lookup, never a direct reference.
 - **bStats plugin id ships as `0`.** Bartizan has not yet been registered on bstats.org; `0` is bStats' no-op id
   (metrics silently do nothing rather than throwing). The `number_of_weapons` chart is wired and will start
@@ -708,8 +707,31 @@ count does not move, with or without a chest piece. 0.7.1: 5 damage per body sho
 
 **Still open:**
 
-- A weapon or wearable with an `Attributes:` section cannot be created on some servers (`this.attributeModifiers is null`):
-  seen on Paper 1.16.5, 1.18.2 and 1.20.4 and on Spigot 1.21.11, not on Paper 1.20.6 and 1.21.11. Of the shipped ones that is
-  `awp` (seen), `hazmat_chest` (seen on 1.16.5) and `scout` (same section, not run).
+- A weapon or wearable with an `Attributes:` section cannot be created on some servers. Fixed in 0.7.2, see §22.
 - On 1.16.5 and 1.18.2, saved weapon statistics cannot be read back (`Can not set final java.util.EnumMap field ...
   zoneHits`).
+
+## 22. 0.7.1 → 0.7.2 — items with an `Attributes:` section
+
+Replace the jar. No configuration or API change; Keystone 2.0.0 or newer, as before.
+
+**Fixed:**
+
+- `awp`, `scout` and any other weapon with `Attributes:` could not be created on Spigot 1.20.4 to 1.21.11 and on Paper
+  1.16.5, 1.18.2 and 1.20.4: the give command failed (`this.attributeModifiers is null`) and loot tables skipped the item.
+- `hazmat_chest` and any other wearable with `Attributes:` or the `SWIFT` trait could not be created on Spigot 1.20.4 to
+  1.21.11 and on Paper 1.16.5 and 1.18.2 (the same error, or `Modifier is already applied!`).
+- Such a wearable lost the armour points of its own material on Paper 1.21.11, although `wearables.yml` promises that
+  `Attributes:` come on top of them. `hazmat_chest` had 4 armour there and has 7 now: 3 from the leather, 4 configured. On
+  1.16.5, where the server cannot be asked for a material's own points, they come from a table in Bartizan.
+
+Pieces made with an older version keep the values they were made with; a newly given or refreshed one has the right ones.
+
+Checked on Paper 1.16.5, 1.18.2, 1.20.4 and 1.21.11 and on Spigot 1.20.4, 1.20.6, 1.21.1, 1.21.3 to 1.21.6, 1.21.8,
+1.21.10 and 1.21.11: all 25 shipped weapons and 16 wearables are created, and every vanilla armour piece keeps its own
+points beside a configured one. With two players on Paper 1.16.5, 1.18.2 and 1.21.11 and Spigot 1.21.11: carrying the AWP
+slows by 5 %, its shot does 55 damage, and 51.4 against `hazmat_chest`; on 1.16.5, 1.18.2 and Spigot 1.21.11 the chest still
+gives 7 armour after leaving and joining again.
+
+**Still open:** Bartizan does not start on Spigot 26.1.2, 26.2 and 26.3 (0.7.1 and 0.7.2 alike): XSeries 13.6.0, which Keystone
+ships, cannot read a version number like `26.2` (`Failed to parse server version`).

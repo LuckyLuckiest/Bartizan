@@ -58,7 +58,7 @@ class AttributeModifiersTest {
 	}
 
 	@Test
-	@DisplayName("survives a null getAttributeModifiers (every freshly-built item) and dedupes by id on re-apply")
+	@DisplayName("survives a null getAttributeModifiers and dedupes by id on re-apply")
 	void apply_nullFirstCall_thenDedupesOnRebuild() {
 		Attribute attribute = mockAttribute("armor");
 		List<HandlingData.AttributeEntry> entries = List.of(
@@ -67,8 +67,8 @@ class AttributeModifiersTest {
 		ItemStack item = mock(ItemStack.class);
 		ItemMeta  meta = mock(ItemMeta.class);
 		when(item.getItemMeta()).thenReturn(meta);
-		// Real ItemMeta#getAttributeModifiers(Attribute) returns null - not an empty collection - when nothing is
-		// registered for the attribute yet, i.e. every freshly-built item.
+		// The item has modifiers, but none for this attribute: the answer is null, not an empty collection.
+		when(meta.hasAttributeModifiers()).thenReturn(true);
 		when(meta.getAttributeModifiers(attribute)).thenReturn(null);
 
 		AttributeModifiers.apply(item, entries, EquipmentSlot.HEAD, "attr_test");
@@ -87,6 +87,26 @@ class AttributeModifiersTest {
 
 		verify(meta, times(1)).removeAttributeModifier(eq(attribute), eq(firstModifier));
 		verify(meta, times(2)).addAttributeModifier(eq(attribute), any());
+	}
+
+	@Test
+	@DisplayName("a new item on Spigot and older Paper has no modifier list at all - asking it for one kind throws, so it "
+			+ "is not asked")
+	void apply_itemWithoutAnyModifiers_isNotAskedForOneKind() {
+		Attribute speed = mockAttribute("movement_speed");
+		List<HandlingData.AttributeEntry> entries = List.of(
+				new HandlingData.AttributeEntry(speed, AttributeModifier.Operation.ADD_SCALAR, -0.05));
+
+		ItemStack item = mock(ItemStack.class);
+		ItemMeta  meta = mock(ItemMeta.class);
+		when(item.getItemMeta()).thenReturn(meta);
+		when(meta.hasAttributeModifiers()).thenReturn(false);
+		when(meta.getAttributeModifiers(speed)).thenThrow(new NullPointerException("this.attributeModifiers is null"));
+
+		AttributeModifiers.apply(item, entries, EquipmentSlot.HAND, "attr_awp");
+
+		verify(meta, times(1)).addAttributeModifier(eq(speed), any());
+		verify(item).setItemMeta(meta);
 	}
 
 	@Test
@@ -116,6 +136,7 @@ class AttributeModifiersTest {
 		ItemStack item = mock(ItemStack.class);
 		ItemMeta  meta = mock(ItemMeta.class);
 		when(item.getItemMeta()).thenReturn(meta);
+		when(meta.hasAttributeModifiers()).thenReturn(true);
 		when(meta.getAttributeModifiers(any(Attribute.class))).thenReturn(null);
 
 		AttributeModifiers.apply(item, entries, EquipmentSlot.CHEST, "attr_hazmat_chest");
@@ -137,6 +158,7 @@ class AttributeModifiersTest {
 		ItemStack item = mock(ItemStack.class);
 		ItemMeta  meta = mock(ItemMeta.class);
 		when(item.getItemMeta()).thenReturn(meta);
+		when(meta.hasAttributeModifiers()).thenReturn(true);
 		when(meta.getAttributeModifiers(speed)).thenReturn(null);
 
 		AttributeModifiers.apply(item, entries, EquipmentSlot.HEAD, "attr_test");

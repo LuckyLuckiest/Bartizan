@@ -391,38 +391,28 @@ public class Wearable {
 		}
 
 		ItemStack item = builder.build();
-		if (!attributes.isEmpty()) {
-			// Bukkit's addAttributeModifier (below, via AttributeModifiers.apply) makes the item's modifier set
-			// explicit — once ANY custom modifier is present, the material's own implicit vanilla armour points
-			// (Armor, Armor_Toughness, ...) stop applying at all. Re-stamp them first, under their own default
-			// identities, so a configured Attributes: entry is always ADDED on top of the vanilla points instead
-			// of silently replacing them (gate HL review, §3).
-			restampVanillaAttributeDefaults(item, material);
-		}
-		AttributeModifiers.apply(item, attributes, armorSlot(material), "attr_" + wearableKey);
+		stampAttributes(item);
 		return item;
 	}
 
 	/**
-	 * Re-stamps {@code material}'s own default {@link AttributeModifier}s (e.g. an {@code IRON_CHESTPLATE}'s
-	 * vanilla {@code Armor}/{@code Armor_Toughness} bonus) onto {@code item}, each under Bukkit's own default
-	 * modifier identity — never {@link AttributeModifiers}'s stable {@code "attr_" + wearableKey} key, so a later
-	 * {@link AttributeModifiers#apply} call never touches, dedupes, or removes them.
+	 * Stamps {@link #attributes} together with the armour points {@link #material} has by itself. Once an item carries
+	 * any modifier the server stops applying the material's own, so they are written along.
+	 *
+	 * <p>Two rules of real servers shape this. All default modifiers of one piece share one id, and Spigot refuses a
+	 * second modifier with an id already on the item, so each gets an id of its own from {@link AttributeModifiers}.
+	 * And Paper 1.21 drops a modifier set that equals the material's own, so both parts go on in one step.
 	 */
-	private static void restampVanillaAttributeDefaults(ItemStack item, Material material) {
-		if (DEFAULT_ATTRIBUTE_MODIFIERS == null) return;
-		ItemMeta meta = item.getItemMeta();
-		if (meta == null) return;
+	void stampAttributes(ItemStack item) {
+		if (attributes.isEmpty()) return;
 
-		for (Map.Entry<Attribute, AttributeModifier> entry : vanillaDefaults(material).entries()) {
-			meta.addAttributeModifier(entry.getKey(), entry.getValue());
-		}
-		item.setItemMeta(meta);
+		List<HandlingData.AttributeEntry> entries = new ArrayList<>(attributes);
+		entries.addAll(vanillaArmour(material));
+		AttributeModifiers.apply(item, entries, armorSlot(material), "attr_" + wearableKey);
 	}
 
-	// Material#getDefaultAttributeModifiers(EquipmentSlot) is 1.19.4+; the compile floor is 1.16.5, so it is reached
-	// reflectively and is null (the restamp is skipped) on an older server.
-	// ponytail: below 1.19.4 a piece with Attributes: loses its vanilla armour points; add a per-tier table if anyone runs one.
+	// Material#getDefaultAttributeModifiers(EquipmentSlot) is newer than the compile floor (1.16.5), so it is reached
+	// reflectively and is null on an older server; vanillaArmourTable stands in for it there.
 	private static final Method DEFAULT_ATTRIBUTE_MODIFIERS = lookupDefaultAttributeModifiers();
 
 	@Nullable
@@ -435,12 +425,53 @@ public class Wearable {
 	}
 
 	@SuppressWarnings("unchecked")
-	private static Multimap<Attribute, AttributeModifier> vanillaDefaults(Material material) {
+	private static List<HandlingData.AttributeEntry> vanillaArmour(Material material) {
+		if (DEFAULT_ATTRIBUTE_MODIFIERS == null) return vanillaArmourTable(material);
 		try {
-			return (Multimap<Attribute, AttributeModifier>) DEFAULT_ATTRIBUTE_MODIFIERS.invoke(material, armorSlot(material));
+			return entriesOf((Multimap<Attribute, AttributeModifier>) DEFAULT_ATTRIBUTE_MODIFIERS.invoke(
+					material, armorSlot(material)));
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException("Material#getDefaultAttributeModifiers is present but not invokable", e);
 		}
+	}
+
+	/** The amounts only, without the shared id; zeros (a leather piece's toughness) are left out. */
+	static List<HandlingData.AttributeEntry> entriesOf(Multimap<Attribute, AttributeModifier> defaults) {
+		List<HandlingData.AttributeEntry> entries = new ArrayList<>();
+		defaults.forEach((attribute, modifier) -> {
+			if (modifier.getAmount() == 0) return;
+			entries.add(new HandlingData.AttributeEntry(attribute, modifier.getOperation(), modifier.getAmount()));
+		});
+		return entries;
+	}
+
+	/** Vanilla's armour values, unchanged since netherite came in 1.16. Empty for anything that is not armour. */
+	static List<HandlingData.AttributeEntry> vanillaArmourTable(Material material) {
+		String name  = material.name();
+		int    piece = List.of("HELMET", "CHESTPLATE", "LEGGINGS", "BOOTS").indexOf(name.substring(name.indexOf('_') + 1));
+		if (piece < 0) return List.of();
+
+		String   tier   = name.substring(0, name.indexOf('_'));
+		double[] points = switch (tier) {
+			case "LEATHER" -> new double[]{1, 3, 2, 1};
+			case "GOLDEN" -> new double[]{2, 5, 3, 1};
+			case "CHAINMAIL" -> new double[]{2, 5, 4, 1};
+			case "IRON" -> new double[]{2, 6, 5, 2};
+			case "DIAMOND", "NETHERITE" -> new double[]{3, 8, 6, 3};
+			case "TURTLE" -> new double[]{2, 0, 0, 0};
+			default -> null;
+		};
+		if (points == null) return List.of();
+
+		AttributeModifier.Operation       add     = AttributeModifier.Operation.ADD_NUMBER;
+		List<HandlingData.AttributeEntry> entries = new ArrayList<>();
+		entries.add(new HandlingData.AttributeEntry(Attribute.GENERIC_ARMOR, add, points[piece]));
+		if (tier.equals("DIAMOND")) entries.add(new HandlingData.AttributeEntry(Attribute.GENERIC_ARMOR_TOUGHNESS, add, 2));
+		if (tier.equals("NETHERITE")) {
+			entries.add(new HandlingData.AttributeEntry(Attribute.GENERIC_ARMOR_TOUGHNESS, add, 3));
+			entries.add(new HandlingData.AttributeEntry(Attribute.GENERIC_KNOCKBACK_RESISTANCE, add, 0.1));
+		}
+		return entries;
 	}
 
 	/**

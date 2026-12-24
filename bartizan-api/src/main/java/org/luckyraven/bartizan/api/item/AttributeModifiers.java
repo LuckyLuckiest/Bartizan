@@ -59,9 +59,11 @@ public final class AttributeModifiers {
 					.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_");
 			UUID   id   = UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8));
 
-			// Real ItemMeta#getAttributeModifiers(Attribute) returns null — not an empty collection — when
-			// nothing is registered for the attribute yet, i.e. every freshly-built item.
-			Collection<AttributeModifier> existingModifiers = meta.getAttributeModifiers(attribute);
+			// A freshly-built item has no modifier list at all: Spigot and older Paper throw a NullPointerException
+			// when such an item is asked for one attribute, so ask only an item that has some. The answer is null,
+			// not an empty collection, when it has modifiers but none for this attribute.
+			Collection<AttributeModifier> existingModifiers =
+					meta.hasAttributeModifiers() ? meta.getAttributeModifiers(attribute) : null;
 			if (existingModifiers != null) {
 				for (AttributeModifier existing : existingModifiers) {
 					if (existing.getUniqueId().equals(id)) meta.removeAttributeModifier(attribute, existing);
