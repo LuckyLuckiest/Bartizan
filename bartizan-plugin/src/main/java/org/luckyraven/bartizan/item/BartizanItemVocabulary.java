@@ -53,7 +53,9 @@ public final class BartizanItemVocabulary implements ItemVocabulary {
 		registrar.converter("wearable", wearableConverter);
 
 		registrar.serializer(WeaponItemPredicates.WEAPON, weaponItemSerializer, 0);
-		registrar.serializer(WeaponItemPredicates.AMMUNITION, ammunitionItemSerializer, 0);
+		// H23: "ammo" is a generic tag name - claim only a stack whose tag names a registered ammunition on its material
+		registrar.serializer(WeaponItemPredicates.AMMUNITION.and(ammunitionItemRefresher::claims),
+		                     ammunitionItemSerializer, 0);
 		// WS7-D4 Important-3 fix: excludes an externally-registered key (see WearableItemSerializer#claims) so a
 		// foreign plugin's own item is never claimed here - only BartizanItemPredicates.WEARABLE's raw tag check
 		// would have.

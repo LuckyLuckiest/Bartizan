@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 class BartizanDisableTest {
 
 	@Test
-	@DisplayName("the owner-scoped-reset probe reads true on the compiled Keystone 1.13.0")
+	@DisplayName("the owner-scoped-reset probe reads true on the compiled Keystone (1.13.0 and later)")
 	void packetBridgeProbe_trueOnKeystone113() {
 		assertTrue(Bartizan.packetBridgeResetIsOwnerScoped());
 	}

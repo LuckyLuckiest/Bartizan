@@ -8,6 +8,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.Material;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.keystone.item.nbt.NbtBridge;
 import org.luckyraven.keystone.util.Placeholder;
 import org.luckyraven.keystone.exception.PluginException;
 import org.luckyraven.bartizan.api.weapon.dto.EffectsData;
@@ -283,7 +284,7 @@ public class WearableAddon extends WearableService implements FileInitializer {
 			NodeReader  effectsReader  = effectsSection != null ? NodeReader.of(effectsSection, report) : null;
 			EffectsData effects        = EffectsSectionParser.parse(effectsReader, report);
 
-			Map<String, Object> extraTags = readExtraTags(wearable, key);
+			Map<String, Object> extraTags = readExtraTags(wearable, key, report);
 
 			Wearable built = Wearable.builder()
 			                         .material(material)
@@ -392,14 +393,25 @@ public class WearableAddon extends WearableService implements FileInitializer {
 	}
 
 	/**
-	 * {@code Extra_Tags:} (generic). {@code null} when absent.
+	 * {@code Extra_Tags:} (generic). {@code null} when absent. A name Keystone cannot store as an item tag (empty, or
+	 * over 246 characters once encoded) is reported and skipped, so its write is not silently dropped at every
+	 * {@code buildItem} (H23).
 	 */
 	@Nullable
-	private Map<String, Object> readExtraTags(NodeReader wearable, String key) {
+	private Map<String, Object> readExtraTags(NodeReader wearable, String key, ConfigReport report) {
 		MappingNode extraSection = wearable.get("Extra_Tags").asMapping().orNull();
-		if (extraSection != null) return nodeToMap(extraSection);
+		if (extraSection == null) return null;
 
-		return null;
+		Map<String, Object> tags = nodeToMap(extraSection);
+		tags.keySet().removeIf(name -> {
+			if (NbtBridge.isStorableName(name)) return false;
+
+			report.add(Severity.WARNING, extraSection.location(), joinPath(extraSection.path(), name),
+			           "wearable '" + key + "' has an Extra_Tags name that cannot be stored as an item tag (empty, " +
+			           "or over 246 characters once encoded) - skipped", "wearable.extra_tag_name");
+			return true;
+		});
+		return tags;
 	}
 
 	private static String joinPath(@Nullable String parent, String key) {

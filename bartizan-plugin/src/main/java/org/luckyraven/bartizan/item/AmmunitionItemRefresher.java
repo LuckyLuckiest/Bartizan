@@ -39,6 +39,13 @@ public class AmmunitionItemRefresher implements ItemRefresher {
 		return ammunition.buildItem(null, source.getAmount());
 	}
 
+	/**
+	 * Whether {@code stack}'s {@link Ammunition#NBT_KEY} tag names a registered ammunition. The vocabulary's ammunition serializer claims only such stacks: {@code ammo} is a generic tag name another plugin may use (H23).
+	 */
+	public boolean claims(ItemStack stack) {
+		return Ammunition.isAmmunition(stack) && resolveAmmunition(stack) != null;
+	}
+
 	@Nullable
 	private Ammunition resolveAmmunition(ItemStack source) {
 		if (source == null) return null;
@@ -47,6 +54,7 @@ public class AmmunitionItemRefresher implements ItemRefresher {
 			String name = new ItemBuilder(source).getStringTagData(Ammunition.NBT_KEY);
 			if (name != null && !name.isEmpty()) {
 				Ammunition tagged = ammunitionManager.getAmmunition(name);
+				// a registered name rebuilds to the current config, even if the material was changed since (0.6.2)
 				if (tagged != null) return tagged;
 
 				// Tagged with an ammo id that no longer exists in ammunition.yml (renamed/removed) - fail safe
@@ -54,8 +62,10 @@ public class AmmunitionItemRefresher implements ItemRefresher {
 				// heuristic below is only for a stack with no ammo tag at all.
 				log.warn("Ammunition item tagged '{}' has no matching ammunition.yml entry (renamed/removed?) — "
 				         + "leaving it unrefreshed", name);
-				return null;
 			}
+			// any ammo tag that did not name a registered ammunition on its material - a non-text value included,
+			// which reads as "" - belongs to someone else: never guessed through the heuristic below (H23)
+			return null;
 		}
 
 		ItemMeta meta        = source.getItemMeta();

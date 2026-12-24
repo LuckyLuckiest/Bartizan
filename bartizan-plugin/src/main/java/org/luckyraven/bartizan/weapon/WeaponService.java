@@ -114,7 +114,8 @@ public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog
 
 		int consumeRate = ammunitionData.getConsumeRate();
 		for (Ammunition ammoType : ammoTypes) {
-			if (player.getInventory().containsAtLeast(ammoType.buildItem(player), consumeRate)) return true;
+			// by identity, so a stack tagged before Keystone 2.0.0 counts too (H23)
+			if (ammoType.count(player.getInventory()) >= consumeRate) return true;
 		}
 
 		return false;

@@ -4,16 +4,20 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
+import org.luckyraven.bartizan.api.support.FakePlayerInventory;
+import org.luckyraven.bartizan.api.support.ItemTagFake;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
 import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
+import org.luckyraven.keystone.item.nbt.NbtBridge;
 
 import java.util.HashMap;
 import java.util.List;
@@ -25,8 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,10 +43,9 @@ import static org.mockito.Mockito.when;
  * InstantReload} against a bare {@link MeleeWeapon} fixture — both methods live on the shared {@code Reload} base
  * class and don't care which concrete reload type or weapon category calls them.
  *
- * <p>{@code Ammunition} is mocked (rather than built from the real class) so {@code buildItem}'s NBT-tagging path
- * — which needs a live NBT-API provider outside a plain unit test — never runs; only the identity of which
- * configured {@code Ammunition} gets picked, and the plain {@code ItemStack} its stubbed {@code buildItem} hands
- * back, matter here.
+ * <p>{@code Ammunition} is a spied real instance: identity matching ({@code matches}, phase H23) runs for real against
+ * an {@link org.luckyraven.bartizan.api.support.ItemTagFake}, while {@code buildItem} is stubbed because building a
+ * real stack needs item meta, which a unit test has no server for.
  */
 @DisplayName("Reload — resolveAmmoType / unloadAmmoIfConfigured")
 class ReloadAmmoTypeTest {
@@ -48,10 +53,19 @@ class ReloadAmmoTypeTest {
 	private Ammunition ammoA;
 	private Ammunition ammoB;
 
+	private ItemTagFake tags;
+
 	@BeforeEach
 	void setUp() {
+		tags = new ItemTagFake();
+		NbtBridge.install(tags);
 		ammoA = mockAmmo("ammo_a", Material.COAL);
 		ammoB = mockAmmo("ammo_b", Material.IRON_INGOT);
+	}
+
+	@AfterEach
+	void tearDown() {
+		NbtBridge.reset();
 	}
 
 	@Test
@@ -71,41 +85,24 @@ class ReloadAmmoTypeTest {
 	}
 
 	@Test
-	@DisplayName("resolveAmmoType: prefers the first listed type the player actually carries")
+	@DisplayName("resolveAmmoType: prefers the first listed type the player actually carries (by ammo tag and "
+	             + "material, H23)")
 	void resolveAmmoType_prefersFirstCarriedInListOrder() {
-		InstantReload   reload    = reloadFor(weaponWith(new AmmunitionData(List.of(ammoA, ammoB), 6, 1, 1)));
-		PlayerInventory inventory = mock(PlayerInventory.class);
-		Player          player    = mock(Player.class);
-
+		InstantReload reload = reloadFor(weaponWith(new AmmunitionData(List.of(ammoA, ammoB), 6, 1, 1)));
+		ItemStack[]   slots  = FakePlayerInventory.slots();
 		// player carries none of ammoA but plenty of ammoB
-		when(inventory.containsAtLeast(argThat(matchesMaterial(Material.COAL)), anyInt())).thenReturn(false);
-		when(inventory.containsAtLeast(argThat(matchesMaterial(Material.IRON_INGOT)), anyInt())).thenReturn(true);
+		slots[3] = tags.tag(new ItemStack(Material.IRON_INGOT, 5), Ammunition.NBT_KEY, "ammo_b");
 
-		assertSame(ammoB, reload.resolveAmmoType(inventory, player, 1));
-	}
-
-	@Test
-	@DisplayName("resolveAmmoType: probes with the player carrying the inventory (placeholder-bearing ammo names)")
-	void resolveAmmoType_probesWithThePlayer() {
-		InstantReload   reload    = reloadFor(weaponWith(new AmmunitionData(List.of(ammoA), 6, 1, 1)));
-		PlayerInventory inventory = mock(PlayerInventory.class);
-		Player          player    = mock(Player.class);
-		when(inventory.containsAtLeast(any(ItemStack.class), anyInt())).thenReturn(true);
-
-		reload.resolveAmmoType(inventory, player, 1);
-
-		verify(ammoA).buildItem(player, 1);
+		assertSame(ammoB, reload.resolveAmmoType(FakePlayerInventory.of(slots), mock(Player.class), 1));
 	}
 
 	@Test
 	@DisplayName("resolveAmmoType: falls back to the first configured type when the player carries none of them")
 	void resolveAmmoType_playerCarriesNone_fallsBackToFirstConfigured() {
-		InstantReload   reload    = reloadFor(weaponWith(new AmmunitionData(List.of(ammoA, ammoB), 6, 1, 1)));
-		PlayerInventory inventory = mock(PlayerInventory.class);
-		Player          player    = mock(Player.class);
-		when(inventory.containsAtLeast(any(ItemStack.class), anyInt())).thenReturn(false);
+		InstantReload reload = reloadFor(weaponWith(new AmmunitionData(List.of(ammoA, ammoB), 6, 1, 1)));
 
-		assertSame(ammoA, reload.resolveAmmoType(inventory, player, 1));
+		assertSame(ammoA, reload.resolveAmmoType(FakePlayerInventory.of(FakePlayerInventory.slots()),
+		                                         mock(Player.class), 1));
 	}
 
 	@Test
@@ -167,7 +164,7 @@ class ReloadAmmoTypeTest {
 		MeleeWeapon weapon = weaponWith(reloadDataWith(true), new AmmunitionData(List.of(ammoA), 6, 1, 2));
 		weapon.setCurrentMagCapacity(5); // floor(5 / 2) = 2 rounds back
 		InstantReload   reload    = reloadFor(weapon);
-		PlayerInventory inventory = mock(PlayerInventory.class);
+		PlayerInventory inventory = FakePlayerInventory.of(FakePlayerInventory.slots());
 		Player          player    = mock(Player.class);
 		when(inventory.addItem(any(ItemStack.class))).thenReturn(new HashMap<>());
 
@@ -197,16 +194,14 @@ class ReloadAmmoTypeTest {
 
 	// ---------------------------------------------------------------------------------------------------------------
 
+	/**
+	 * A real {@link Ammunition} (so identity matching runs) whose {@code buildItem} skips item meta, which a unit test
+	 * has no server for.
+	 */
 	private static Ammunition mockAmmo(String name, Material material) {
-		Ammunition ammo = mock(Ammunition.class);
-		when(ammo.getName()).thenReturn(name);
-		when(ammo.buildItem(any(), anyInt())).thenAnswer(inv -> new ItemStack(material, inv.getArgument(1)));
-		when(ammo.buildItem(any(Player.class))).thenAnswer(inv -> new ItemStack(material));
+		Ammunition ammo = spy(new Ammunition(name, "&7" + name, material, 0, List.of()));
+		doAnswer(inv -> new ItemStack(material, inv.getArgument(1))).when(ammo).buildItem(any(), anyInt());
 		return ammo;
-	}
-
-	private static org.mockito.ArgumentMatcher<ItemStack> matchesMaterial(Material material) {
-		return stack -> stack != null && stack.getType() == material;
 	}
 
 	private static ReloadData reloadDataWith(boolean unloadOnReload) {

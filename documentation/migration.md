@@ -16,7 +16,8 @@ adapters (`gangland-compatibility/version-*`), and the `/glw weapon` / `/glw amm
 1. Install **Keystone 1.9.0** (`Keystone-1.9.0.jar`) if not already present — Bartizan `depend`s on it.
 2. Install **NBT-API** (`NBTAPI.jar`) if not already present — Bartizan `depend`s on it too (M3, gate-GG-review
    final review): Keystone's `NbtBridge.detect()` falls back to a no-op accessor when NBT-API is absent, which
-   makes every Bartizan item inert, so this is a hard requirement, not optional.
+   makes every Bartizan item inert, so this is a hard requirement, not optional. (Bartizan 0.2.0 to 0.6.2 only:
+   from 0.7.0 on Keystone 2.0.0 stores item tags itself and NBT-API is not needed; see §20.)
 3. Drop `Bartizan-0.2.0.jar` into `/plugins`, beside `Keystone-1.9.0.jar`, `NBTAPI.jar` and
    `Gangland_Warfare-0.9.0.jar`.
 4. Restart the server (Bartizan, like every Keystone-based plugin here, wires its bean graph at `onEnable` — no
@@ -638,3 +639,51 @@ file (`weapon/pistol.yml`, see the last bullet: an existing server must edit it 
   ```
 
   No other shipped weapon has a `Dropoff` (`awp.yml` carries a commented example only).
+
+## 20. 0.6.3 → 0.7.0 — native item tags (Keystone 2.0.0, phase H23)
+
+Keystone 2.0.0 stores custom item tags in the item's `PersistentDataContainer` instead of through NBT-API. Bartizan
+0.7.0 is built for it.
+
+- **Install:** replace Keystone and Bartizan in the same restart (and Gangland Warfare 0.25.0 with its module jars,
+  if installed). Bartizan no longer `depend`s on NBT-API; remove `NBTAPI.jar` unless another plugin needs it. The
+  full upgrade guide, backups first, is in Keystone's `docs/phase-h23-item-tags.md`.
+- **One-way.** Once 2.0.0 writes or converts an item, Bartizan 0.6.x no longer recognises it. The only rollback is
+  restoring the backups.
+- **Version gate:** Bartizan 0.7.0 on a Keystone older than 2.0.0 refuses to enable with one line:
+  `Bartizan 0.7.0 needs Keystone 2.0.0 or newer, found <version>. It stays disabled.` Bartizan 0.6.x on Keystone 2.0.0
+  is reported by Keystone (`... was built for Keystone 1.x and will damage or lose item tags. Update it now.`).
+- **Old items keep working.** Keystone reads the tags NBT-API wrote. Weapons, wearables and ammunition made before the
+  upgrade are recognised as before; weapons and wearables move each tag as it is next written.
+- **Ammunition is matched by identity.** A stack is ammunition of type A when its material is A's and its `ammo` tag
+  is the text A's name. Finding, counting and consuming ammo (`WeaponService.hasAmmunition`, the reload's type pick,
+  the instant and numbered reload consume, the numbered reload's shell count) no longer compares with a freshly built
+  stack (`containsAtLeast`/`removeItem`/`equals`), so an old stack, a new stack and one whose display name or lore
+  changed since are all used. Consequences:
+  - the amount taken per reload is unchanged, taken in slot order across stacks from the storage slots (hotbar and
+    main inventory) only;
+  - the numbered reload's shell count now counts the same storage slots it consumes from; before, ammo in the off
+    hand or an armour slot raised the count but could never be taken;
+  - a renamed (anvil) or re-lored ammo stack, or one whose PlaceholderAPI-resolved name differs from the player's
+    current one, now loads the weapon too.
+- **Conversion:** when a reload starts, the stacks of the ammo it picked are converted (`Ammunition.migrate`) so old
+  and new stacks merge into one again; changed slots are written back. Rounds handed back by
+  `Unload_Ammo_On_Reload` are converted the same way first. A stack is converted only after its `ammo` value named a
+  registered ammunition on the right material: an `ammo` tag of another plugin (an int, an unknown name, a known
+  name on another material) is never counted, consumed or converted. The item refresher still rebuilds a stack whose
+  `ammo` tag names a registered ammunition on another material (a shop entry saved before a `Material` change) to
+  the current config, as in 0.6.2. Bartizan's item vocabulary no longer claims a stack whose `ammo` tag names no
+  registered ammunition (before, any stack with an `ammo` tag was described as Bartizan ammunition).
+- **Known limit:** matching is by identity, not by name or lore, so ammo survives config changes to either. A foreign
+  item on the same material whose generic `ammo` tag equals a Bartizan ammunition name (for example another plugin's
+  prize item tagged `ammo=shell` on `IRON_NUGGET`) is therefore counted and consumed by a reload, and a reload's
+  conversion moves its `ammo` tag from the root into Keystone's `keystone:` namespace, where the other plugin no
+  longer reads it. Avoid giving another plugin's items an `ammo` tag naming a Bartizan ammunition.
+- **Until converted, old and new ammo do not merge** in an inventory (a fresh `/btz ammo give` lands in its own
+  slot). Nothing is lost; the next reload merges them.
+- **`Extra_Tags`:** a name Keystone cannot store (over 246 characters once encoded) is reported at load as
+  `wearable.extra_tag_name` and skipped; the wearable's other tags still work.
+- **Not converted:** old throwable stacks (grenades) are not converted by a reload; until each of their tags has
+  been rewritten they do not merge with newly given ones. They still work.
+- **New API (`bartizan-api`):** `Ammunition.matches(ItemStack)`, `count(Inventory)`, `take(Inventory, int)` and
+  `migrate(Inventory)`; `Reload.migrateAmmo(PlayerInventory)` (protected).

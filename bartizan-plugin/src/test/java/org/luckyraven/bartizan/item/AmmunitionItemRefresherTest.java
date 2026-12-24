@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
+import org.luckyraven.bartizan.api.support.ItemTagFake;
 import org.luckyraven.bartizan.support.PerStackNbtAccessor;
 import org.luckyraven.keystone.item.ItemBuilder;
 import org.luckyraven.keystone.item.nbt.NbtBridge;
@@ -16,8 +17,10 @@ import org.luckyraven.keystone.util.ChatUtil;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -66,6 +69,45 @@ class AmmunitionItemRefresherTest {
 		assertFalse(refresher.canRefresh(source),
 		           "a removed ammo id must not claim the item via the Material+name heuristic");
 		assertNull(refresher.refresh(source, null), "refresh() must not substitute the unrelated ammo type either");
+	}
+
+	@Test
+	@DisplayName("H23 (T-21): an ammo tag naming a registered type on another material is still rebuilt to the config")
+	void registeredNameOnOtherMaterial_isRefreshed() {
+		manager.register("rifle_ammo", new Ammunition("rifle_ammo", "&7Rifle", Material.COAL, 0, List.of()));
+
+		ItemStack source = mock(ItemStack.class);
+		when(source.getType()).thenReturn(Material.IRON_INGOT);
+		when(source.getAmount()).thenReturn(1);
+		new ItemBuilder(source).addTag(Ammunition.NBT_KEY, "rifle_ammo");
+
+		AmmunitionItemRefresher refresher = new AmmunitionItemRefresher(manager);
+
+		assertTrue(refresher.canRefresh(source));
+		assertEquals(Material.COAL, refresher.refresh(source, null).getType());
+	}
+
+	@Test
+	@DisplayName("H23 (T-21): a non-text ammo tag never falls through to the Material+name heuristic")
+	void nonTextAmmoTag_doesNotFallThroughToHeuristicMatch() {
+		NbtBridge.install(new ItemTagFake()); // answers getString like the native accessor: "" for a non-text value
+		Ammunition rifle = new Ammunition("rifle_ammo", "&7Rifle", Material.COAL, 0, List.of());
+		manager.register("rifle_ammo", rifle);
+
+		ItemStack source = mock(ItemStack.class);
+		ItemMeta  meta   = mock(ItemMeta.class);
+		when(source.getType()).thenReturn(Material.COAL);
+		when(source.getAmount()).thenReturn(1);
+		when(source.getItemMeta()).thenReturn(meta);
+		when(meta.hasDisplayName()).thenReturn(true);
+		when(meta.getDisplayName()).thenReturn(ChatUtil.color(rifle.getDisplayName()));
+		// another plugin's item: an int under the generic name "ammo", reads as "" through getString
+		new ItemBuilder(source).addTag(Ammunition.NBT_KEY, 7);
+
+		AmmunitionItemRefresher refresher = new AmmunitionItemRefresher(manager);
+
+		assertFalse(refresher.canRefresh(source));
+		assertNull(refresher.refresh(source, null));
 	}
 
 }

@@ -261,6 +261,51 @@ class WearableAddonTest {
 		            "an unrelated trait key in the same Traits block must be unaffected");
 	}
 
+	@Test
+	@DisplayName("H23 (T-23): an Extra_Tags name Keystone cannot store is reported at load and skipped; the other "
+	             + "tags still work")
+	void unstorableExtraTagName_warnsAndSkipsOnlyThatTag() throws Exception {
+		JavaPlugin  plugin      = PluginMocks.plugin(tempDir);
+		FileManager fileManager = new FileManager(plugin);
+
+		// an empty name cannot reach here (Bukkit's YAML refuses it); a name over 246 characters once encoded can -
+		// each capital letter encodes to two characters.
+		String tooLong     = "a".repeat(300);
+		String tooLongOnce = "Ab".repeat(83); // 166 characters, 249 encoded
+		writeWearablesFile("""
+				pack:
+				   Material: IRON_CHESTPLATE
+				   Name: "&7Pack"
+				   Extra_Tags:
+				      fuel: 100
+				      %s: 5
+				      %s: 7
+				      Sounds:
+				         Start: "x"
+				""".formatted(tooLong, tooLongOnce));
+		fileManager.addFile(new FileHandler(plugin, tempDir.resolve("items/wearables.yml").toFile()), false);
+
+		WearableAddon addon  = new WearableAddon(ignored -> {
+		}, fileManager, null);
+		ConfigReport  report = addon.load();
+
+		assertFalse(report.hasErrors(), reportIssues(report));
+		List<ConfigIssue> nameIssues = report.issues().stream()
+		                                     .filter(issue -> issue.code().equals("wearable.extra_tag_name"))
+		                                     .toList();
+		assertEquals(2, nameIssues.size(), reportIssues(report));
+		assertTrue(nameIssues.stream().allMatch(issue -> issue.severity() == Severity.WARNING));
+		assertTrue(nameIssues.stream().allMatch(issue -> issue.render().contains("'pack'")),
+		           "the warning names the wearable:\n" + reportIssues(report));
+
+		Wearable pack = addon.getWearable("pack");
+		assertNotNull(pack);
+		assertEquals(100, pack.extraTags().get("fuel"));
+		assertTrue(pack.extraTags().containsKey("Sounds"));
+		assertFalse(pack.extraTags().containsKey(tooLongOnce));
+		assertFalse(pack.extraTags().containsKey(tooLong));
+	}
+
 	@SuppressWarnings("unchecked")
 	private static Map<String, NavigableMap<Integer, WearableService.SetTier>> setsField(WearableAddon addon)
 			throws Exception {

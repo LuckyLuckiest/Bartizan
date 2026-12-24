@@ -4,7 +4,9 @@ import lombok.CustomLog;
 import lombok.Getter;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SingleLineChart;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.bootstrap.BartizanContext;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.luckyraven.bartizan.hud.PlaceholderApiSupport;
@@ -27,6 +29,16 @@ public final class Bartizan extends JavaPlugin {
 
 	@Override
 	public void onEnable() {
+		// H23: the first statement, before anything Keystone 1.x lacks is touched. Bukkit calls only, plus the class's
+		// Keystone log field, which every Keystone 1.x has as well.
+		String refusal = keystoneVersionRefusal(getDescription().getVersion(),
+		                                        getServer().getPluginManager().getPlugin("Keystone"));
+		if (refusal != null) {
+			log.error(refusal);
+			getServer().getPluginManager().disablePlugin(this);
+			return;
+		}
+
 		try {
 			this.context = new BartizanContext(this);
 			context.bootstrap();
@@ -44,7 +56,7 @@ public final class Bartizan extends JavaPlugin {
 		// registered at bean construction, so a disable/enable cycle must not leave dead providers behind.
 		//
 		// PacketBridge.reset() only where it is scoped to the caller's own install (BZ-NU-01): on a Keystone older than
-		// 1.11.2 (Bartizan compiles against 1.13.0, but an old jar may still be deployed) it is
+		// 1.11.2 (Bartizan compiles against 2.0.0, but onDisable still runs after the H23 version gate refused an old jar) it is
 		// `adapter = NoOpAdapter.INSTANCE`, a single server-global field shared by every Keystone-powered plugin - resetting it would downgrade recoil and packet
 		// handling to a no-op for every OTHER plugin still running, while leaving Bartizan's stateless install live
 		// is harmless. Keystone 1.11.2+ keeps one install per plugin classloader instead, and there skipping the
@@ -80,6 +92,28 @@ public final class Bartizan extends JavaPlugin {
 		} catch (NoSuchFieldException absent) {
 			return false;
 		}
+	}
+
+	/**
+	 * Phase H23: Bartizan stores item tags through Keystone 2.0.0 (native, no NBTAPI), so it refuses a Keystone whose
+	 * major version - the number before the first {@code .} - is below 2, unreadable, or absent. Uses Bukkit types
+	 * only, so it runs on any Keystone.
+	 *
+	 * @return the one log line explaining the refusal, or {@code null} to enable
+	 */
+	@Nullable
+	static String keystoneVersionRefusal(String ownVersion, @Nullable Plugin keystone) {
+		String found = keystone == null ? "none" : keystone.getDescription().getVersion();
+		String major = found.split("\\.", 2)[0];
+
+		if (!major.isEmpty() && major.chars().allMatch(Character::isDigit)) {
+			try {
+				if (Integer.parseInt(major) >= 2) return null;
+			} catch (NumberFormatException tooLarge) {
+				return null; // more digits than an int holds: far above 2
+			}
+		}
+		return "Bartizan " + ownVersion + " needs Keystone 2.0.0 or newer, found " + found + ". It stays disabled.";
 	}
 
 	/**

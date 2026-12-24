@@ -1,6 +1,5 @@
 package org.luckyraven.bartizan.api.weapon.reload;
 
-import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -58,6 +57,7 @@ public class NumberedReload extends Reload {
 
 		unloadAmmoIfConfigured(inventory, player, removeAmmunition);
 		setAmmunition(resolveAmmoType(inventory, player, amount));
+		migrateAmmo(inventory);
 		resetStageTracking();
 
 		timer = new SequenceTimer(plugin);
@@ -69,16 +69,9 @@ public class NumberedReload extends Reload {
 		Ammunition ammoToConsume = getAmmunition();
 
 		if (inventory != null && ammoToConsume != null) {
-			// limit insertions by how much ammo the player actually carries
-			int numberOfAmmunition = 0;
-			for (int i = 0; i < inventory.getSize(); i++) {
-				ItemStack item = inventory.getItem(i);
-				if (item == null || item.getType() == Material.AIR || !Ammunition.isAmmunition(item)) continue;
-				if (item.equals(ammoToConsume.buildItem(item.getAmount()))) {
-					numberOfAmmunition += item.getAmount();
-				}
-			}
-			int maxPossibleInsertions = numberOfAmmunition / amount;
+			// limit insertions by how much ammo the player carries in the slots a shell can be taken from (storage,
+			// never armour or the off hand), found by identity so pre-2.0.0 stacks count too (H23)
+			int maxPossibleInsertions = ammoToConsume.count(inventory) / amount;
 			numberOfInsertions = Math.min(numberOfInsertions, maxPossibleInsertions);
 		}
 		// NPC path (inventory == null) or Ammo_Type: none (ammoToConsume == null) — unlimited ammo supply either way.
@@ -149,7 +142,7 @@ public class NumberedReload extends Reload {
 
 				if (inventory != null && ammoForThisInsertion != null) {
 					// if ammo was dropped mid-reload, abort the remaining insertions
-					boolean contains = inventory.containsAtLeast(ammoForThisInsertion.buildItem(player, 1), amount);
+					boolean contains = ammoForThisInsertion.count(inventory) >= amount;
 					if (removeAmmunition && !contains) {
 						stopReloading();
 						return;
@@ -162,7 +155,7 @@ public class NumberedReload extends Reload {
 				}
 
 				if (inventory != null && removeAmmunition && ammoForThisInsertion != null) {
-					inventory.removeItem(ammoForThisInsertion.buildItem(player, amount));
+					ammoForThisInsertion.take(inventory, amount);
 				}
 
 				// add to the weapon capacity

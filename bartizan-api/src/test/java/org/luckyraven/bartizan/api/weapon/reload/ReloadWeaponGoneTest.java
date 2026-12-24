@@ -8,16 +8,20 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
 import org.luckyraven.bartizan.api.event.WeaponReloadCompleteEvent;
+import org.luckyraven.bartizan.api.support.FakePlayerInventory;
+import org.luckyraven.bartizan.api.support.ItemTagFake;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
 import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
 import org.luckyraven.bartizan.api.weapon.dto.SoundData;
+import org.luckyraven.keystone.item.nbt.NbtBridge;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -34,6 +38,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -46,28 +52,34 @@ import static org.mockito.Mockito.when;
  * (picked onto the cursor, into the crafting grid, an ender chest or a bundle). The fill could not be written back,
  * so the next lookup re-synced the old magazine from the item and the ammo was gone. The commit now interrupts
  * first, consuming nothing. Timer callbacks are captured from a mocked {@link SequenceTimer} and run by hand, as in
- * {@link ReloadStageResumeTest}; an empty {@code getContents()} is the "not in the inventory" case.
+ * {@link ReloadStageResumeTest}; an inventory without the weapon in any slot is the "not in the inventory" case.
  */
 @DisplayName("Reload - no commit while the weapon is outside the player inventory (BZ-WM-15)")
 class ReloadWeaponGoneTest {
 
+	@AfterEach
+	void resetTags() {
+		NbtBridge.reset();
+	}
+
 	@Test
 	@DisplayName("instant: the insert commit interrupts and keeps the magazine item when the weapon is gone")
 	void instant_weaponGone_consumesNothing() {
-		Ammunition ammo     = mock(Ammunition.class);
-		ItemStack  magazine = mock(ItemStack.class);
-		when(ammo.buildItem(any(), anyInt())).thenReturn(magazine);
+		ItemTagFake tags = new ItemTagFake();
+		NbtBridge.install(tags);
+		Ammunition ammo = realAmmo();
 
 		MeleeWeapon   weapon = weapon(ReloadData.builder().cooldown(4).type(ReloadType.getType("instant")).build(),
 		                              ammo);
 		InstantReload reload = new InstantReload(weapon, ammo);
 
-		PlayerInventory inventory = carryingAmmo();
-		Player          player    = playerWith(inventory);
+		ItemStack[] slots = FakePlayerInventory.slots();
+		slots[3] = tags.tag(new ItemStack(Material.IRON_NUGGET, 6), Ammunition.NBT_KEY, "mag");
+		Player player = playerWith(FakePlayerInventory.of(slots)); // the weapon is in none of its slots
 
 		List<Event> events = run(reload, player, 3); // anchor, open, insert
 
-		verify(inventory, never()).removeItem(any(ItemStack[].class));
+		assertEquals(6, slots[3].getAmount(), "no ammo taken");
 		assertEquals(0, weapon.getCurrentMagCapacity(), "no rounds without the ammo, no ammo taken either");
 		assertFalse(reload.isReloading());
 		assertTrue(interruptedCompletion(events), "the reload ends as interrupted");
@@ -76,33 +88,31 @@ class ReloadWeaponGoneTest {
 	@Test
 	@DisplayName("numbered: a shell insertion interrupts and keeps the ammo when the weapon is gone")
 	void numbered_weaponGone_consumesNothing() {
-		Ammunition ammo      = mock(Ammunition.class);
-		ItemStack  ammoStack = mock(ItemStack.class);
-		when(ammoStack.getType()).thenReturn(Material.IRON_NUGGET);
-		when(ammoStack.getAmount()).thenReturn(6);
-		when(ammo.buildItem(any(), anyInt())).thenReturn(ammoStack);
-		when(ammo.buildItem(anyInt())).thenReturn(ammoStack);
+		ItemTagFake tags = new ItemTagFake();
+		NbtBridge.install(tags);
+		Ammunition ammo = realAmmo();
 
 		MeleeWeapon    weapon = weapon(ReloadData.builder().cooldown(1).type(ReloadType.getType("num")).build(),
 		                               ammo);
 		NumberedReload reload = new NumberedReload(weapon, ammo, 1);
 
-		PlayerInventory inventory = carryingAmmo();
-		when(inventory.getSize()).thenReturn(1);
-		when(inventory.getItem(0)).thenReturn(ammoStack);
-		Player player = playerWith(inventory);
+		ItemStack[] slots = FakePlayerInventory.slots();
+		slots[0] = tags.tag(new ItemStack(Material.IRON_NUGGET, 6), Ammunition.NBT_KEY, "mag");
+		Player player = playerWith(FakePlayerInventory.of(slots));
 
-		List<Event> events;
-		try (MockedStatic<Ammunition> ammunition = mockStatic(Ammunition.class)) {
-			ammunition.when(() -> Ammunition.isAmmunition(ammoStack)).thenReturn(true);
+		List<Event> events = run(reload, player, 2); // anchor, first shell
 
-			events = run(reload, player, 2); // anchor, first shell
-		}
-
-		verify(inventory, never()).removeItem(any(ItemStack[].class));
+		assertEquals(6, slots[0].getAmount(), "no ammo taken");
 		assertEquals(0, weapon.getCurrentMagCapacity());
 		assertFalse(reload.isReloading());
 		assertTrue(interruptedCompletion(events));
+	}
+
+	/** A real {@link Ammunition} (identity matching runs, H23) whose {@code buildItem} skips item meta. */
+	private static Ammunition realAmmo() {
+		Ammunition ammo = spy(new Ammunition("mag", "&7Mag", Material.IRON_NUGGET, 0, List.of()));
+		doReturn(mock(ItemStack.class)).when(ammo).buildItem(any(), anyInt());
+		return ammo;
 	}
 
 	/**
@@ -142,14 +152,6 @@ class ReloadWeaponGoneTest {
 		             .filter(WeaponReloadCompleteEvent.class::isInstance)
 		             .map(WeaponReloadCompleteEvent.class::cast)
 		             .anyMatch(WeaponReloadCompleteEvent::isInterrupted);
-	}
-
-	private static PlayerInventory carryingAmmo() {
-		PlayerInventory inventory = mock(PlayerInventory.class);
-		when(inventory.containsAtLeast(any(), anyInt())).thenReturn(true);
-		// the weapon is on the cursor / in a container: in none of the player inventory's slots
-		when(inventory.getContents()).thenReturn(new ItemStack[0]);
-		return inventory;
 	}
 
 	private static Player playerWith(PlayerInventory inventory) {

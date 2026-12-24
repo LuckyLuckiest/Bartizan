@@ -6,10 +6,13 @@ installed on any Keystone-powered server, not just Gangland's.
 
 ## Install
 
-Drop `Bartizan-0.6.3.jar` beside `Keystone-1.13.0.jar` and `NBTAPI.jar` in `/plugins`. Bartizan `depend`s on both
-Keystone and NBT-API — both must already be installed and enabled, or Bartizan fails to load (Keystone's
-`NbtBridge.detect()` falls back to a no-op accessor when NBT-API is absent, which makes every Bartizan item inert,
-so it is a hard `depend:`, not a `softdepend:`). Soft-depends on `ViaVersion`, `PlaceholderAPI`.
+Drop `Bartizan-0.7.0.jar` beside `Keystone-2.0.0.jar` in `/plugins`. Bartizan `depend`s on Keystone only: since
+0.7.0 Keystone stores item tags itself, in the item's `PersistentDataContainer`, and still reads the tags NBT-API
+wrote on items made before the upgrade, so NBT-API is no longer needed. Bartizan refuses to enable on a Keystone
+older than 2.0.0 and logs `Bartizan <version> needs Keystone 2.0.0 or newer, found <version>. It stays disabled.`
+Upgrading an existing server is one-way: back up first, then replace Keystone, Bartizan and Gangland Warfare (with its
+module jars) in the same restart, following `documentation/migration.md` §20.
+Soft-depends on `ViaVersion`, `PlaceholderAPI`.
 
 ## Data folder
 
@@ -70,6 +73,11 @@ restored that as the real flag. See `documentation/migration.md` §18.
 ray. The event's damage includes a gun's distance drop, as a living target's does. Three changes reach servers
 with no provider: a non-living entity hit by a gun (a car) now also loses damage with distance, a blast now reaches
 non-living entities, and an Interaction entity no longer stops a shot, a beam or a melee swing. See `documentation/migration.md` §19.
+
+0.7.0 needs Keystone 2.0.0, which stores item tags natively, so NBT-API is no longer a dependency. Items made before
+the upgrade keep working. Ammunition is now found, counted and consumed by its `ammo` tag and material instead of by
+comparing with a freshly built stack, so old and new ammo both load a weapon, in the same amounts as before. The
+upgrade is one-way: back up first. See `documentation/migration.md` §20.
 
 ## Package map (as-built, 0.5.1)
 
@@ -170,5 +178,5 @@ mvn clean install            # bartizan-plugin/target/Bartizan-0.5.0.jar
 mvn clean install -DskipTests
 ```
 
-Keystone (`org.luckyraven:keystone-*:1.13.0`) must already be installed to `~/.m2` (`mvn clean install` in the
+Keystone (`org.luckyraven:keystone-*:2.0.0`) must already be installed to `~/.m2` (`mvn clean install` in the
 Keystone repo) before this reactor resolves.
