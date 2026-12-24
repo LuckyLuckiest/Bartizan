@@ -133,7 +133,7 @@ public class WearableService implements WearableCatalog {
 
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			if (item == null || item.getType().isAir()) continue;
 
 			Wearable wearable = resolveWearable(item);
 			if (wearable == null) continue;
@@ -170,7 +170,7 @@ public class WearableService implements WearableCatalog {
 		Map<String, Integer> pieceCountBySet = new HashMap<>();
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			if (item == null || item.getType().isAir()) continue;
 
 			Wearable wearable = resolveWearable(item);
 			if (wearable == null || wearable.getSet() == null || wearable.getSet().isEmpty()) continue;
@@ -227,7 +227,7 @@ public class WearableService implements WearableCatalog {
 
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			if (item == null || item.getType().isAir()) continue;
 
 			Wearable wearable = resolveWearable(item);
 			if (wearable == null) continue;
@@ -354,7 +354,7 @@ public class WearableService implements WearableCatalog {
 
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			if (item == null || item.getType().isAir()) continue;
 
 			// Vanilla FIRE_PROTECTION enchantment contributes additively, still per-piece
 			reduction += Wearable.getEnchantmentFireBonus(item);
@@ -382,7 +382,7 @@ public class WearableService implements WearableCatalog {
 
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			if (item == null || item.getType().isAir()) continue;
 
 			Wearable wearable = resolveWearable(item);
 			if (wearable == null) continue;
@@ -410,7 +410,7 @@ public class WearableService implements WearableCatalog {
 
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			if (item == null || item.getType().isAir()) continue;
 
 			ItemMeta meta = item.getItemMeta();
 			if (!(meta instanceof Damageable damageable) || meta.isUnbreakable()) continue;

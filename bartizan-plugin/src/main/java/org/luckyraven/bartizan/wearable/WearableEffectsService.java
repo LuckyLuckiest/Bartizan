@@ -239,7 +239,8 @@ public class WearableEffectsService implements BeanLifecycle {
 		Map<EquipmentSlot, Wearable> worn = new EnumMap<>(EquipmentSlot.class);
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
-			if (item.getType().isAir()) continue;
+			// a player's empty slot is null on Spigot (and on Paper 1.16.5)
+			if (item == null || item.getType().isAir()) continue;
 
 			Wearable wearable = wearableService.resolveWearable(item);
 			if (wearable != null) worn.put(slot, wearable);

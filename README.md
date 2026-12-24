@@ -6,7 +6,7 @@ installed on any Keystone-powered server, not just Gangland's.
 
 ## Install
 
-Drop `Bartizan-0.7.0.jar` beside `Keystone-2.0.0.jar` in `/plugins`. Bartizan `depend`s on Keystone only: since
+Drop `Bartizan-0.7.1.jar` beside `Keystone-2.0.0.jar` in `/plugins`. Bartizan `depend`s on Keystone only: since
 0.7.0 Keystone stores item tags itself, in the item's `PersistentDataContainer`, and still reads the tags NBT-API
 wrote on items made before the upgrade, so NBT-API is no longer needed. Bartizan refuses to enable on a Keystone
 older than 2.0.0 and logs `Bartizan <version> needs Keystone 2.0.0 or newer, found <version>. It stays disabled.`

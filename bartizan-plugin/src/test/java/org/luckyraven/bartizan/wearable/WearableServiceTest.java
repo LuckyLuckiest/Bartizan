@@ -11,12 +11,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.testsupport.BukkitRegistryFixture;
 import org.luckyraven.bartizan.api.wearable.Wearable;
+import org.luckyraven.bartizan.effect.EffectRunner;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
+import java.util.Set;
 import java.util.TreeMap;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -69,10 +74,9 @@ class WearableServiceTest {
 	}
 
 	/**
-	 * Real {@code EntityEquipment#getItem} never returns {@code null} (an empty slot is an AIR stack) — a bare
-	 * {@code mock(EntityEquipment.class)} does return {@code null} for every unstubbed slot, which NPEs on
-	 * {@code item.getType()} the moment a test only stubs the one or two slots it cares about. This pre-stubs all
-	 * four armour slots to AIR; {@link FakeWearableService#wear} then overrides just the slots a test wears.
+	 * An empty slot is an AIR stack on newer servers, and that is what this stubs for all four armour slots;
+	 * {@link FakeWearableService#wear} then overrides just the slots a test wears. On Spigot a player's empty slot is
+	 * {@code null}: a bare {@code mock(EntityEquipment.class)}, see {@link #emptySlotsAreNullOnSpigot}.
 	 */
 	private static EntityEquipment emptyEquipment() {
 		EntityEquipment equipment = mock(EntityEquipment.class);
@@ -367,6 +371,31 @@ class WearableServiceTest {
 		int result = service.reduceFireTicks(100, targetWithEquipment(equipment));
 
 		assertEquals(50, result, "2 * 0.25 = 0.50 discount");
+	}
+
+	@Test
+	@DisplayName("Spigot: a player's empty armour slots are null, and only the worn piece counts")
+	void emptySlotsAreNullOnSpigot() {
+		FakeWearableService service   = new FakeWearableService();
+		EntityEquipment     equipment = mock(EntityEquipment.class);
+		service.wear(equipment, EquipmentSlot.CHEST, wearable(0.5, Map.of("fire_resistant", 2), "police"));
+		service.registerSet("police", new TreeMap<>(Map.of(1, new WearableService.SetTier(Map.of(), List.of()))));
+		LivingEntity target = targetWithEquipment(equipment);
+
+		assertAll(() -> assertEquals(50.0, service.applyWearableReduction(100, target, true), 1e-9),
+		          () -> assertEquals(2, service.traitLevel(target, "fire_resistant")),
+		          () -> assertEquals(Set.of("police"), service.activeSetTiers(target).keySet()),
+		          () -> assertEquals(50, service.reduceFireTicks(100, target)),
+		          () -> assertDoesNotThrow(() -> service.damageArmor(target, 1)),
+		          () -> assertDoesNotThrow(() -> service.onHitTaken(target, null, 1, mock(EffectRunner.class))));
+	}
+
+	@Test
+	@DisplayName("Spigot: a player without any armour takes the full damage")
+	void noArmourAtAllOnSpigot() {
+		LivingEntity target = targetWithEquipment(mock(EntityEquipment.class));
+
+		assertEquals(100.0, new FakeWearableService().applyWearableReduction(100, target, true), 1e-9);
 	}
 
 }
