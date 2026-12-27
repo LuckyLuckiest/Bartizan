@@ -709,7 +709,7 @@ count does not move, with or without a chest piece. 0.7.1: 5 damage per body sho
 
 - A weapon or wearable with an `Attributes:` section cannot be created on some servers. Fixed in 0.7.2, see §22.
 - On 1.16.5 and 1.18.2, saved weapon statistics cannot be read back (`Can not set final java.util.EnumMap field ...
-  zoneHits`).
+  zoneHits`). Fixed in 0.7.3, see §23.
 
 ## 22. 0.7.1 → 0.7.2 — items with an `Attributes:` section
 
@@ -735,3 +735,21 @@ again. `scout` was created on every one of these servers but not fired.
 
 **Still open:** Bartizan does not start on Spigot 26.1.2, 26.2 and 26.3 (0.7.1 and 0.7.2 alike): XSeries 13.6.0, which Keystone
 ships, cannot read a version number like `26.2` (`Failed to parse server version`).
+
+## 23. 0.7.2 → 0.7.3 — weapon statistics on 1.16.5 and 1.18.2
+
+Replace the jar. No configuration or API change; Keystone 2.0.0 or newer, as before.
+
+**Fixed:** on 1.16.5 and 1.18.2 a player's saved weapon statistics (`plugins/Bartizan/stats/<uuid>.json`) could be written
+but not read back. From the second session on, every shot, hit and kill of that player logged `Can not set final
+java.util.EnumMap field ... zoneHits`, nothing was counted, and the statistics command failed. The Gson those servers ship
+(2.8.0 and 2.8.9) cannot fill that field; 1.20.4 and newer were never affected.
+
+The files themselves were never damaged. They are read again as they are, so the old numbers come back.
+
+Bartizan now compiles and tests against Gson 2.8.0, the version 1.16.5 ships, instead of 2.10.1. With 2.10.1 the test that
+saves and reloads the statistics passed and hid this fault.
+
+Checked with two players on Paper 1.16.5 and 1.18.2, each with a file an older Bartizan had saved there (5 pistol shots,
+1 hit). 0.7.2: the error above, and the file stays at 5 and 1 after two more shots. 0.7.3: the command shows 5 and 1, two
+more hits make it 7 and 3, no error. The save and reload test passes with Gson 2.8.0, 2.8.9 and 2.10.1.
