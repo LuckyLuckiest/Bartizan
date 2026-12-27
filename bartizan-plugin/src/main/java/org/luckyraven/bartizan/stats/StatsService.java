@@ -2,6 +2,7 @@ package org.luckyraven.bartizan.stats;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.InstanceCreator;
 import com.google.gson.JsonParseException;
 import lombok.CustomLog;
 import org.bukkit.Bukkit;
@@ -23,6 +24,7 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -46,7 +48,10 @@ public class StatsService implements BeanLifecycle {
 	private final JavaPlugin   plugin;
 	private final LongSupplier tickClock;
 	private final File         statsDir;
-	private final Gson         gson = new GsonBuilder().setPrettyPrinting().create();
+	/** The Gson of 1.16.5 (2.8.0) and 1.18.2 (2.8.9) builds a LinkedHashMap for an EnumMap field and cannot set it. */
+	private final Gson         gson = new GsonBuilder().setPrettyPrinting()
+			.registerTypeAdapter(EnumMap.class, (InstanceCreator<EnumMap<?, ?>>) type -> new EnumMap<>(BodyZone.class))
+			.create();
 
 	private final Map<UUID, PlayerStats> loaded = new HashMap<>();
 	private final Set<UUID>              dirty  = new HashSet<>();
