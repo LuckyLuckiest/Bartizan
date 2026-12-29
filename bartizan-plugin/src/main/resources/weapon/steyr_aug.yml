@@ -38,7 +38,7 @@ Shoot:
       Consumed_Amount: 1
       Per_Shot: 3
       Cooldown: 1
-      Distance: 10
+      Distance: 60
       Particle: true
       Gravity: 0.08
 
