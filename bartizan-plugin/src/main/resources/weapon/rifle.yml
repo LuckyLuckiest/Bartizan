@@ -103,7 +103,7 @@ Shoot:
       # The cooldown of the bullet before shooting another one
       Cooldown: 0.5
       # The maximum travel distance of the projectile
-      Distance: 10
+      Distance: 60
       # A particle trail of the projectile
       Particle: true
       # Gravitational drop beyond effective range — higher = heavier drop, 0 = no drop.

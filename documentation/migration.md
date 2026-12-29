@@ -753,3 +753,16 @@ saves and reloads the statistics passed and hid this fault.
 Checked with two players on Paper 1.16.5 and 1.18.2, each with a file an older Bartizan had saved there (5 pistol shots,
 1 hit). 0.7.2: the error above, and the file stays at 5 and 1 after two more shots. 0.7.3: the command shows 5 and 1, two
 more hits make it 7 and 3, no error. The save and reload test passes with Gson 2.8.0, 2.8.9 and 2.10.1.
+
+## 24. 0.7.3 → 0.7.4 — the rifle and the Steyr AUG reach 60 blocks
+
+Replace the jar. No API change; Keystone 2.0.0 or newer, as before.
+
+**Fixed:** bullets of the `rifle` and the `steyr_aug` ended after 10 blocks, sooner than those of the pistol (30). Both now
+fly 60 blocks.
+
+**A server that already has these files keeps its own values.** To get the new range, set `Shoot.Projectile.Distance: 60` in
+`plugins/Bartizan/weapon/rifle.yml` and `plugins/Bartizan/weapon/steyr_aug.yml`, then reload.
+
+**With Gangland:** officers and civilians who carry one of these guns already shoot at a target they can see from further away
+than 10 blocks. Those bullets now arrive, so they are more dangerous at a distance.
