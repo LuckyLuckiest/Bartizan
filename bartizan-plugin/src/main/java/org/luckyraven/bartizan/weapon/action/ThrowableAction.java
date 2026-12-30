@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.weapon.action;
 
 import org.bukkit.*;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
@@ -8,8 +9,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
+import org.jetbrains.annotations.Nullable;
 import org.luckyraven.keystone.item.ItemBuilder;
+import org.luckyraven.keystone.npc.NpcSupport;
 import org.luckyraven.keystone.timer.CountdownTimer;
 import org.luckyraven.keystone.timer.RepeatingTimer;
 import org.luckyraven.keystone.util.ParticleUtil;
@@ -19,17 +23,22 @@ import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Detonation;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Trigger;
 import org.luckyraven.bartizan.api.weapon.dto.ThrowableData;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent;
+import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent.DamageKind;
 import org.luckyraven.bartizan.api.event.WeaponShootEvent;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.listener.projectile.CosmeticTag;
+import org.luckyraven.bartizan.raytrace.AreaVisuals;
+import org.luckyraven.bartizan.raytrace.DirectHit;
 import org.luckyraven.bartizan.raytrace.ExplosionHandler;
 import org.luckyraven.bartizan.util.EmptyMagSoundGate;
 import org.luckyraven.bartizan.util.PotionEffectParser;
 import org.luckyraven.bartizan.api.weapon.ThrowableType;
 import org.luckyraven.bartizan.api.weapon.ThrowableWeapon;
+import org.luckyraven.bartizan.weapon.DamageRules;
 import org.luckyraven.bartizan.weapon.WeaponService;
+import org.luckyraven.bartizan.wearable.WearableService;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,6 +73,17 @@ public class ThrowableAction {
 	 * file list) so nothing that reads it needs to change.
 	 */
 	public static final Set<UUID> pendingDamage = ConcurrentHashMap.newKeySet();
+
+	/** Half the width a thrown blade hits with. */
+	private static final double BLADE_SIZE        = 0.3;
+	/** A blade needs no fuse; this is how long it flies and sticks when the file gives none. */
+	private static final int    BLADE_LIFE_TICKS  = 100;
+	/** The thrower's own body is no target for the first ticks of the flight. */
+	private static final int    THROWER_SAFE_TICKS = 5;
+	/** A smoke puff outlives its spawning by about this long, so the last ones are sent this much earlier. */
+	private static final int    SMOKE_PUFF_TICKS  = 80;
+	/** So much smoke at once at the start that the cloud does not have to fill up slowly. */
+	private static final int    FIRST_SMOKE_STEPS = 30;
 
 	private final JavaPlugin         plugin;
 	private final ThrowableWeapon    weapon;
@@ -143,7 +163,11 @@ public class ThrowableAction {
 
 		// Declared (but not started) before physicsTimer so physicsTimer's own body can cancel it on an early
 		// impact-triggered detonation.
-		CountdownTimer fuseTimer = new CountdownTimer(plugin, 0L, 1L, data.getFuseTime(), null, null, expired -> {
+		boolean    blade     = isBlade(data, weapon.getExplosionData());
+		int        lifeTicks = blade && data.getFuseTime() <= 0 ? BLADE_LIFE_TICKS : data.getFuseTime();
+		Location[] lastSpot  = {eyeLoc.clone()};
+
+		CountdownTimer fuseTimer = new CountdownTimer(plugin, 0L, 1L, lifeTicks, null, null, expired -> {
 			if (detonated[0]) return;
 			detonated[0] = true;
 			Location blast = grenade.getLocation();
@@ -165,6 +189,21 @@ public class ThrowableAction {
 
 			tickCount[0]++;
 			if (bounceCooldown[0] > 0) bounceCooldown[0]--;
+
+			if (blade) {
+				Location     spot   = grenade.getLocation();
+				LivingEntity struck = firstInPath(lastSpot[0], spot, player, tickCount[0]);
+				lastSpot[0] = spot;
+				if (struck != null) {
+					detonated[0] = true;
+					time.stop();
+					fuseTimer.stop();
+					grenade.remove();
+					strike(struck, player, spot);
+					return;
+				}
+			}
+
 			boolean onGround   = grenade.isOnGround();
 			boolean justLanded = onGround && !wasOnGround[0];
 
@@ -277,8 +316,54 @@ public class ThrowableAction {
 	static Item spawnGrenadeItem(World world, Location eyeLoc, ItemStack visual) {
 		Item grenade = world.dropItem(eyeLoc, visual);
 		grenade.setPickupDelay(Integer.MAX_VALUE);
+		// its timer dies with the server, and nothing would ever remove a saved one (BZ-FA-30)
+		grenade.setPersistent(false);
 		CosmeticTag.mark(grenade);
 		return grenade;
+	}
+
+	/** No blast radius but damage: the thing itself is the weapon, like the tomahawk (BZ-FA-22). */
+	static boolean isBlade(ThrowableData data, @Nullable ExplosionData blast) {
+		boolean explosive = data.getType() == null || data.getType() == ThrowableType.EXPLOSIVE;
+		return explosive && blast != null && blast.getRadius() <= 0 && blast.getDamage() > 0;
+	}
+
+	/**
+	 * The first living thing between two spots of the flight. A blade covers more than a block each tick, so only
+	 * looking around where it is now would fly past people.
+	 */
+	@Nullable
+	static LivingEntity firstInPath(Location from, Location to, Player thrower, int flightTicks) {
+		World  world = to.getWorld();
+		Vector path  = to.toVector().subtract(from.toVector());
+		double length = path.length();
+		if (world == null || length < 1e-6) return null;
+
+		RayTraceResult hit = world.rayTraceEntities(from, path.normalize(), length, BLADE_SIZE, entity ->
+				entity instanceof LivingEntity && !(entity instanceof ArmorStand) &&
+				!(flightTicks <= THROWER_SAFE_TICKS && entity.equals(thrower)) &&
+				!(entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR));
+		return hit != null && hit.getHitEntity() instanceof LivingEntity living ? living : null;
+	}
+
+	/** One thrown hit: asked like every hit, then counted, with its effects. */
+	void strike(LivingEntity target, Player thrower, Location impact) {
+		if (DamageRules.isProtected(weapon.getExplosionData(), thrower, target)) return;
+
+		double damage = weapon.getExplosionData().getDamage();
+		if (weapon.getModifiersData().hasFlatDamage()) {
+			damage += weapon.getModifiersData().getFlatDamage().bonus();
+		}
+		if (!DirectHit.deal(target, damage, thrower, weapon.getName())) return;
+
+		Bukkit.getPluginManager().callEvent(new WeaponEntityDamageEvent(weapon, target, damage, thrower,
+		                                                                weapon.getName(), DamageKind.DIRECT));
+		effectRunner.run(weapon, EffectHook.ON_HIT, EffectContext.builder().weapon(weapon).source(thrower)
+		                                                         .victim(target).impact(impact).damage(damage).build());
+		WearableService wearableService = WearableService.resolveLazily();
+		if (wearableService != null) {
+			wearableService.onHitTaken(target, thrower, damage, effectRunner);
+		}
 	}
 
 	/**
@@ -315,7 +400,7 @@ public class ThrowableAction {
 				return;
 			}
 			case SMOKE -> {
-				spawnSmokeCloud(center, data, world);
+				spawnSmokeCloud(center, data, player, world);
 				return;
 			}
 			case EXPLOSIVE -> { /* fall through to the unified explosion handler below */ }
@@ -334,7 +419,7 @@ public class ThrowableAction {
 		// Non-living entities in range (cars) get their EXPLOSION event from ExplosionHandler.explode since 0.6.3,
 		// with the blast's falloff and cover; the full-damage event this method used to fire here would hit a car twice.
 		if (explosionData.getFireTicks() > 0) {
-			placeTempFire(center, explosionData.getRadius(), explosionData.getFireTicks(), world);
+			placeTempFire(center, explosionData.getRadius(), explosionData.getFireTicks(), player, world);
 		}
 
 		handler.explode(weapon, explosionData, center, player, 0);
@@ -345,7 +430,7 @@ public class ThrowableAction {
 	 * block is placed only on top of solid blocks (in an air space) and is automatically removed after
 	 * {@code fireTicks} ticks so underlying blocks are never consumed.
 	 */
-	private void placeTempFire(Location center, double radius, int fireTicks, World world) {
+	private void placeTempFire(Location center, double radius, int fireTicks, Player thrower, World world) {
 		int                          r        = (int) Math.ceil(radius);
 		double                       radiusSq = radius * radius;
 		List<org.bukkit.block.Block> placed   = new ArrayList<>();
@@ -361,9 +446,7 @@ public class ThrowableAction {
 					if (candidate.getType() != Material.AIR) continue;
 					org.bukkit.block.Block below = candidate.getRelative(org.bukkit.block.BlockFace.DOWN);
 					if (!below.getType().isSolid()) continue;
-					candidate.setType(Material.FIRE);
-					fireRegistry.track(candidate);
-					placed.add(candidate);
+					if (fireRegistry.ignite(candidate, thrower)) placed.add(candidate);
 				}
 			}
 		}
@@ -383,9 +466,10 @@ public class ThrowableAction {
 	/**
 	 * Stun (flashbang) detonation: no damage, no explosion. Renders a convincing flash-bang burst (bright white dust,
 	 * explosion emitter, sparks, smoke) and plays a high-pitched bang sound, then applies the configured potion effects
-	 * to every living entity within {@code explosionRadius}, including the thrower.
+	 * to every living entity within {@code explosionRadius} that can see it, including the thrower: behind a wall
+	 * nothing happens, and who looks away gets a shorter part of it (BZ-FA-25).
 	 */
-	private void detonateStun(Location center, ThrowableData data, Player player, World world) {
+	void detonateStun(Location center, ThrowableData data, Player player, World world) {
 		double radius = data.getExplosionRadius();
 		ParticleUtil.spawnFlashbangBurst(center, radius);
 
@@ -400,16 +484,31 @@ public class ThrowableAction {
 		for (Entity nearby : world.getNearbyEntities(center, radius, radius, radius)) {
 			if (!(nearby instanceof LivingEntity target)) continue;
 			if (target.getLocation().distanceSquared(center) > radiusSq) continue;
-			for (PotionEffect effect : effects) target.addPotionEffect(effect);
+			if (DirectHit.isUntouchable(target) || !DirectHit.inSight(center, target.getEyeLocation())) continue;
+			if (!DirectHit.ask(target, player, weapon.getName())) continue;
+
+			double share = flashShare(target.getEyeLocation(), center);
+			for (PotionEffect effect : effects) {
+				target.addPotionEffect(new PotionEffect(effect.getType(), (int) (effect.getDuration() * share),
+				                                        effect.getAmplifier()));
+			}
 		}
 	}
 
+	/** All of it for who looks at the flash, a third for who has it behind them. */
+	static double flashShare(Location eye, Location flash) {
+		Vector to = flash.toVector().subtract(eye.toVector());
+		if (to.lengthSquared() < 1) return 1.0;
+
+		return eye.getDirection().dot(to.normalize()) > 0 ? 1.0 : 1.0 / 3.0;
+	}
+
 	/**
-	 * Smoke cloud detonation: no damage. Spawns a {@link RepeatingTimer} that emits smoke particles in a sphere of
-	 * {@code cloudRadius} (or {@code explosionRadius} when zero) and re-applies the configured potion effects to all
-	 * living entities inside the cloud every 10 ticks. The timer self-cancels after {@code cloudDuration} ticks.
+	 * Smoke cloud detonation: no damage. Spawns a {@link RepeatingTimer} that keeps a sphere of {@code cloudRadius} (or
+	 * {@code explosionRadius} when zero) full of smoke and re-applies the configured potion effects to all living
+	 * entities inside the cloud every 10 ticks. The timer self-cancels after {@code cloudDuration} ticks.
 	 */
-	private void spawnSmokeCloud(Location center, ThrowableData data, World world) {
+	private void spawnSmokeCloud(Location center, ThrowableData data, Player thrower, World world) {
 		List<PotionEffect> effects = PotionEffectParser.parseList(data.getEffects());
 
 		double radius   = data.getCloudRadius() > 0 ? data.getCloudRadius() : data.getExplosionRadius();
@@ -418,7 +517,9 @@ public class ThrowableAction {
 
 		// initial detonation burst — sudden outward smoke expansion
 		ParticleUtil.spawnSmokeCloudBurst(center, radius);
+		AreaVisuals.smoke(center, radius, FIRST_SMOKE_STEPS);
 
+		Map<UUID, Boolean> answers = new HashMap<>();
 		int[] elapsed = {0};
 		RepeatingTimer cloud = new RepeatingTimer(plugin, 1L, time -> {
 			if (elapsed[0] >= duration) {
@@ -427,20 +528,30 @@ public class ThrowableAction {
 			}
 			elapsed[0]++;
 
-			// dense smoke cloud that fades naturally toward expiration
-			double intensity = 1.0 - ((double) elapsed[0] / duration);
-			ParticleUtil.spawnDenseSmokeCloud(center, radius, intensity);
+			// full all the time; the last puffs fade by themselves when the cloud ends
+			if (elapsed[0] <= duration - SMOKE_PUFF_TICKS) AreaVisuals.smoke(center, radius, 1);
 
 			// refresh effects on entities inside the cloud every 10 ticks
 			if (elapsed[0] % 10 != 0 || effects.isEmpty()) return;
 			for (Entity nearby : world.getNearbyEntities(center, radius, radius, radius)) {
 				if (!(nearby instanceof LivingEntity target)) continue;
 				if (target.getLocation().distanceSquared(center) > radiusSq) continue;
+				if (DirectHit.isUntouchable(target) || !DirectHit.inSight(center, target.getEyeLocation())) continue;
+				if (!answers.computeIfAbsent(target.getUniqueId(), id -> smokeAllowed(target, thrower))) continue;
 				for (PotionEffect effect : effects) target.addPotionEffect(effect);
 			}
 		});
 
 		cloud.start(false);
+	}
+
+	/**
+	 * Asked once for each victim and cloud, and only for real players: to an NPC the question is an attack, and smoke
+	 * must not make the thrower wanted.
+	 */
+	private boolean smokeAllowed(LivingEntity target, Player thrower) {
+		if (!(target instanceof Player) || NpcSupport.isNpc(target)) return true;
+		return DirectHit.ask(target, thrower, weapon.getName());
 	}
 
 }

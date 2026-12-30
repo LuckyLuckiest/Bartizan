@@ -15,7 +15,8 @@ Throw:
    Type: EXPLOSIVE
    Fuse_Time: 60
    Explosion_Radius: 4.0
-   Explosion_Damage: 10
+   # full damage in the middle, less further out, none at Explosion_Radius (Shape: sphere below)
+   Explosion_Damage: 40
    Fire_Ticks: 0
    Bounces: true
    Max_Bounces: 5
@@ -30,7 +31,7 @@ Throw:
       # Shape defaults to flat (full Explosion_Damage anywhere inside Explosion_Radius, no falloff) when this
       # key is left unset - that is the historical grenade behaviour, kept as the throwable default. Uncomment
       # to opt this grenade into the linear sphere falloff guns use instead:
-      # Shape: sphere
+      Shape: sphere
       #
       # Knockback defaults to 2.0 when unset here AND Throw.Knockback above is also unset - this restores the
       # old hardcoded thrower-push strength; the unified explosion handler now applies it to every victim in
@@ -39,7 +40,7 @@ Throw:
       # Gate HI-a also removes the vanilla World#createExplosion blast this grenade used to fire ON TOP OF the
       # damage below - Explosion_Damage above is now the full amount a victim inside Explosion_Radius takes.
       # Retune it if this server's grenades relied on the extra vanilla-blast damage stacking on top.
-      # Exposure: line_of_sight  # blast is blocked by walls/floors between the centre and a target
+      Exposure: line_of_sight  # blast is blocked by walls/floors between the centre and a target
       # Cluster:
       #    Count: 3
       #    Speed: 1.2
@@ -57,6 +58,14 @@ Throw:
          Sound: ENTITY_SNOWBALL_THROW
          Volume: 1.0
          Pitch: 0.8
+
+Effects:
+   On_Explode:
+      - Type: Sound
+        Sound: ENTITY_GENERIC_EXPLODE
+        Volume: 4.0
+        Pitch: 1.1
+        At: impact
 
 Modifiers:
    Flat_Damage: 0.0
