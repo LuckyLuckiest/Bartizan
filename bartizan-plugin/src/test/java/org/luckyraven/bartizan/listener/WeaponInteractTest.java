@@ -13,6 +13,7 @@ import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.scope.SpyglassScopeTask;
 import org.luckyraven.bartizan.status.StatusEffectService;
 import org.luckyraven.bartizan.weapon.WeaponService;
+import org.luckyraven.bartizan.weapon.action.ChargeController;
 import org.luckyraven.bartizan.weapon.action.FullAutoTask;
 import org.luckyraven.keystone.timer.RepeatingTimer;
 
@@ -31,7 +32,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Bug docket BZ-EV-01: {@link WeaponInteract}'s eight per-weapon tracking maps (continuousFire, equipDelayUntil,
- * pressHoldState, releaseCallbacks, autoTasks, activeTasks, meleeCooldowns, lastMeleeSwingMs) were only ever
+ * pressHoldState, charges, autoTasks, activeTasks, meleeCooldowns, lastMeleeSwingMs) were only ever
  * cleared from {@link WeaponInteract#onWeaponHeld} on a hotbar swap - never on quit, leaving a FullAutoTask or
  * RepeatingTimer running (and calling Bukkit Player APIs) against an offline Player. Covers the new
  * {@link WeaponInteract#clearWeaponState} entry point {@code WeaponQuitCleanupListener} calls on quit, reached
@@ -42,7 +43,7 @@ import static org.mockito.Mockito.when;
 class WeaponInteractTest {
 
 	private static final List<String> TRACKING_MAP_FIELDS = List.of("continuousFire", "equipDelayUntil",
-			"pressHoldState", "releaseCallbacks", "autoTasks", "activeTasks", "lastMeleeSwingMs");
+			"pressHoldState", "leftClickShots", "charges", "autoTasks", "activeTasks", "lastMeleeSwingMs");
 
 	@Test
 	@DisplayName("clearWeaponState drops the weapon's entry from the tracking maps and stops its live tasks, "
@@ -60,7 +61,8 @@ class WeaponInteractTest {
 		putInto(interact, "continuousFire", weaponUuid, new AtomicReference<>());
 		putInto(interact, "equipDelayUntil", weaponUuid, System.currentTimeMillis());
 		putInto(interact, "pressHoldState", weaponUuid, new AtomicReference<>());
-		putInto(interact, "releaseCallbacks", weaponUuid, (Runnable) () -> { });
+		putInto(interact, "leftClickShots", weaponUuid, new Object());
+		putInto(interact, "charges", weaponUuid, mock(ChargeController.class));
 		putInto(interact, "autoTasks", weaponUuid, autoTask);
 		putInto(interact, "activeTasks", weaponUuid, activeTask);
 		putInto(interact, "meleeCooldowns", weaponUuid, System.currentTimeMillis());

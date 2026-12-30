@@ -147,6 +147,24 @@ class ChargeControllerTest {
 	}
 
 	@Test
+	@DisplayName("a cancelled charge stops its timer and never fires, not even on the release that follows (BZ-FA-31)")
+	void cancelStopsWithoutFiring() {
+		BiologicalWeapon weapon     = WeaponFixtures.biologicalWeapon(10);
+		RepeatingTimer   timer      = mock(RepeatingTimer.class);
+		AtomicInteger    fired      = new AtomicInteger(-1);
+		ChargeController controller = controller(weapon, new ChargeData(5, 3, 1, false), fired::set);
+		activeTasks.put(weapon.getUuid(), timer);
+
+		tick(controller, 0L, 5L); // level 2, more than Min_Level_To_Fire
+		controller.cancel();
+		controller.release(player);
+
+		assertEquals(-1, fired.get());
+		verify(timer).stop();
+		assertEquals(Map.of(), activeTasks);
+	}
+
+	@Test
 	@DisplayName("Auto_Fire_At_Max releases as soon as the max level is reached, and the later manual release "
 			+ "is a no-op")
 	void autoFireAtMaxReleasesOnceThenManualReleaseIsNoop() {

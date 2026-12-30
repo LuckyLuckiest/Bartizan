@@ -81,18 +81,26 @@ public class ChargeController {
 	/**
 	 * Stops the timer and, if the reached level is at least {@code Min_Level_To_Fire}, invokes {@code onFire} with
 	 * it. Releasing below the minimum cancels silently — nothing was consumed yet, so there is nothing to refund.
-	 * Idempotent: a second call (e.g. the manual release after {@code Auto_Fire_At_Max} already fired) is a no-op.
+	 * Idempotent: a second call (e.g. the manual release after {@code Auto_Fire_At_Max} already fired) is a no-op, and
+	 * so is one after {@link #cancel}.
 	 */
 	public void release(Player player) {
 		if (released) return;
-		released = true;
-
-		RepeatingTimer timer = activeTasks.remove(weapon.getUuid());
-		if (timer != null) timer.stop();
+		cancel();
 
 		if (level >= data.getMinLevelToFire()) {
 			onFire.accept(level);
 		}
+	}
+
+	/**
+	 * Ends the charge without a shot (BZ-FA-31).
+	 */
+	public void cancel() {
+		released = true;
+
+		RepeatingTimer timer = activeTasks.remove(weapon.getUuid());
+		if (timer != null) timer.stop();
 	}
 
 	/**

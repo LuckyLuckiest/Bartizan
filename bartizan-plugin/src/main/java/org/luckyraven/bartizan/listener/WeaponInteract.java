@@ -12,9 +12,11 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
@@ -170,11 +172,10 @@ public class WeaponInteract implements Listener {
 	 */
 	private final Map<UUID, LeftClickShot>               leftClickShots;
 	/**
-	 * Per-weapon release callbacks invoked by the charge hold's per-tick release check ({@link #handleChargeHold})
-	 * when it detects RMB has been released. Used by charge-then-release weapons (biological, beam) to fire once the
-	 * player lets go of RMB.
+	 * The running charge of each charge-then-release weapon (biological, beam), from the press until the per-tick
+	 * check in {@link #handleChargeHold} sees RMB released, or {@link #cancelCharge} ends it.
 	 */
-	private final Map<UUID, Runnable>                    releaseCallbacks;
+	private final Map<UUID, ChargeController>            charges;
 	private final Map<UUID, FullAutoTask>                autoTasks;
 	private final Map<UUID, RepeatingTimer>              activeTasks;
 	private final Map<UUID, Long>                        meleeCooldowns;
@@ -223,7 +224,7 @@ public class WeaponInteract implements Listener {
 		this.equipDelayUntil    = new ConcurrentHashMap<>();
 		this.pressHoldState     = new ConcurrentHashMap<>();
 		this.leftClickShots     = new ConcurrentHashMap<>();
-		this.releaseCallbacks   = new ConcurrentHashMap<>();
+		this.charges            = new ConcurrentHashMap<>();
 		this.autoTasks          = new ConcurrentHashMap<>();
 		this.activeTasks        = new ConcurrentHashMap<>();
 		this.meleeCooldowns     = new ConcurrentHashMap<>();
@@ -658,6 +659,33 @@ public class WeaponInteract implements Listener {
 		unScopeMainHand(event);
 	}
 
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onInventoryOpen(InventoryOpenEvent event) {
+		if (event.getPlayer() instanceof Player player) cancelCharge(player);
+	}
+
+	/**
+	 * LOWEST: {@code WeaponQuitCleanupListener} clears the held weapon's state on death too, but another plugin may
+	 * have emptied the hand by then.
+	 */
+	@EventHandler(priority = EventPriority.LOWEST)
+	public void onPlayerDeath(PlayerDeathEvent event) {
+		cancelCharge(event.getEntity());
+	}
+
+	/**
+	 * Ends the held weapon's charge without a shot (BZ-FA-31): neither a client with a screen open nor a dead one
+	 * repeats the right-click, which read as letting go and fired. The hold itself stays until its repeats have
+	 * stopped, so the next charge needs a fresh press.
+	 */
+	private void cancelCharge(Player player) {
+		Weapon weapon = weaponService.validateAndGetWeapon(player, player.getInventory().getItemInMainHand());
+		if (weapon == null) return;
+
+		ChargeController charge = charges.get(weapon.getUuid());
+		if (charge != null) charge.cancel();
+	}
+
 	private void unScopeMainHand(InventoryInteractEvent event) {
 		if (!(event.getWhoClicked() instanceof Player player)) return;
 
@@ -737,8 +765,8 @@ public class WeaponInteract implements Listener {
 			activeTask.stop();
 		}
 
-		// drop any pending biological release callback so the charge dies with the swap
-		releaseCallbacks.remove(weaponUuid);
+		// drop any running charge so it dies with the swap
+		charges.remove(weaponUuid);
 		continuousFire.remove(weaponUuid);
 	}
 
@@ -807,8 +835,7 @@ public class WeaponInteract implements Listener {
 		                                                   activeTasks, level -> action.fire(player, level),
 		                                                   action::previewTick);
 
-		handleChargeHold(weapon.getUuid(), player, () -> startCharge(weapon, player, controller),
-		                 () -> controller.release(player));
+		handleChargeHold(weapon, player, controller);
 	}
 
 	/**
@@ -823,8 +850,7 @@ public class WeaponInteract implements Listener {
 		ChargeController controller = new ChargeController(plugin, weapon, weapon.getBiologicalData().getCharge(),
 		                                                   effectRunner, activeTasks, level -> action.fire(player, level));
 
-		handleChargeHold(weapon.getUuid(), player, () -> startCharge(weapon, player, controller),
-		                 () -> controller.release(player));
+		handleChargeHold(weapon, player, controller);
 	}
 
 	/**
@@ -842,11 +868,13 @@ public class WeaponInteract implements Listener {
 
 	/**
 	 * Category-agnostic charge-then-release trigger for weapons whose fire action is a charge-and-release cycle
-	 * (biological now; beam at gate {@code HC}). The first RMB press invokes {@code start}; subsequent RMB presses
+	 * (biological now; beam at gate {@code HC}). The first RMB press starts {@code controller}; subsequent RMB presses
 	 * (Spigot fires them while RMB is held) refresh the hold. Once more than {@link #PRESS_RELEASE_TICKS} ticks pass
-	 * without one, the player has released RMB and {@code release} fires.
+	 * without one, the player has released RMB and the controller is released.
 	 */
-	private void handleChargeHold(UUID weaponUuid, Player player, BooleanSupplier start, Runnable release) {
+	private void handleChargeHold(Weapon weapon, Player player, ChargeController controller) {
+		UUID weaponUuid = weapon.getUuid();
+
 		AtomicReference<WeaponData> existing = continuousFire.get(weaponUuid);
 		if (existing != null) {
 			existing.get().refresh();
@@ -856,23 +884,23 @@ public class WeaponInteract implements Listener {
 		// Information.Equip_Delay gates a charge start like every other first press (BZ-EV-17)
 		if (isEquipDelayActive(weaponUuid)) return;
 
-		if (!start.getAsBoolean()) return;
+		if (!startCharge(weapon, player, controller)) return;
 
 		WeaponData                  hold = new WeaponData();
 		AtomicReference<WeaponData> ref  = new AtomicReference<>(hold);
 		continuousFire.put(weaponUuid, ref);
 
-		releaseCallbacks.put(weaponUuid, release);
+		charges.put(weaponUuid, controller);
 
-		// Main thread: the release callback raytraces — getNearbyEntities is main-thread only.
+		// Main thread: the release raytraces — getNearbyEntities is main-thread only.
 		everyTick(() -> {
-			// cleared by a swap/quit (which also dropped the callback): the charge died with it
+			// cleared by a swap/quit: the charge died with it
 			if (continuousFire.get(weaponUuid) != ref) return false;
 			if (hold.stillHeld(PRESS_RELEASE_TICKS)) return true;
 
 			continuousFire.remove(weaponUuid, ref);
-			Runnable callback = releaseCallbacks.remove(weaponUuid);
-			if (callback != null) callback.run();
+			charges.remove(weaponUuid);
+			controller.release(player);
 			return false;
 		});
 	}

@@ -11,6 +11,8 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -54,12 +56,15 @@ import org.luckyraven.bartizan.support.TickScheduler;
 import org.luckyraven.bartizan.weapon.CircumstanceRules;
 import org.luckyraven.bartizan.weapon.TriggerRelease;
 import org.luckyraven.bartizan.weapon.WeaponService;
+import org.luckyraven.bartizan.weapon.action.BiologicalAction;
 import org.luckyraven.bartizan.weapon.action.ChargeController;
 import org.luckyraven.bartizan.weapon.action.FullAutoTask;
 import org.luckyraven.bartizan.weapon.action.GunAction;
 import org.luckyraven.bartizan.weapon.action.GunFireDispatcher;
 import org.luckyraven.bartizan.weapon.action.IncendiaryAction;
 import org.luckyraven.keystone.nms.NmsVersion;
+import org.luckyraven.keystone.util.ActionBarManager;
+import org.luckyraven.keystone.util.ParticleUtil;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
@@ -77,6 +82,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -328,6 +334,55 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		assertEquals(List.of(15L), releases);
+	}
+
+	/**
+	 * The levels a charge weapon fires at when right-click is held from tick 0 through {@code lastRepeat}, with
+	 * {@code events} after each tick's repeat.
+	 */
+	private List<Integer> chargedShots(int timePerLevel, int maxLevel, long lastRepeat, LongConsumer events) {
+		BiologicalWeapon weapon = WeaponFixtures.biologicalWeapon(10);
+		weapon.getBiologicalData().getCharge().setTimePerLevel(timePerLevel);
+		weapon.getBiologicalData().getCharge().setMaxLevel(maxLevel);
+		when(weaponService.validateAndGetWeapon(player, item)).thenReturn(weapon);
+		List<Integer> levels = new ArrayList<>();
+
+		// both reach for live server internals (see ChargeControllerTest)
+		try (MockedStatic<ActionBarManager> ignoredBar = mockStatic(ActionBarManager.class);
+		     MockedStatic<ParticleUtil> ignoredRing = mockStatic(ParticleUtil.class);
+		     MockedConstruction<BiologicalAction> ignored = mockConstruction(BiologicalAction.class,
+				     (action, context) -> doAnswer(invocation -> levels.add(invocation.getArgument(1))).when(action)
+				                                                          .fire(eq(player), anyInt()))) {
+			run(lastRepeat + 20, tick -> {
+				if (repeatAt(tick, lastRepeat)) press();
+				events.accept(tick);
+			});
+		}
+		return levels;
+	}
+
+	@Test
+	@DisplayName("charge: an inventory opening mid-charge ends it without a shot (BZ-FA-31)")
+	void charge_inventoryOpens_endsWithoutAShot() {
+		InventoryOpenEvent opened = mock(InventoryOpenEvent.class);
+		when(opened.getPlayer()).thenReturn(player);
+
+		assertEquals(List.of(), chargedShots(20, 3, 24, tick -> {
+			if (tick == 24) listener.onInventoryOpen(opened);
+		}));
+	}
+
+	@Test
+	@DisplayName("charge: death mid-charge ends it without a shot, even if another plugin then empties the hand (BZ-FA-31)")
+	void charge_death_endsWithoutAShot() {
+		PlayerDeathEvent death = mock(PlayerDeathEvent.class);
+		when(death.getEntity()).thenReturn(player);
+
+		assertEquals(List.of(), chargedShots(20, 3, 24, tick -> {
+			if (tick != 24) return;
+			listener.onPlayerDeath(death);
+			when(inventory.getItemInMainHand()).thenReturn(null);
+		}));
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
