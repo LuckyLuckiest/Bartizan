@@ -693,7 +693,9 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			if (weapon instanceof GunWeapon gun) {
 				DamageData dd         = gun.getDamageData();
 				int        fireTicks  = wearableService.reduceFireTicks(dd.getFireTicks(), living);
-				living.setFireTicks(fireTicks);
+				// a gun without fire ticks leaves a burning victim alone, one with them never shortens a longer fire
+				// (BZ-RT-25)
+				if (fireTicks > 0 && fireTicks > living.getFireTicks()) living.setFireTicks(fireTicks);
 
 				// Damage.Armor_Damage (gate HF, §3) — guns only.
 				wearableService.damageArmor(living, dd.getArmorDamage());
