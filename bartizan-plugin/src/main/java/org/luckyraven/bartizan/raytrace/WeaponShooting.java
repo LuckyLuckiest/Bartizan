@@ -4,11 +4,14 @@ import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.raytrace.RaytraceContext;
 import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
@@ -87,6 +90,9 @@ public final class WeaponShooting {
 			                                         .direction(pelletDir)
 			                                         .maxDistance(distance)
 			                                         .baseDamage(baseDamage)
+			                                         // as the beams: each pane and person passed costs one, and the
+			                                         // default 8 ended an AWP shot (5 panes, 5 people) early (BZ-RT-30)
+			                                         .maxIterations(64)
 			                                         .gravity(projectileData.getGravity())
 			                                         .projectileSpeed(projectileData.getSpeed())
 			                                         .playFlyby(i == 0)
@@ -125,25 +131,37 @@ public final class WeaponShooting {
 
 	private static void fireSlow(JavaPlugin plugin, WeaponRaytracer raytracer, LivingEntity shooter, GunWeapon weapon,
 	                             ProjectileData projectileData, ProjectileType type, EffectRunner effectRunner) {
-		Vector   aimDir         = shooter.getEyeLocation().getDirection();
-		Location muzzle         = WeaponMuzzle.compute(shooter, aimDir, weapon);
-		Vector   spreadDir      = weapon.getSpread().applySpread(aimDir, spreadMultiplier(shooter, weapon)).normalize();
-		Vector   launchVelocity = spreadDir.clone().multiply(projectileData.getSpeed());
-
-		VisualData visualData = projectileData.getVisual() != null ? projectileData.getVisual() : defaultVisual(type);
-		Entity     visual     = raytracer.getVisualSpawner().spawnVisual(visualData, muzzle, launchVelocity, shooter);
-		if (visual == null) {
-			return;
-		}
+		Location eye       = shooter.getEyeLocation();
+		Vector   aimDir    = eye.getDirection();
+		Location start     = WeaponMuzzle.compute(shooter, aimDir, weapon);
+		Vector   spreadDir = weapon.getSpread().applySpread(aimDir, spreadMultiplier(shooter, weapon)).normalize();
 
 		RaytraceRequest request = RaytraceRequest.builder()
 		                                         .shooter(shooter)
 		                                         .weapon(weapon)
-		                                         .origin(shooter.getEyeLocation())
+		                                         .origin(eye)
 		                                         .direction(spreadDir)
 		                                         .maxDistance(projectileData.getDistance())
 		                                         .baseDamage(projectileData.getDamage())
 		                                         .build();
+
+		// BZ-RT-32: from the muzzle towards the aimed point, not parallel to the view. Too near for that, it starts at
+		// the eye: the muzzle may already be beyond the thin wall the shooter stands against.
+		double aimedDistance = aimedDistance(raytracer, request);
+		Vector launchDir     = spreadDir;
+		if (aimedDistance < eye.distance(start) + 1.0) {
+			start = eye.clone();
+		} else {
+			Vector aimed = eye.toVector().add(spreadDir.clone().multiply(aimedDistance));
+			launchDir = aimed.subtract(start.toVector()).normalize();
+		}
+		Vector launchVelocity = launchDir.clone().multiply(projectileData.getSpeed());
+
+		VisualData visualData = projectileData.getVisual() != null ? projectileData.getVisual() : defaultVisual(type);
+		Entity     visual     = raytracer.getVisualSpawner().spawnVisual(visualData, start, launchVelocity, shooter);
+		if (visual == null) {
+			return;
+		}
 
 		ProjectileState state = new ProjectileState(weapon);
 		RaytraceContext ctx   = new RaytraceContext(request, state);
@@ -164,9 +182,32 @@ public final class WeaponShooting {
 		double        explosionRadius = explode ? ed.getRadius() : 0;
 		double        explosionDamage = explode ? ed.getDamage() : 0;
 
-		new SteppedProjectileTask(plugin, raytracer, raytracer.getVisualSpawner(), visual, muzzle.clone(),
+		new SteppedProjectileTask(plugin, raytracer, raytracer.getVisualSpawner(), visual, start.clone(),
 		                          launchVelocity, ctx, explode, explosionRadius, explosionDamage, aliveTicks,
 		                          effectRunner, projectileData).start();
+	}
+
+	/**
+	 * How far from the eye the point under the crosshair is: the first block or person the request's ray meets, else
+	 * its full range.
+	 */
+	// ponytail: other plugins' ray targets (cars) are not asked, a rocket aimed at one converges on what is behind it
+	private static double aimedDistance(WeaponRaytracer raytracer, RaytraceRequest request) {
+		Location eye      = request.getOrigin();
+		World    world    = eye.getWorld();
+		Vector   dir      = request.getDirection();
+		double   distance = request.getMaxDistance();
+		if (world == null) return distance;
+
+		RayTraceResult block = world.rayTraceBlocks(eye, dir, distance, FluidCollisionMode.NEVER, true);
+		if (block != null) distance = block.getHitPosition().distance(eye.toVector());
+
+		RayTraceResult entity = world.rayTraceEntities(
+				eye, dir, distance, request.getHitboxExpansion(),
+				e -> !raytracer.getVisualSpawner().isCosmetic(e.getEntityId())
+				     && WeaponRaytracerImpl.isAhead(e, eye, dir)
+				     && WeaponRaytracerImpl.isEligibleTarget(e, request.getShooter(), request));
+		return entity != null ? entity.getHitPosition().distance(eye.toVector()) : distance;
 	}
 
 	/**

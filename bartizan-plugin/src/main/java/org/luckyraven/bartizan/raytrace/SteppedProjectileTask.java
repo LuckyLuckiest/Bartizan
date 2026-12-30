@@ -23,6 +23,7 @@ import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.weapon.ProjectileType;
 import org.luckyraven.bartizan.api.weapon.ThrowableWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.BouncyData;
@@ -78,6 +79,7 @@ public class SteppedProjectileTask {
 	private final boolean    drawTracer;
 	@Nullable
 	private final Particle   trail;
+	private final boolean    signalTrail;
 
 	private Location         currentLoc;
 	private Vector           velocity;
@@ -106,6 +108,7 @@ public class SteppedProjectileTask {
 		this.extinguishInWater  = projectileData.isExtinguishInWater();
 		this.drawTracer         = projectileData.isParticle();
 		this.trail              = projectileData.getTrail();
+		this.signalTrail        = projectileData.getType() == ProjectileType.FLARE;
 		this.currentLoc         = spawnLocation.clone();
 		this.velocity           = initialVelocity.clone();
 		this.tickCounter        = 0;
@@ -121,14 +124,6 @@ public class SteppedProjectileTask {
 
 			if (++tickCounter > aliveTicks) {
 				terminate(currentLoc, false);
-				task.stop();
-				return;
-			}
-
-			// Fallback safety net for the projectile visual classes (Fireball/Firework) — vanilla physics can
-			// still remove/invalidate the entity out from under us (unloaded chunk, another plugin, etc.).
-			if (visual.isDead() || !visual.isValid()) {
-				terminate(currentLoc, true);
 				task.stop();
 				return;
 			}
@@ -163,7 +158,7 @@ public class SteppedProjectileTask {
 			raytracer.advanceSegment(ctx, currentLoc, segmentEnd);
 			checkFlyby(currentLoc, moveTo);
 			if (drawTracer) drawTracerSegment(currentLoc, moveTo);
-			if (trail != null) world.spawnParticle(trail, moveTo, 1);
+			if (trail != null) drawTrail(world, moveTo);
 
 			// terminalHit (not hitEntity, which a penetrating hit also sets) — a Pierce_Entities hit must keep the
 			// flight going, per Modifiers.Penetration, instead of terminating the moment any entity is struck
@@ -208,6 +203,15 @@ public class SteppedProjectileTask {
 					task.stop();
 					return;
 				}
+			}
+
+			// Fallback safety net for the projectile visual classes (Fireball/Firework) — vanilla physics can
+			// still remove/invalidate the entity out from under us (unloaded chunk, another plugin, etc.). Asked only
+			// after the step was traced: what removed the visual may be the very thing this step hits (BZ-RT-31).
+			if (visual.isDead() || !visual.isValid()) {
+				terminate(moveTo, true);
+				task.stop();
+				return;
 			}
 
 			currentLoc = moveTo;
@@ -269,6 +273,18 @@ public class SteppedProjectileTask {
 			TracerModifier tracer = weapon.getModifiersData().getTracer();
 			ParticleUtil.spawnLine(from, to, XParticle.DUST.get(), count,
 			                      new Particle.DustOptions(tracer.color(), tracer.particleSize()));
+		}
+	}
+
+	/**
+	 * {@code Projectile.Trail}. A flare is a signal: more particles, sent with the long-distance flag, without which
+	 * the game sends them 32 blocks far only (BZ-CF-25).
+	 */
+	private void drawTrail(World world, Location at) {
+		if (signalTrail) {
+			world.spawnParticle(trail, at, 8, 0.1, 0.1, 0.1, 0.0, null, true);
+		} else {
+			world.spawnParticle(trail, at, 1);
 		}
 	}
 

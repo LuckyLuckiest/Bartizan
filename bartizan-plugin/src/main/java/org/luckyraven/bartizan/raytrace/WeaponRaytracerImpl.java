@@ -47,14 +47,13 @@ import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.keystone.bean.BeanLifecycle;
+import org.luckyraven.keystone.npc.NpcSupport;
 
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
-import java.util.WeakHashMap;
 
 /**
  * Unified server-side raytracer used by every weapon action (gun, incendiary, biological, melee, throwable). Decouples
@@ -103,10 +102,6 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	private final Random               random;
 	// Provider classes already warned about, so a provider that throws on every step logs once (main thread only).
 	private final Set<Class<?>>        warnedProviders = new HashSet<>();
-	// Contexts whose ray ended on a provider target, so only those stop the gravity arc and a shot with no provider
-	// behaves as on 0.6.2. Weak keys: a stepped projectile's context is dropped without cleanup. RaytraceContext
-	// keeps Object identity equals, so this is an identity set (main thread only).
-	private final Set<RaytraceContext> endedOnTarget   = Collections.newSetFromMap(new WeakHashMap<>());
 
 	public WeaponRaytracerImpl(WearableService wearableService, BlockDamageManager blockDamageManager,
 	                           WeaponVisualSpawner visualSpawner, EffectRunner effectRunner) {
@@ -143,8 +138,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	/**
 	 * Computes the point at which a ray exits the given axis-aligned bounding box, given an entry point on (or inside)
 	 * the box and a direction. Used after a penetration to advance the raytrace origin to <em>just past</em> the back
-	 * face of the penetrated block or entity, so the next iteration of the loop doesn't immediately re-detect the same
-	 * target.
+	 * face of the penetrated block, so the next iteration of the loop doesn't immediately re-detect the same block.
 	 * <p>
 	 * Implements the standard slab method: for each axis, compute the parameter {@code t} at which the ray crosses the
 	 * far face of the box; the smallest positive {@code t} gives the exit point. A small epsilon is added so the
@@ -232,13 +226,12 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		}
 
 		// If the ray exhausted its effective range without a terminal hit and gravity is configured,
-		// continue the bullet beyond the effective range with a parabolic drop until it lands. !isHitEntity()
-		// guards against the entity-hit branch below now also zeroing remaining (gate HI part b) — without it, a
-		// gravity gun that lands a direct hit within its effective range would incorrectly keep extending the
-		// arc past the entity it just hit.
-		// endedOnTarget: a ray target hit (0.6.3) also zeroes remaining without setting hitEntity, and may not arc on
-		// past what it hit. Only target hits: every other shot keeps its 0.6.2 path.
-		if (request.getGravity() > 0 && ctx.getRemaining() <= 0 && !ctx.isHitEntity() && !endedOnTarget.contains(ctx)) {
+		// continue the bullet beyond the effective range with a parabolic drop until it lands. !isTerminalHit()
+		// guards against the entity-hit and ray-target branches below also zeroing remaining (gate HI part b) —
+		// without it, a gravity gun that lands a direct hit within its effective range would incorrectly keep
+		// extending the arc past what it just hit. Not isHitEntity(): a shot that went through somebody flies on, and
+		// one whose damage was refused has stopped all the same (BZ-RT-30).
+		if (request.getGravity() > 0 && ctx.getRemaining() <= 0 && !ctx.isTerminalHit()) {
 			extendWithGravity(ctx);
 		}
 
@@ -318,11 +311,10 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			advanceSegment(ctx, current, next);
 
 			// advanceSegment sets remaining = segment.length + 0.01, then advanceRay zeros it on miss but leaves it
-			// positive on a terminal (non-penetrating) hit. isHitEntity() must also stop the arc — without it, a
-			// non-penetrating entity hit (which also zeroes remaining, see advanceRay) reads as a miss here and the
-			// arc keeps extending straight through the entity, re-running handleEntityImpact on later segments
-			// (HI-b review #2).
-			if (ctx.getRemaining() > 0.02 || ctx.isHitEntity() || endedOnTarget.contains(ctx)) {
+			// positive on a block hit. isTerminalHit() must also stop the arc — without it, a non-penetrating entity
+			// hit (which also zeroes remaining, see advanceRay) reads as a miss here and the arc keeps extending
+			// straight through the entity (HI-b review #2).
+			if (ctx.getRemaining() > 0.02 || ctx.isTerminalHit()) {
 				break;
 			}
 
@@ -361,20 +353,9 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		RayTraceResult entityHit = world.rayTraceEntities(
 				ctx.getCurrentOrigin(), ctx.getCurrentDir(), scanDist,
 				request.getHitboxExpansion(),
-				e -> isScanTarget(e, shooter, request));
-
-		// Discard hits on entities that are behind or exactly beside the ray origin — these are
-		// caught only because hitboxExpansion inflates the detection sphere at the start point.
-		if (entityHit != null) {
-			Entity candidate = entityHit.getHitEntity();
-			if (candidate != null) {
-				Vector toCandidate = candidate.getLocation().toVector()
-				                              .subtract(ctx.getCurrentOrigin().toVector());
-				if (toCandidate.dot(ctx.getCurrentDir()) <= 0) {
-					entityHit = null;
-				}
-			}
-		}
+				// asked per candidate, not of the nearest hit: an entity left out must not hide those behind it (BZ-RT-30)
+				e -> !ctx.getStruckEntities().contains(e) && isAhead(e, ctx.getCurrentOrigin(), ctx.getCurrentDir())
+				     && isScanTarget(e, shooter, request));
 
 		double blockDist = blockHit != null ?
 		                   blockHit.getHitPosition().distance(ctx.getCurrentOrigin().toVector()) :
@@ -394,7 +375,6 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 					request.getWeapon(), shooter, target, impactPt, nonLivingDamage(ctx, impactPt)));
 			ctx.setRemaining(0);
 			ctx.setTerminalHit(true);
-			endedOnTarget.add(ctx);
 			return false;
 		}
 
@@ -405,14 +385,14 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 
 			Location impactPt = entityHit.getHitPosition().toLocation(world);
 
+			ctx.getStruckEntities().add(hit);
 			handleEntityImpact(hit, impactPt, ctx);
 			ctx.getTracerSegments().add(impactPt);
 
 			if (ModifierHandler.handleEntityPenetration(ctx.getState())) {
-				Location pastEntity  = advancePastBox(hit.getBoundingBox(), impactPt, ctx.getCurrentDir());
-				double   advanceDist = pastEntity.toVector().distance(ctx.getCurrentOrigin().toVector());
-				ctx.setCurrentOrigin(pastEntity);
-				ctx.setRemaining(ctx.getRemaining() - advanceDist);
+				// On from the impact, not from behind the body: somebody pressed against it would be skipped.
+				ctx.setCurrentOrigin(impactPt.clone());
+				ctx.setRemaining(ctx.getRemaining() - entityDist);
 				return true;
 			}
 
@@ -531,6 +511,14 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 */
 	boolean isScanTarget(Entity candidate, LivingEntity shooter, RaytraceRequest request) {
 		return !visualSpawner.isCosmetic(candidate.getEntityId()) && isEligibleTarget(candidate, shooter, request);
+	}
+
+	/**
+	 * False for an entity behind or exactly beside the ray's origin: it is met only because the scanned boxes are
+	 * enlarged.
+	 */
+	static boolean isAhead(Entity candidate, Location origin, Vector dir) {
+		return candidate.getLocation().toVector().subtract(origin.toVector()).dot(dir) > 0;
 	}
 
 	/**
@@ -706,7 +694,9 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			if (weapon instanceof GunWeapon gun) {
 				DamageData dd         = gun.getDamageData();
 				int        fireTicks  = wearableService.reduceFireTicks(dd.getFireTicks(), living);
-				living.setFireTicks(fireTicks);
+				// a gun without fire ticks leaves a burning victim alone, one with them never shortens a longer fire
+				// (BZ-RT-25)
+				if (fireTicks > 0 && fireTicks > living.getFireTicks()) living.setFireTicks(fireTicks);
 
 				// Damage.Armor_Damage (gate HF, §3) — guns only.
 				wearableService.damageArmor(living, dd.getArmorDamage());
@@ -749,13 +739,19 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	/**
 	 * Applies {@code living.damage(amount, shooter)} while temporarily clearing invulnerability — a weapon hit must
 	 * land even on an entity currently flagged invulnerable by vanilla/another plugin — then restores whatever the
-	 * flag was set to beforehand (BZ-RT-04). Previously the flag was cleared and never restored, so the first
-	 * weapon shot to ever touch a deliberately-invulnerable entity (an admin in god mode, a spawn-protected mob, an
-	 * NPC inside a plugin-driven invulnerability window) permanently cleared it. Package-private static so it's
-	 * directly unit-testable with a mocked {@link LivingEntity}.
+	 * flag was set to beforehand (BZ-RT-04). A real player with the flag on takes no damage at all (BZ-RT-34).
+	 * Previously the flag was cleared and never restored, so the first
+	 * weapon shot to ever touch a deliberately-invulnerable entity (a spawn-protected mob, an
+	 * NPC inside a plugin-driven invulnerability window) permanently cleared it. Static so {@code BeamAction}
+	 * shares it (BZ-RT-21) and it's directly unit-testable with a mocked {@link LivingEntity}.
 	 */
-	static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
+	public static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
 		boolean wasInvulnerable = living.isInvulnerable();
+		// BZ-RT-34 (owner's decision): god mode protects a real player from everything. The trick below is for NPCs, which
+		// are shot at while still flagged from their spawn. Not left to damage(): the game lets a creative shooter
+		// through the flag.
+		if (wasInvulnerable && living instanceof Player && !isNpc(living)) return;
+
 		living.setInvulnerable(false);
 		// BZ-RT-24: on Paper 1.21 isInvulnerable() is derived, not the raw flag - also true for a removed entity (a
 		// player on the death screen) and a player whose client has not loaded since respawn/join. Still true with the
@@ -767,6 +763,13 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		} finally {
 			living.setInvulnerable(rawFlag);
 		}
+	}
+
+	/**
+	 * Package-private so a test can stub it: {@code NpcSupport} can't be mocked without Citizens on the classpath.
+	 */
+	static boolean isNpc(Entity entity) {
+		return NpcSupport.isNpc(entity);
 	}
 
 	private static double zoneDelta(DamageData dd, BodyZone zone) {

@@ -32,6 +32,7 @@ import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.raytrace.BeamRenderer;
 import org.luckyraven.bartizan.raytrace.HitZone;
 import org.luckyraven.bartizan.raytrace.WeaponMuzzle;
+import org.luckyraven.bartizan.raytrace.WeaponRaytracerImpl;
 import org.luckyraven.bartizan.util.EmptyMagSoundGate;
 import org.luckyraven.bartizan.weapon.WeaponService;
 import org.luckyraven.bartizan.wearable.WearableService;
@@ -201,8 +202,15 @@ public class BeamAction {
 														 dmg = insulatedReduction(dmg, living);
 
 														 living.setNoDamageTicks(0);
-														 living.setInvulnerable(false);
-														 living.damage(dmg, player);
+														 double healthBefore = WeaponRaytracerImpl.effectiveHealth(living);
+														 WeaponRaytracerImpl.damageIgnoringInvulnerability(living, dmg, player);
+
+														 // Refused (no-fight area, creative, god mode): the hit didn't land, so no
+														 // push, fire, event or sound either, as for a bullet (BZ-FA-17).
+														 if (living.isValid() && !living.isDead()
+														     && WeaponRaytracerImpl.effectiveHealth(living) >= healthBefore) {
+															 return;
+														 }
 
 														 // HK: canonical WeaponEntityDamageEvent (DIRECT) for the beam's short-circuited impact
 														 // handler, so StatsService/other listeners see beam hits the same way gun hits are seen.
