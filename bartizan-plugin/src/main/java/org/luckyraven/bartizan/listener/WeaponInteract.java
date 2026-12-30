@@ -193,6 +193,10 @@ public class WeaponInteract implements Listener {
 	 */
 	private final Map<UUID, Long>                        lastClickBoxMs;
 	/**
+	 * The weapon each player is zoomed in with, for as long as {@link #watchZoom} looks after it.
+	 */
+	private final Map<UUID, Weapon>                      zoomed;
+	/**
 	 * Players whose client was seen sending a right-click while the server held its gun's use state - a client in
 	 * the use state sends none, so this one does not follow it (an older or Bedrock client through ViaBackwards,
 	 * ViaRewind or Geyser on a proxy, where {@link TriggerRelease}'s plugin check can't see them). Their guns use the
@@ -230,6 +234,7 @@ public class WeaponInteract implements Listener {
 		this.meleeCooldowns     = new ConcurrentHashMap<>();
 		this.lastMeleeSwingMs   = new ConcurrentHashMap<>();
 		this.lastClickBoxMs     = new ConcurrentHashMap<>();
+		this.zoomed             = new ConcurrentHashMap<>();
 		this.repeatClients      = ConcurrentHashMap.newKeySet();
 		instance                = this;
 	}
@@ -311,6 +316,7 @@ public class WeaponInteract implements Listener {
 			// Scope-out for a spyglass weapon is driven by SpyglassScopeTask's isHandRaised() poll, not a second
 			// click - the client won't send another PlayerInteractEvent while the item is in use.
 			if (scopingIn && spyglassScope) spyglassScopeTask.register(player, weapon);
+			else if (scopingIn) watchZoom(player, weapon);
 
 			return;
 		}
@@ -691,6 +697,28 @@ public class WeaponInteract implements Listener {
 
 		Weapon weapon = weaponService.validateAndGetWeapon(player, player.getInventory().getItemInMainHand());
 		if (weapon != null) weapon.unScope(player, false);
+	}
+
+	/**
+	 * Ends the zoom once {@code weapon} is no longer in the main hand (BZ-EV-39): {@code /clear} or another plugin takes
+	 * it without any event, and the zoom's SLOWNESS never runs out by itself. {@code SpyglassScopeTask} does the same
+	 * for a spyglass scope.
+	 */
+	private void watchZoom(Player player, Weapon weapon) {
+		UUID playerUuid = player.getUniqueId();
+
+		// a further zoom step: already watched
+		if (zoomed.put(playerUuid, weapon) == weapon) return;
+
+		everyTick(() -> {
+			if (weapon.getScopeData().isScoped() &&
+			    weaponService.getHeldHand(player, weapon.getUuid()) == EquipmentSlot.HAND) return true;
+
+			// a no-op when the zoom ended any other way
+			weapon.unScope(player, false);
+			zoomed.remove(playerUuid, weapon);
+			return false;
+		});
 	}
 
 	/**

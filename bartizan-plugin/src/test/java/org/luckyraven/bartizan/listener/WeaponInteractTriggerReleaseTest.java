@@ -45,6 +45,7 @@ import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.DurabilityData;
 import org.luckyraven.bartizan.api.weapon.dto.HandlingData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
+import org.luckyraven.bartizan.api.weapon.dto.ScopeData;
 import org.luckyraven.bartizan.api.weapon.ProjectileType;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
 import org.luckyraven.bartizan.api.weapon.recoil.RecoilManager;
@@ -435,6 +436,59 @@ class WeaponInteractTriggerReleaseTest {
 		assertEquals(List.of(0L, 3L, 5L, 7L, 9L, 11L), sprays);
 	}
 
+
+	// ---------------------------------------------------------------------------------------------------------
+	// Zoom (BZ-EV-39)
+	// ---------------------------------------------------------------------------------------------------------
+
+	private void clickScope() {
+		listener.onPlayerInteract(new PlayerInteractEvent(player, Action.LEFT_CLICK_AIR, item, null, null,
+		                                                  EquipmentSlot.HAND));
+	}
+
+	/** A right_click gun with a scope of two zoom steps, in the main hand. */
+	private GunWeapon scopedGun() {
+		GunWeapon gun   = gun(4, SelectiveFire.SINGLE);
+		ScopeData scope = new ScopeData();
+		scope.setLevel(4);
+		scope.setZoomStacks(2);
+		gun.setScopeData(scope);
+		when(weaponService.getHeldHand(player, gun.getUuid())).thenReturn(EquipmentSlot.HAND);
+		return gun;
+	}
+
+	@Test
+	@DisplayName("a zoom ends when the weapon is taken out of the hand without an event (/clear, another plugin)")
+	void zoom_weaponTakenAway_ends() {
+		GunWeapon gun = scopedGun();
+
+		clickScope();
+		for (int i = 0; i < 40; i++) clock.tick();
+		assertTrue(gun.getScopeData().isScoped(), "the weapon is still held: the zoom must stay");
+
+		when(weaponService.getHeldHand(player, gun.getUuid())).thenReturn(null);
+		clock.tick();
+
+		assertFalse(gun.getScopeData().isScoped(), "the player stays slowed for ever");
+		// false: only a zoom's own SLOWNESS is taken off, never a flashbang's
+		verify(gun).unScope(player, false);
+		assertEquals(0, clock.pending());
+	}
+
+	@Test
+	@DisplayName("one check per zoom: a further zoom step adds none, and zooming out ends it")
+	void zoom_oneCheckAtATime() {
+		scopedGun();
+
+		clickScope();
+		clock.tick();
+		clickScope();
+		assertEquals(1, clock.pending());
+
+		clickScope(); // out
+		clock.tick();
+		assertEquals(0, clock.pending());
+	}
 
 	// ---------------------------------------------------------------------------------------------------------
 	// Exact release detection (1.21.11+ use state)
