@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.raytrace;
 
 import com.cryptomorin.xseries.particles.XParticle;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.World;
@@ -14,6 +15,8 @@ public final class AreaVisuals {
 
 	/** The emitter alone is about 8 blocks wide, too much for a small blast. */
 	private static final double EMITTER_FROM_RADIUS = 3.0;
+	/** The largest dust there is. Unlike a campfire puff it stays opaque until it is gone. */
+	private static final Particle.DustOptions SMOKE_DUST = new Particle.DustOptions(Color.fromRGB(158, 153, 148), 4F);
 
 	private AreaVisuals() {
 	}
@@ -32,11 +35,12 @@ public final class AreaVisuals {
 
 	/**
 	 * {@code steps} ticks of a smoke cloud. A puff lives about 4 seconds and hardly rises, so some for every tick fill
-	 * the whole ball and keep it full.
+	 * the whole ball and keep it full. The puffs give the shape but fade early; the dust is what hides people.
 	 */
 	public static void smoke(Location centre, double radius, int steps) {
 		Location middle = centre.clone().add(0, radius * 0.4, 0);
-		spawn(XParticle.CAMPFIRE_COSY_SMOKE, middle, amount(radius, 6) * steps, radius * 0.4, 0);
+		spawn(XParticle.CAMPFIRE_COSY_SMOKE, middle, amount(radius, 6) * steps, radius * 0.45, 0);
+		spawn(XParticle.DUST, middle, amount(radius, 12) * steps, radius * 0.45, 0, SMOKE_DUST);
 	}
 
 	/** Pieces of a broken block flying out of a blast. */
@@ -53,11 +57,16 @@ public final class AreaVisuals {
 	}
 
 	private static void spawn(XParticle type, Location at, int count, double spread, double speed) {
+		spawn(type, at, count, spread, speed, null);
+	}
+
+	private static void spawn(XParticle type, Location at, int count, double spread, double speed,
+	                          Particle.DustOptions dust) {
 		World    world    = at.getWorld();
 		Particle particle = type.get();
 		if (world == null || particle == null) return;
 
-		world.spawnParticle(particle, at, count, spread, spread * 0.8, spread, speed, null, true);
+		world.spawnParticle(particle, at, count, spread, spread * 0.8, spread, speed, dust, true);
 	}
 
 }
