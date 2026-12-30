@@ -766,3 +766,38 @@ fly 60 blocks.
 
 **With Gangland:** officers and civilians who carry one of these guns already shoot at a target they can see from further away
 than 10 blocks. Those bullets now arrive, so they are more dangerous at a distance.
+
+## 25. 0.7.4 → 0.7.5 — every weapon does its job
+
+Replace the jar. Keystone 2.0.0 or newer, as before. All 25 shipped weapons were tested in the game on 30 December 2026;
+this version repairs what was wrong.
+
+**A server that already has the weapon files keeps its own values.** The repairs in the code work at once. The new numbers
+do not: copy these keys into `plugins/Bartizan/weapon/`, or delete the file and let the plugin write it again, then reload.
+
+| File | Keys |
+|---|---|
+| `rocket_launcher.yml` | `Shoot.Projectile.Damage`: `Base: 100`, `Explosion_Radius: 6.0`. `Shoot.Projectile.Explosion`: `Exposure: line_of_sight`, `Knockback: 2.5`, `Block_Damage: true`, `Block_Radius: 3.0`, `Block_Restore_Ticks: 600`. `Impact_Default_Sound.Volume: 6.0` |
+| `grenade.yml` | `Throw.Explosion_Damage: 40`, `Throw.Explosion.Shape: sphere`, `Throw.Explosion.Exposure: line_of_sight`, and the sound under `Effects.On_Explode` |
+| `molotov.yml` | `Throw.Fuse_Time: 200`, `Throw.Explosion.Detonation.Impact_When` with `block` and `entity`, and the sounds under `Effects.On_Explode` |
+| `flamethrower.yml` | `Modifiers.Flat_Damage: 0.4` |
+| `ray_gun.yml` | `Shoot.Beam.Damage`: `Base: 5.0`, `Per_Level: 5.0` |
+| `flare_gun.yml` | `Shoot.Projectile.Damage.Fire_Ticks: 100`, shot sound `Volume: 6.0` |
+| `rifle.yml`, `mp5.yml` | `Shoot.Projectile`: `Per_Shot: 3` (burst mode only), `Cooldown: 1` |
+
+**New keys**, both optional, under any `Explosion:` section: `Block_Radius` (how far blocks break, `0` = as far as the blast
+hurts) and `Block_Restore_Ticks` (when they are back, `0` = `Block_Regeneration.Restore_Delay_Ticks`).
+
+**What behaves differently**
+
+- **Every weapon asks before it does anything.** Flash, smoke, fire, sickness, push and blades do nothing where another plugin
+  refuses the damage. Fire blocks fire a `BlockIgniteEvent` first.
+- **God mode** (the entity's invulnerable flag) protects a player from every weapon.
+- **Blocks broken by a blast come back.** Chests, signs and everything else with contents, doors, beds, tall plants and blocks
+  as hard as obsidian never break. A missing block does not disturb its neighbours, so no torch falls off.
+- **A throwable with `Explosion_Radius: 0` and some `Explosion_Damage` is a blade**: it hits the first one it touches. The
+  tomahawk works like that, also with its old file.
+- **The syringe gun does its `Base_Damage`**, and the effects of the level last as long as the status. The durations in
+  `Effects_Per_Level` only count for instant effects now. Leaving the server stops the clock instead of healing.
+- **Penetration:** one bullet hurts each person once. It used to hurt somebody at the edge twice.
+- **A kill counts even when another plugin removed the death message**, so weapons get their cop and civilian kills.
