@@ -361,6 +361,32 @@ class WeaponInteractTriggerReleaseTest {
 		return levels;
 	}
 
+	/**
+	 * BZ-FA-32, with the shipped weapons' levels. The holds are the 0.2, 1, 2 and 3 seconds measured in the game, where
+	 * the last repeat came right before the release. 4 ticks past it is as long as the button can have been down.
+	 */
+	@ParameterizedTest(name = "{0}, last repeat at tick {3}: level {4}")
+	@CsvSource({"arc_lance,   8,  4, 4, 1", "arc_lance,   8,  4, 20, 3", "arc_lance,   8,  4, 40, 4", "arc_lance,   8,  4, 60, 4",
+	            "ray_gun,     15, 3, 4, 1", "ray_gun,     15, 3, 20, 2", "ray_gun,     15, 3, 40, 3", "ray_gun,     15, 3, 60, 3",
+	            "syringe_gun, 20, 3, 4, 1", "syringe_gun, 20, 3, 20, 2", "syringe_gun, 20, 3, 40, 3", "syringe_gun, 20, 3, 60, 3"})
+	@DisplayName("charge: the level counts no ticks past the point where the button must have been let go")
+	void charge_levelIsTheOneReachedAtTheRelease(String weapon, int timePerLevel, int maxLevel, long lastRepeat, int level) {
+		assertEquals(List.of(level), chargedShots(timePerLevel, maxLevel, lastRepeat, tick -> {
+		}));
+	}
+
+	/**
+	 * 3 ticks a level: levels fall due on ticks 2, 5, 8 and 11. The repeat of tick 4 lands on tick 5, after that tick's
+	 * level was held back, and is the last one - so the charge counts through tick 9.
+	 */
+	@Test
+	@DisplayName("charge: a level due while a repeat is a tick late is made up for")
+	void charge_lateRepeat_costsNoLevel() {
+		assertEquals(List.of(3), chargedShots(3, 5, 0, tick -> {
+			if (tick == 5) press();
+		}));
+	}
+
 	@Test
 	@DisplayName("charge: an inventory opening mid-charge ends it without a shot (BZ-FA-31)")
 	void charge_inventoryOpens_endsWithoutAShot() {

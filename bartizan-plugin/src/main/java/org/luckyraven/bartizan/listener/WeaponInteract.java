@@ -870,7 +870,9 @@ public class WeaponInteract implements Listener {
 	 * Category-agnostic charge-then-release trigger for weapons whose fire action is a charge-and-release cycle
 	 * (biological now; beam at gate {@code HC}). The first RMB press starts {@code controller}; subsequent RMB presses
 	 * (Spigot fires them while RMB is held) refresh the hold. Once more than {@link #PRESS_RELEASE_TICKS} ticks pass
-	 * without one, the player has released RMB and the controller is released.
+	 * without one, the player has released RMB and the controller is released - at the level reached
+	 * {@link #TRIGGER_REPEAT_TICKS} ticks after the last press, the longest RMB can have been down: counted up to the
+	 * release check, a tap with a weapon that charges fast fired a level too high (BZ-FA-32).
 	 */
 	private void handleChargeHold(Weapon weapon, Player player, ChargeController controller) {
 		UUID weaponUuid = weapon.getUuid();
@@ -878,6 +880,7 @@ public class WeaponInteract implements Listener {
 		AtomicReference<WeaponData> existing = continuousFire.get(weaponUuid);
 		if (existing != null) {
 			existing.get().refresh();
+			charges.get(weaponUuid).setHeld(true);
 			return;
 		}
 
@@ -896,7 +899,11 @@ public class WeaponInteract implements Listener {
 		everyTick(() -> {
 			// cleared by a swap/quit: the charge died with it
 			if (continuousFire.get(weaponUuid) != ref) return false;
-			if (hold.stillHeld(PRESS_RELEASE_TICKS)) return true;
+			if (hold.stillHeld(PRESS_RELEASE_TICKS)) {
+				// the next repeat is due by now: no more levels unless it still comes
+				if (hold.idleTicks >= TRIGGER_REPEAT_TICKS) controller.setHeld(false);
+				return true;
+			}
 
 			continuousFire.remove(weaponUuid, ref);
 			charges.remove(weaponUuid);

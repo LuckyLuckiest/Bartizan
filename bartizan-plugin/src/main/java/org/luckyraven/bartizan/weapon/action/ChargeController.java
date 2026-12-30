@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.weapon.action;
 
+import lombok.Setter;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -40,6 +41,12 @@ public class ChargeController {
 
 	private int     level;
 	private boolean released;
+	/**
+	 * Whether RMB may still be down, kept up to date by the caller. While it is {@code false} the charge gains no
+	 * level; one that fell due meanwhile follows if the hold turns out to go on (BZ-FA-32).
+	 */
+	@Setter
+	private boolean held = true;
 
 	public ChargeController(JavaPlugin plugin, Weapon weapon, ChargeData data, EffectRunner effectRunner,
 	                        Map<UUID, RepeatingTimer> activeTasks, IntConsumer onFire) {
@@ -108,7 +115,7 @@ public class ChargeController {
 	 * can be driven directly in a unit test without a scheduler.
 	 */
 	void tick(Player player, long tickCount) {
-		if (tickCount % data.getTimePerLevel() == 0 && level < data.getMaxLevel()) {
+		if (held && level < data.getMaxLevel() && tickCount >= (long) level * data.getTimePerLevel()) {
 			level++;
 			ActionBarManager.send(player, "&6Charging... &e[" + "■".repeat(level) +
 			                              "□".repeat(data.getMaxLevel() - level) + "]");
