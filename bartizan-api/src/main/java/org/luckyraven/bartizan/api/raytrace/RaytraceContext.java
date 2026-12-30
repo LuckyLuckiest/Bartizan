@@ -3,11 +3,14 @@ package org.luckyraven.bartizan.api.raytrace;
 import lombok.Getter;
 import lombok.Setter;
 import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 import org.bukkit.util.Vector;
 import org.luckyraven.bartizan.api.weapon.ProjectileState;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Mutable per-shot working state for {@link WeaponRaytracer}. Holds the live ray position and direction along with the
@@ -24,6 +27,11 @@ public class RaytraceContext {
 	private final RaytraceRequest request;
 	private final ProjectileState state;
 	private final List<Location>  tracerSegments;
+	/**
+	 * Every entity this ray has struck, whatever came of it. The scan leaves them out, so one ray wounds each at most
+	 * once and still finds whoever stands behind (BZ-RT-30).
+	 */
+	private final Set<Entity>     struckEntities;
 
 	private Location currentOrigin;
 	private Vector   currentDir;
@@ -50,6 +58,7 @@ public class RaytraceContext {
 		this.request        = request;
 		this.state          = state;
 		this.tracerSegments = new ArrayList<>();
+		this.struckEntities = new HashSet<>();
 		this.currentOrigin  = request.getOrigin().clone();
 		this.currentDir     = request.getDirection().clone().normalize();
 		this.remaining      = request.getMaxDistance();

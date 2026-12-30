@@ -87,6 +87,9 @@ public final class WeaponShooting {
 			                                         .direction(pelletDir)
 			                                         .maxDistance(distance)
 			                                         .baseDamage(baseDamage)
+			                                         // as the beams: each pane and person passed costs one, and the
+			                                         // default 8 ended an AWP shot (5 panes, 5 people) early (BZ-RT-30)
+			                                         .maxIterations(64)
 			                                         .gravity(projectileData.getGravity())
 			                                         .projectileSpeed(projectileData.getSpeed())
 			                                         .playFlyby(i == 0)
