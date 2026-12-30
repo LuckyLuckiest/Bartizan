@@ -357,8 +357,8 @@ public class WeaponAddon {
 		HandlingData handling = gun.getHandlingData();
 		handling.setEquipDelay((int) Math.round(gun.getStats().get(GunStat.AIM_TIME) * 20));
 
+		// also when it is 0, so that the old speed goes off the guns players already have
 		double speed = gun.getStats().get(GunStat.MOVE_SPEED) / 100 - 1;
-		if (speed == 0) return;
 
 		List<HandlingData.AttributeEntry> attributes = new ArrayList<>(handling.getAttributes());
 		attributes.add(new HandlingData.AttributeEntry(XAttribute.MOVEMENT_SPEED.get(),

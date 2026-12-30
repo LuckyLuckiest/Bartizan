@@ -480,6 +480,19 @@ class WeaponAddonTest {
 	}
 
 	@Test
+	@DisplayName("the old Modifiers.Armor_Piercing of a gun is reported, and full speed replaces the old speed on the item")
+	void registerWeapon_oldPiercing_andFullSpeed() throws Exception {
+		WeaponAddon  weaponAddon = new WeaponAddon(null);
+		ConfigReport report      = weaponAddon.registerWeapon(new AmmunitionManager(),
+				new FileHandler(PluginMocks.plugin(tempDir), writeWeaponFile("ten.yml", TEN_LINES
+						.replace("Damage: 4", "Damage: 4\n   Move_Speed: 100") + "Modifiers:\n   Armor_Piercing: 0.8\n")));
+
+		assertEquals(1, report.issues().size());
+		assertTrue(report.issues().get(0).render().contains("Armor_Piercing"), report.issues().get(0).render());
+		assertEquals(0, weaponAddon.getWeapon("ten").getHandlingData().getAttributes().get(0).amount());
+	}
+
+	@Test
 	@DisplayName("a wrong number names the line and what is used instead, and never stops the gun")
 	void registerWeapon_wrongNumbers_useTheClass() throws Exception {
 		WeaponAddon  weaponAddon = new WeaponAddon(null);

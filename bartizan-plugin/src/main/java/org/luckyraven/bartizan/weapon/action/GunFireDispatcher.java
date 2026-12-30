@@ -43,6 +43,8 @@ public final class GunFireDispatcher {
 	 */
 	private static final Set<UUID> consumeCountdowns = ConcurrentHashMap.newKeySet();
 
+	private static final int EMPTY_CLICK_TICKS = 4;
+
 	private GunFireDispatcher() {
 	}
 
@@ -84,9 +86,23 @@ public final class GunFireDispatcher {
 	 * 		debt, so nobody shoots faster than the gun.
 	 */
 	public static boolean tryFire(GunWeapon weapon, int early) {
+		if (weapon.isShootLocked()) return false;
+		if (weapon.isMagazineEmpty() || weapon.isBroken()) {
+			// nothing leaves the gun, so there is no shot to wait for: only the empty click must not come every tick
+			if (isLocked(weapon.getUuid())) return false;
+			lock(weapon.getUuid(), EMPTY_CLICK_TICKS);
+			return true;
+		}
+
 		int rounds = weapon.roundsPerPull();
 		return tryFire(weapon.getUuid(), ServerTick.now(), weapon.getStats().ticksPerShot() * (rounds > 1 ? rounds + 2 : 1),
 		               early);
+	}
+
+	/** Whether {@link #tryFire} would let a click shoot now. Books nothing. */
+	public static boolean isReady(GunWeapon weapon) {
+		return !weapon.isShootLocked() && !weapon.isMagazineEmpty() &&
+		       ServerTick.now() + 1 >= nextShot.getOrDefault(weapon.getUuid(), 0.0);
 	}
 
 	/** The same for one single round, whatever the mode is: computer players count their own rounds. */

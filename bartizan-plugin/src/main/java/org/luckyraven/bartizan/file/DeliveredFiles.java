@@ -71,7 +71,8 @@ public final class DeliveredFiles {
 			if (known != null) return; // deleted by the owner
 			write(file, text);
 		} else {
-			String theirs = Files.readString(file), now = fingerprint(theirs);
+			// not readString: that gives up on a file an old editor saved in another character set
+			String theirs = new String(Files.readAllBytes(file), StandardCharsets.UTF_8), now = fingerprint(theirs);
 
 			if (now.equals(newest)) {
 				Files.deleteIfExists(beside);

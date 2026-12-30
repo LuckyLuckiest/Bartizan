@@ -357,7 +357,7 @@ public class WeaponInteract implements Listener {
 		// Reloading is unconfigured (or every configured circumstance is satisfied), firstDenied is null and the
 		// early return stays exactly as silent as before.
 		boolean newPress = fireClick && isNewPress(gunWeapon);
-		if (gunWeapon.isReloading() && !(newPress && stopsForShot(gunWeapon))) {
+		if (gunWeapon.isReloading() && !(newPress && stopsForShot(player, gunWeapon))) {
 			if (fireClick) {
 				HandlingData.Circumstance denied = CircumstanceRules.firstDenied(player, gunWeapon);
 				if (denied != null) fireDeny(gunWeapon, player, denied.key());
@@ -472,7 +472,7 @@ public class WeaponInteract implements Listener {
 			return;
 		}
 
-		if (gunWeapon.isReloading() && !(isNewPress(gunWeapon) && stopsForShot(gunWeapon))) return;
+		if (gunWeapon.isReloading() && !(isNewPress(gunWeapon) && stopsForShot(player, gunWeapon))) return;
 
 		// ignore the actions since this event is for right click interactions with entity
 
@@ -1096,10 +1096,11 @@ public class WeaponInteract implements Listener {
 		return last == null || ServerTick.now() - last > PRESS_RELEASE_TICKS;
 	}
 
-	/** A gun that loads round by round stops for a shot as soon as one round is in it. */
-	private static boolean stopsForShot(GunWeapon weapon) {
+	/** A gun that loads round by round stops for a shot as soon as one round is in it, but only if it really can shoot. */
+	private static boolean stopsForShot(Player player, GunWeapon weapon) {
 		ReloadData reload = weapon.getReloadData();
-		if (reload == null || reload.getType() == ReloadType.INSTANT || weapon.isMagazineEmpty()) return false;
+		if (reload == null || reload.getType() == ReloadType.INSTANT) return false;
+		if (!GunFireDispatcher.isReady(weapon) || CircumstanceRules.firstDenied(player, weapon) != null) return false;
 
 		weapon.stopReloading();
 		return true;

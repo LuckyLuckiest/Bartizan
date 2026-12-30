@@ -749,6 +749,9 @@ public final class WmWeaponImporter {
 		yaml.put("Ammunition", ammunition);
 		if (!body.isSet("Reload")) {
 			ammunition.put("Ammo_Type", "none");
+			stats.put("Magazine", 10000);
+			stats.put("Reload_Time", 0);
+			report.approximated("no Reload block: the gun never had to reload -> Stats.Magazine 10000, the highest there is");
 			return null;
 		}
 

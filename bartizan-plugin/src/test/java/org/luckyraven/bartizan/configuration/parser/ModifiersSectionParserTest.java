@@ -4,6 +4,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
+import org.luckyraven.bartizan.api.weapon.dto.ModifiersData;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.PenetrationModifier;
 import org.luckyraven.keystone.persistence.config.ConfigDocument;
 import org.luckyraven.keystone.persistence.config.ConfigParser;
@@ -16,6 +18,8 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Covers {@link ModifiersSectionParser}'s {@code Pierce_Entities} sugar (weapons-roadmap.md gate {@code HE} part
@@ -141,7 +145,8 @@ class ModifiersSectionParserTest {
 				Modifiers:
 				   Armor_Piercing: not_a_number
 				""");
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
+		MeleeWeapon weapon = mock(MeleeWeapon.class);
+		when(weapon.getModifiersData()).thenReturn(new ModifiersData());
 
 		ModifiersSectionParser.apply(root, weapon, report);
 

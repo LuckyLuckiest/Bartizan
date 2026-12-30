@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -13,6 +14,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DisplayName("DeliveredFiles - shipped files update themselves, changed ones stay")
 class DeliveredFilesTest {
@@ -103,6 +105,17 @@ class DeliveredFilesTest {
 		assertEquals(other, text("awp-old (1).yml"));
 		assertEquals("older", text("awp-old.yml"));
 		assertEquals("a: 1\n", text("awp.yml"));
+	}
+
+	@Test
+	@DisplayName("a file an old editor saved with other letters is handled like every other")
+	void otherCharacterSet() throws IOException {
+		Files.createDirectories(folder.resolve("weapon"));
+		Files.write(file("rifle.yml"), "Name: \u00fc\nShoot:\n   Recoil:\n      Amount: 1\n".getBytes(StandardCharsets.ISO_8859_1));
+		start();
+
+		assertEquals(V1, text("rifle.yml"));
+		assertTrue(Files.exists(file("rifle-old.yml")));
 	}
 
 }

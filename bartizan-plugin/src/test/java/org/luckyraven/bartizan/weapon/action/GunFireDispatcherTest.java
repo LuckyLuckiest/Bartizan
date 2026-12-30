@@ -29,8 +29,10 @@ import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 @DisplayName("GunFireDispatcher")
@@ -163,6 +165,24 @@ class GunFireDispatcherTest {
 		Map<UUID, Long> locks = (Map<UUID, Long>) field.get(null);
 		assertFalse(locks.containsKey(expired), "an expired lock outlived the next lock call");
 		assertTrue(GunFireDispatcher.isLocked(live));
+	}
+
+	@Test
+	@DisplayName("a click that cannot shoot costs no shot: gun not ready after zooming, or empty")
+	void clock_countsRealShotsOnly() {
+		GunWeapon awp = spy(gun(1, 34, SelectiveFire.SINGLE, -1));
+		doReturn(true).when(awp).isShootLocked();
+		assertFalse(GunFireDispatcher.tryFire(awp, 1));
+		assertFalse(GunFireDispatcher.isReady(awp));
+		doReturn(false).when(awp).isShootLocked();
+		assertTrue(GunFireDispatcher.isReady(awp));
+
+		awp.setCurrentMagCapacity(0);
+		assertTrue(GunFireDispatcher.tryFire(awp, 1), "the empty click");
+		assertFalse(GunFireDispatcher.tryFire(awp, 1), "but not in every tick");
+		awp.setCurrentMagCapacity(5);
+		assertTrue(GunFireDispatcher.tryFire(awp, 1), "loaded: it shoots at once");
+		assertFalse(GunFireDispatcher.isReady(awp), "and now it waits");
 	}
 
 }

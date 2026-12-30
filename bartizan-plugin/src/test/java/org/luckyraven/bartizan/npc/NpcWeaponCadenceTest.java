@@ -77,6 +77,10 @@ class NpcWeaponCadenceTest {
 			assertEquals(1, controller.scheduleBurstCalls, "one pull of the trigger");
 			assertEquals(3, controller.lastBurstRounds);
 			assertEquals(16, busyTicks(controller));
+
+			assertFalse(controller.tryFire(target), "the pause is over, but the first burst still runs");
+			controller.burstRounds = 0;
+			assertTrue(controller.tryFire(target));
 		}
 	}
 

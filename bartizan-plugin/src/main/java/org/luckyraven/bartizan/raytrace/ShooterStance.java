@@ -5,6 +5,7 @@ import org.bukkit.entity.Player;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.dto.ScopeData;
 import org.luckyraven.bartizan.api.weapon.spread.SpreadManager.Stance;
+import org.luckyraven.bartizan.api.weapon.stats.GunClass;
 import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 import org.luckyraven.bartizan.util.ServerTick;
 
@@ -17,6 +18,8 @@ public final class ShooterStance {
 
 	/** A player who moved sideways this many ticks ago still counts as walking. */
 	private static final int WALK_TICKS = 3;
+
+	private static final Stance AIMING = new Stance(1.0, false, false, false, false);
 
 	private static final Map<UUID, Long> lastWalk = new ConcurrentHashMap<>();
 
@@ -31,10 +34,15 @@ public final class ShooterStance {
 		lastWalk.remove(player);
 	}
 
-	/** Computer players always count as standing: their walking is already in the aim error of their own plugin. */
+	/**
+	 * Computer players always count as standing: their walking is already in the aim error of their own plugin. With a
+	 * sniper rifle they aim, else its hip spread of up to ten degrees lets them hit nothing.
+	 */
 	public static Stance of(LivingEntity shooter, GunWeapon weapon) {
 		// Citizens marks every NPC with this, also those of the type player
-		if (!(shooter instanceof Player player) || player.hasMetadata("NPC")) return Stance.STANDING;
+		if (!(shooter instanceof Player player) || player.hasMetadata("NPC")) {
+			return weapon.getGunClass() == GunClass.SNIPER ? AIMING : Stance.STANDING;
+		}
 
 		double aimed = aimed(weapon);
 		if (player.isInsideVehicle()) return new Stance(aimed, false, false, false, false);

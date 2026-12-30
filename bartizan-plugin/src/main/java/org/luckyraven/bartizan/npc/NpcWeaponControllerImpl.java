@@ -123,7 +123,8 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 	@Override
 	public boolean tryFire(LivingEntity target) {
 		if (!(weapon instanceof GunWeapon gun)) return false;
-		if (isBusy()) return false;
+		// one burst at a time: a second one would start the count of the first again, without end
+		if (isBusy() || burstRounds > 0) return false;
 		LivingEntity self = liveShooter();
 		if (self == null) return false;
 
@@ -161,7 +162,10 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 		new Timer(plugin, 1L, 1L) {
 			@Override
 			public void run() {
-				if (!burstTick(gun)) stop();
+				if (burstTick(gun)) return;
+
+				burstRounds = 0;
+				stop();
 			}
 		}.start(false);
 	}
