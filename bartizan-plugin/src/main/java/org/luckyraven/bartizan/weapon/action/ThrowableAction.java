@@ -80,8 +80,8 @@ public class ThrowableAction {
 	private static final int    BLADE_LIFE_TICKS  = 100;
 	/** The thrower's own body is no target for the first ticks of the flight. */
 	private static final int    THROWER_SAFE_TICKS = 5;
-	/** A smoke puff outlives its spawning by about this long, so the last ones are sent this much earlier. */
-	private static final int    SMOKE_PUFF_TICKS  = 80;
+	/** The cloud still hides people about this long after the last smoke was sent, so it is sent until then. */
+	private static final int    SMOKE_PUFF_TICKS  = 40;
 	/** So much smoke at once at the start that the cloud does not have to fill up slowly. */
 	private static final int    FIRST_SMOKE_STEPS = 30;
 
