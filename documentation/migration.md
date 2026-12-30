@@ -804,3 +804,55 @@ hurts) and `Block_Restore_Ticks` (when they are back, `0` = `Block_Regeneration.
   for the shooter: `Status.Kill_Credit_Window` is not used any more.
 - **Penetration:** one bullet hurts each person once. It used to hurt somebody at the edge twice.
 - **A kill counts even when another plugin removed the death message**, so weapons get their cop and civilian kills.
+
+## 26. 0.7.5 → 0.7.6 — new gun files
+
+The gun numbers moved into one block, `Stats`. Every gun has a `Class` line. All keys are in
+[gun-files.md](gun-files.md).
+
+### What you have to do
+
+| Your files | What to do |
+|---|---|
+| Shipped files you never changed | Nothing. They are replaced |
+| Shipped files you changed | They are renamed to `name-old.yml` and the new file is in place. Put your changes into the new file by hand |
+| Your own guns | Write them again. Ten lines are a whole gun. Without a `Class` line a gun is not loaded |
+| Shipped knives, throwables and other weapons with `Recoil.Amount` or `Recoil.Pattern` | Same as changed or unchanged shipped files above: renamed to `-old.yml`, new file in place |
+| Your own other weapons with `Recoil.Amount` or `Pattern` | Write `Recoil.Up` and `Recoil.Side` |
+
+The numbers changed their meaning too, so do not copy them one to one.
+
+### Old key → new key
+
+| Old | New |
+|---|---|
+| `Information.Category: gun` | `Class` (top of the file) |
+| `Shoot.Projectile.Damage.Base` | `Stats.Damage` |
+| `Shoot.Projectile.Damage.Head` (extra damage) | `Stats.Head` (factor) |
+| `…Damage.Legs`, `…Damage.Feet` | `Stats.Legs` (factor, one for both) |
+| `…Damage.Body`, `…Damage.Arms`, `…Damage.Back` | Removed |
+| `…Damage.Dropoff` (list of steps) | `Stats.Damage_Far` and `Stats.Full_Damage_To` (straight line) |
+| `…Damage.Fire_Ticks`, `Critical_Hit`, `Armor_Damage`, `Owner_Immunity`, `Ignore_Teams`, `Knockback` | The same names, directly under `Shoot.Projectile` |
+| `…Damage.Explosion_Damage`, `Explosion_Radius` | `Shoot.Projectile.Explosion.Damage`, `.Radius` |
+| `Shoot.Projectile.Distance` | `Stats.Range` |
+| `Shoot.Projectile.Cooldown` (ticks) | `Stats.Fire_Rate` (rounds a minute) |
+| `Shoot.Projectile.Per_Shot` | `Stats.Burst` |
+| `Shoot.Projectile.Pellets` | `Stats.Pellets` |
+| `Shoot.Spread.…` | `Stats.Spread.…` (degrees) |
+| `Shoot.Recoil.Amount`, `Pattern` | `Stats.Recoil.Up`, `Side` (degrees) |
+| `Shoot.Recoil.Push`, `Power_Up` | `Stats.Recoil.Push`, `Power_Up` |
+| `Modifiers.Armor_Piercing` | `Stats.Armor_Piercing` |
+| `Ammunition.Capacity` | `Stats.Magazine` |
+| `Ammunition.Restore` | `Stats.Reload_One_By_One` (one round, or the whole magazine) |
+| `Reload.Cooldown` | `Stats.Reload_Time` (seconds) |
+| `Scope.Level` | `Stats.Zoom` |
+| Equip delay and movement speed of a gun | `Stats.Aim_Time`, `Stats.Move_Speed` |
+| Nothing | `Npc.Rounds`, `Npc.Pause` |
+
+### Also different in play
+
+- Fire rate is kept exactly. Changing the hotbar slot gives no extra shot.
+- Spread depends on aiming, sneaking, walking and jumping.
+- The recoil no longer turns the view to the right.
+- A gun without `Weapon_Consumed` is no longer gone after its first shot.
+- The WeaponMechanics importer writes the new layout.

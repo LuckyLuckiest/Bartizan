@@ -551,3 +551,47 @@ Bartizan does not use `keystone-module` — it is a plain Spigot plugin, not a K
 `ModuleLoader`, no `module.yml`, no `Host_Api`, no `Plugins:` descriptor key. `plugin.yml` declares
 `depend: [Keystone]` (2.0.0 or newer, checked in `onEnable`) and `softdepend: [ViaVersion, PlaceholderAPI]`. Since
 0.7.0 nothing needs NBT-API: Keystone 2.0.0 stores item tags natively.
+
+## 0.7.6 API delta
+
+This one breaks: members are removed and changed. Server owner side: `documentation/migration.md` §26.
+
+### New
+
+| Type | What it is |
+|---|---|
+| `weapon.stats.GunClass` | The seven classes; `getKey()`, `fromKey(String)` |
+| `weapon.stats.GunStat` | The gun numbers, each with `getKey()`, `getLowest()`, `getHighest()`: `DAMAGE`, `RANGE`, `HEAD`, `ARMOR_PIERCING`, `FIRE_RATE`, `MAGAZINE`, `RELOAD_TIME`, `AIM_TIME`, `ZOOM`, `MOVE_SPEED`, `SPREAD` (a factor), `RECOIL` (the up kick, degrees) |
+| `weapon.stats.GunStats` | Immutable numbers of a gun. `of(Map)`, `get(stat)`, `with(changes)` (a changed copy), `ticksPerShot()`. `get` is base × multipliers + additions, held inside the limits of the stat |
+| `weapon.stats.StatChange` | `record (GunStat stat, Op op, double value)`; `Op` is `SET`, `MULTIPLY`, `ADD` |
+| `weapon.stats.GunDamage` | `distanceFactor(stats, damageData, distance)`, `zoneFactor(stats, damageData, zone)` |
+| `GunWeapon.NpcTrigger` | `record (int rounds, int pause)` |
+| `SpreadManager.Stance` | `record (double aimed, boolean sneaking, boolean walking, boolean sprinting, boolean airborne)`, plus `STANDING` |
+
+### Added members
+
+| Type | Members |
+|---|---|
+| `GunWeapon` | `stats`, `gunClass`, `classValues` (keys the file left to its class, such as `Stats.Damage`), `npcTrigger`, `roundsPerPull()` |
+| `Weapon`, `GunWeapon` | `getMagazineSize()`, `getReloadSeconds()` |
+| `RaytraceRequest.Builder` | `stats(GunStats)` |
+| `ModifierHandler` | `calculateArmorPiercingDamage(double, LivingEntity, ArmorPiercingModifier)` |
+| `ScopeData` | `scopedAtMillis`; `setScoped` sets it |
+
+### Changed
+
+| Type | Old → new |
+|---|---|
+| `ProjectileData` | `int cooldown` → `double fireRate` (rounds a minute) |
+| `ReloadData` | `int cooldown` → `double cooldown` (seconds) |
+| `DamageData` | `headDamage`, `bodyDamage`, `armsDamage`, `legsDamage`, `feetDamage`, `backDamage`, `dropoff` → `farShare`, `fullShare`, `legs`. The head factor is `GunStat.HEAD` |
+| `DurabilityData` | `consumeOnTime` now defaults to -1 (never) |
+| `RecoilData` | Now `up`, `side`, `pushVelocity`, `pushPowerUp` |
+| `SpreadData` | Now `standing`, `sneaking`, `aiming`, `walking`, `jumping`, `perShot`, `maximum`, `recovery` (degrees, seconds) |
+| `SpreadManager` | `applySpread(..)` → `nextShot(stance, factor, secondsPerShot)` (degrees, counts the shot) and `spread(aim, degrees)` |
+
+### Removed
+
+- `weapon.dto.DropoffStep` and `DamageMath.dropoff(..)`.
+- `RecoilData.RecoilRandom`, the recoil pattern, `RecoilManager.resetRecoilPattern()`.
+- `SpreadManager.resetSpread()`.
