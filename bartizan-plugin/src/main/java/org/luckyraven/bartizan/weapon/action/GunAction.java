@@ -50,9 +50,6 @@ public class GunAction {
 		// check the durability of the weapon
 		if (weapon.isBroken()) {
 			EmptyMagSoundGate.play(plugin, shooter, weapon, effectRunner);
-
-			EffectContext denyCtx = EffectContext.builder().weapon(weapon).source(shooter).denyReason("Broken").build();
-			effectRunner.run(weapon, EffectHook.ON_DENY, denyCtx);
 			return;
 		}
 

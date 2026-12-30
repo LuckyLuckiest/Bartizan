@@ -6,6 +6,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
@@ -22,6 +23,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
@@ -98,17 +100,20 @@ class MeleeActionAmmoTest {
 		WeaponService weaponService = mock(WeaponService.class);
 		Player        player        = mockPlayer();
 		PluginManager pluginManager = mock(PluginManager.class);
+		EffectRunner  effectRunner  = mock(EffectRunner.class);
 
 		boolean hit;
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
 			bukkit.when(Bukkit::getPluginManager).thenReturn(pluginManager);
 
-			hit = new MeleeAction(weapon, mock(WeaponRaytracer.class), new HashMap<>(), mock(EffectRunner.class),
+			hit = new MeleeAction(weapon, mock(WeaponRaytracer.class), new HashMap<>(), effectRunner,
 			                      weaponService).activate(player);
 		}
 
 		assertFalse(hit);
 		assertEquals(5, weapon.getCurrentMagCapacity(), "a refused swing consumes nothing");
+		verify(effectRunner).run(eq(weapon), eq(EffectHook.ON_EMPTY), any());
+		verify(effectRunner).run(eq(weapon), eq(EffectHook.ON_DENY), any());
 		verify(pluginManager, never()).callEvent(any());
 	}
 
