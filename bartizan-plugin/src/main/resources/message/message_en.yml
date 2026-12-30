@@ -13,6 +13,9 @@ Commands:
       Received: "You received &8(&7%amount%&8) &e%weapon% &7weapon."
       Gave: "&7Gave &8(&7%amount%&8) &e%weapon% &7to &b%player%&7."
       List_Header: "List of weapons"
+      Stat_Line: "&7%name%&8: &b%value%"
+      From_Class: " &8(from the class %class%)"
+      Time_To_Kill: "&7Kills in %hits% body hits, %time% s. Iron armour: %armour_hits% hits, %armour_time% s."
       Skin_Applied: "&7Applied skin &b%skin% &7to your held weapon."
    Ammo:
       Received: "You received &8(&7%amount%&8) &e%ammo% &7ammunition."
@@ -22,6 +25,11 @@ Commands:
       List_Header: "List of wearables"
    Import:
       Done: "&7Imported &b%weapons%&7 weapon(s) from WeaponMechanics: &b%mapped%&7 mapped, &e%approximated%&7 approximated, &c%dropped%&7 dropped. Report saved to &3%report%&7."
+   Reload:
+      More_Problems: "&7%count% more in the console"
+
+Console:
+   Tracking_Range: "Players are only visible up to %seen% blocks. Your %gun% reaches %reach%. Set entity-tracking-range players to %set% in spigot.yml."
 
 Errors:
    Prefix: "&4Error&7: "

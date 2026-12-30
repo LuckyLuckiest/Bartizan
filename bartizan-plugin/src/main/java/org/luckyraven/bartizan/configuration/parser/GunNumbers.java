@@ -8,6 +8,8 @@ import org.luckyraven.keystone.persistence.config.NodeReader;
 import org.luckyraven.keystone.persistence.config.ScalarNode;
 import org.luckyraven.keystone.persistence.config.Severity;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 
@@ -23,23 +25,26 @@ final class GunNumbers {
 	private final String                className;
 	private final String                prefix;
 	private final Set<String>           fromClass;
+	private final Map<String, String>   shown;
 
 	/**
 	 * @param root the merged file; its reader has to see that the block was read, else it reports it as unknown
 	 * @param fromClass collects the keys the file left to its class, such as {@code Stats.Damage}
 	 */
 	static GunNumbers open(GunFile file, NodeReader root, String block, Set<String> fromClass) {
-		return new GunNumbers(root, file.own(), file.classBlock(), file.kind().getKey(), "", fromClass).block(block);
+		return new GunNumbers(root, file.own(), file.classBlock(), file.kind().getKey(), "", fromClass,
+		                      new LinkedHashMap<>()).block(block);
 	}
 
 	private GunNumbers(NodeReader merged, @Nullable MappingNode own, MappingNode classBlock, String className,
-	                   String prefix, Set<String> fromClass) {
+	                   String prefix, Set<String> fromClass, Map<String, String> shown) {
 		this.merged     = merged;
 		this.own        = own;
 		this.classBlock = classBlock;
 		this.className  = className;
 		this.prefix     = prefix;
 		this.fromClass  = fromClass;
+		this.shown      = shown;
 	}
 
 	@Nullable
@@ -56,7 +61,7 @@ final class GunNumbers {
 			node = classChild;
 		}
 		return new GunNumbers(NodeReader.of((MappingNode) node, merged.report()), child(own, key), classChild, className,
-		                      prefix + key + ".", fromClass);
+		                      prefix + key + ".", fromClass, shown);
 	}
 
 	/** Whether the gun file itself has this key. */
@@ -64,13 +69,28 @@ final class GunNumbers {
 		return own != null && own.has(key);
 	}
 
+	/** The numbers read so far, shared with all blocks. */
+	Map<String, String> shown() {
+		return shown;
+	}
+
 	double number(String key, double lowest, double highest) {
+		return show(key, read(key, lowest, highest));
+	}
+
+	private double show(String key, double value) {
+		shown.put(prefix + key, plain(value));
+		return value;
+	}
+
+	private double read(String key, double lowest, double highest) {
 		if (!isOwn(key)) fromClass.add(prefix + key);
 
 		ConfigNode node  = merged.get(key).node();
 		Double     value = parse(node);
 		if (value == null) {
 			value = ofClass(key);
+			fromClass.add(prefix + key);
 			warn(node, key, "\"" + text(node) + "\" is not a number. Using " + plain(value) + " from the class " +
 			                className + ".");
 			return value;
@@ -97,7 +117,7 @@ final class GunNumbers {
 	double partner(String key, String of, double value, double highest) {
 		if (isOwn(key) || ofClass(of) == 0) return number(key, 0, highest);
 
-		return number(key, 0, highest) * value / ofClass(of);
+		return show(key, number(key, 0, highest) * value / ofClass(of));
 	}
 
 	boolean flag(String key) {
@@ -105,6 +125,7 @@ final class GunNumbers {
 
 		ConfigNode node = merged.get(key).node();
 		String     text = text(node).trim().toLowerCase(Locale.ROOT);
+		shown.put(prefix + key, text);
 		if (text.equals("true") || text.equals("yes") || text.equals("on")) return true;
 		if (text.equals("false") || text.equals("no") || text.equals("off")) return false;
 

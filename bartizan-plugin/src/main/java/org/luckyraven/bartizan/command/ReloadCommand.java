@@ -3,15 +3,20 @@ package org.luckyraven.bartizan.command;
 import lombok.CustomLog;
 import lombok.Getter;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.bartizan.bootstrap.BartizanContext;
 import org.luckyraven.bartizan.command.data.InformationManager;
+import org.luckyraven.bartizan.file.BartizanMessages;
+import org.luckyraven.bartizan.file.WeaponLoader;
 import org.luckyraven.bartizan.util.BartizanChatUtil;
 import org.luckyraven.keystone.command.Command;
 import org.luckyraven.keystone.command.argument.Argument;
 import org.luckyraven.keystone.bean.command.CommandHandler;
 import org.luckyraven.keystone.persistence.FileManager;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -65,10 +70,25 @@ public final class ReloadCommand extends Command {
 			context.reloadBeans();
 
 			BartizanChatUtil.sendToOperators(permission, "&aReload has been completed.");
+
+			WeaponLoader weapons = context.get(WeaponLoader.class);
+			if (commandSender instanceof Player && weapons != null) {
+				chatLines(weapons.getProblems(), BartizanMessages.RELOAD_MORE_PROBLEMS.toString())
+						.forEach(line -> commandSender.sendMessage(BartizanChatUtil.color("&c") + line));
+			}
 		} catch (Throwable throwable) {
 			BartizanChatUtil.sendToOperators(permission, "&cThere was a problem reloading Bartizan!");
 			log.error(throwable.getMessage(), throwable);
 		}
+	}
+
+	/** The first five, then how many are left for the console. */
+	static List<String> chatLines(List<String> problems, String more) {
+		if (problems.size() <= 5) return problems;
+
+		List<String> lines = new ArrayList<>(problems.subList(0, 5));
+		lines.add(more.replace("%count%", String.valueOf(problems.size() - 5)));
+		return lines;
 	}
 
 	@Override

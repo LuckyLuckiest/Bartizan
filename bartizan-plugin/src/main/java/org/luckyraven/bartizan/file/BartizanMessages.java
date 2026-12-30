@@ -32,6 +32,11 @@ public enum BartizanMessages {
 	GAVE_WEAPON("Commands.Weapon.Gave", Type.COMMAND),
 	INVALID_WEAPON("Errors.Not_Valid_Weapon", Type.ERROR),
 	WEAPON_LIST_HEADER("Commands.Weapon.List_Header", Type.COMMAND),
+	WEAPON_STAT_LINE("Commands.Weapon.Stat_Line", Type.OTHER),
+	WEAPON_FROM_CLASS("Commands.Weapon.From_Class", Type.OTHER),
+	WEAPON_TIME_TO_KILL("Commands.Weapon.Time_To_Kill", Type.OTHER),
+	RELOAD_MORE_PROBLEMS("Commands.Reload.More_Problems", Type.OTHER),
+	TRACKING_RANGE("Console.Tracking_Range", Type.OTHER),
 	SKIN_APPLIED("Commands.Weapon.Skin_Applied", Type.COMMAND),
 	SKIN_UNKNOWN("Errors.Not_Valid_Skin", Type.ERROR),
 
