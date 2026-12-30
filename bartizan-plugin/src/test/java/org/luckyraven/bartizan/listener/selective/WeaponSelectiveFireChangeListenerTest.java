@@ -39,6 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -64,9 +65,9 @@ class WeaponSelectiveFireChangeListenerTest {
 		Player        player        = mockShooter(weaponService, weapon, false);
 
 		SpyglassScopeTask task = new SpyglassScopeTask(plugin, weaponService, mock(WeaponRaytracer.class),
-		                                               mock(EffectRunner.class));
+		                                               mock(EffectRunner.class, RETURNS_DEEP_STUBS));
 		WeaponSelectiveFireChangeListener listener = new WeaponSelectiveFireChangeListener(
-				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class), task);
+				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class, RETURNS_DEEP_STUBS), task);
 
 		PlayerSwapHandItemsEvent event = new PlayerSwapHandItemsEvent(player, mock(ItemStack.class),
 		                                                              mock(ItemStack.class));
@@ -96,9 +97,9 @@ class WeaponSelectiveFireChangeListenerTest {
 		Player        player        = mockShooter(weaponService, weapon, false);
 
 		SpyglassScopeTask task = new SpyglassScopeTask(plugin, weaponService, mock(WeaponRaytracer.class),
-		                                               mock(EffectRunner.class));
+		                                               mock(EffectRunner.class, RETURNS_DEEP_STUBS));
 		WeaponSelectiveFireChangeListener listener = new WeaponSelectiveFireChangeListener(
-				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class), task);
+				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class, RETURNS_DEEP_STUBS), task);
 
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
 		     MockedStatic<WeaponShooting> shooting = mockStatic(WeaponShooting.class)) {
@@ -125,9 +126,9 @@ class WeaponSelectiveFireChangeListenerTest {
 		Player        player        = mockShooter(weaponService, weapon, false);
 
 		SpyglassScopeTask task = new SpyglassScopeTask(plugin, weaponService, mock(WeaponRaytracer.class),
-		                                               mock(EffectRunner.class));
+		                                               mock(EffectRunner.class, RETURNS_DEEP_STUBS));
 		WeaponSelectiveFireChangeListener listener = new WeaponSelectiveFireChangeListener(
-				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class), task);
+				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class, RETURNS_DEEP_STUBS), task);
 
 		PlayerSwapHandItemsEvent event = new PlayerSwapHandItemsEvent(player, mock(ItemStack.class),
 		                                                              mock(ItemStack.class));
@@ -149,9 +150,9 @@ class WeaponSelectiveFireChangeListenerTest {
 		when(weaponService.getHeldWeaponItem(player)).thenReturn(mock(ItemBuilder.class));
 
 		SpyglassScopeTask task = new SpyglassScopeTask(plugin, weaponService, mock(WeaponRaytracer.class),
-		                                               mock(EffectRunner.class));
+		                                               mock(EffectRunner.class, RETURNS_DEEP_STUBS));
 		WeaponSelectiveFireChangeListener listener = new WeaponSelectiveFireChangeListener(
-				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class), task);
+				plugin, weaponService, mock(WeaponRaytracer.class), mock(EffectRunner.class, RETURNS_DEEP_STUBS), task);
 
 		PlayerSwapHandItemsEvent event = new PlayerSwapHandItemsEvent(player, mock(ItemStack.class),
 		                                                              mock(ItemStack.class));

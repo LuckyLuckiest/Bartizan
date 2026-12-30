@@ -195,6 +195,7 @@ public class WeaponAddon {
 
 		/* apply shared post-parse sections */
 		weapon.setDurabilityData(new DurabilityData());
+		if (shoot != null) shoot.get("Sound"); // an old sound block is no unknown key
 		weapon.setSounds(SoundFile.read(root, gunFile == null ? null : gunFile.kind(), report));
 		weapon.getDurabilityData().setOnShot(onShotDurability);
 		applyHandling(information, shoot, weapon, report);
@@ -580,7 +581,16 @@ public class WeaponAddon {
 
 	private void applyScope(NodeReader root, @Nullable String materialString, Weapon weapon, ConfigReport report) {
 		MappingNode scopeSection = root.get("Scope").asMapping().orNull();
-		if (scopeSection == null) return;
+		if (scopeSection == null) {
+			// the Zoom number alone makes a gun aim; the block only adds to it
+			if (weapon instanceof GunWeapon gun && gun.getStats().get(GunStat.ZOOM) > 0) {
+				ScopeData plain = new ScopeData();
+				plain.setType(ScopeType.SLOWNESS);
+				plain.setLevel((int) Math.round(gun.getStats().get(GunStat.ZOOM)));
+				weapon.setScopeData(plain);
+			}
+			return;
+		}
 
 		NodeReader scope = NodeReader.of(scopeSection, report);
 		if (weapon instanceof GunWeapon gun && gun.getStats().get(GunStat.ZOOM) <= 0) {
@@ -589,6 +599,7 @@ public class WeaponAddon {
 			return;
 		}
 
+		scope.get("Sound");
 		ScopeData scopeData = new ScopeData();
 		weapon.setScopeData(scopeData);
 
@@ -670,6 +681,7 @@ public class WeaponAddon {
 
 		NodeReader reload = NodeReader.of(reloadSection, report);
 
+		reload.get("Sound");
 		MappingNode actionBarSection = reload.get("Action_Bar").asMapping().orNull();
 		if (actionBarSection != null) {
 			NodeReader actionBar = NodeReader.of(actionBarSection, report);

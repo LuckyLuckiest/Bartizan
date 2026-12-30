@@ -19,7 +19,6 @@ import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
 import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
-import org.luckyraven.bartizan.api.weapon.dto.SoundData;
 import org.luckyraven.keystone.item.nbt.NbtBridge;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.mockito.MockedConstruction;
@@ -268,7 +267,6 @@ class ReloadAmmoIdentityTest {
 		MeleeWeapon weapon = new MeleeWeapon(UUID.randomUUID(), "test_knife", "&fTest Knife", WeaponType.MELEE,
 		                                     Material.IRON_HOE, 0, (short) 50, List.of(), false, null, melee, reload,
 		                                     ammunitionData);
-		weapon.setSoundData(new SoundData());
 		weapon.setCurrentMagCapacity(0);
 		return weapon;
 	}

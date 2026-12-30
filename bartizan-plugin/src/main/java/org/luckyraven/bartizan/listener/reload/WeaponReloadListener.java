@@ -12,6 +12,7 @@ import org.luckyraven.keystone.bean.autowire.AutowireTarget;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
+import org.luckyraven.bartizan.api.weapon.reload.ReloadType;
 import org.luckyraven.bartizan.api.weapon.dto.HudData;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
@@ -58,7 +59,7 @@ public class WeaponReloadListener implements Listener {
 
 		// a magazine goes in at stage 1; round by round, every stage after the first ends with a round in the gun
 		boolean oneByOne = event.getWeapon().getReloadData() != null &&
-		                   event.getWeapon().getReloadData().getType() == ReloadType.NUMBERED;
+		                   event.getWeapon().getReloadData().getType() != ReloadType.INSTANT;
 		if (oneByOne ? event.getStageIndex() > 1 : event.getStageIndex() == 1) {
 			effectRunner.getSounds().inserted(event.getWeapon(), event.getPlayer());
 		}

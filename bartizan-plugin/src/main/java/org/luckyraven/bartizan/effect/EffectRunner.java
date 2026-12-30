@@ -9,6 +9,7 @@ import org.luckyraven.bartizan.api.weapon.dto.EffectSpec;
 import org.luckyraven.bartizan.api.weapon.dto.EffectsData;
 import org.luckyraven.bartizan.effect.impl.*;
 import org.luckyraven.bartizan.file.BartizanSettings;
+import org.luckyraven.bartizan.sound.GunSounds;
 import org.luckyraven.keystone.bean.BeanLifecycle;
 
 import java.util.HashMap;

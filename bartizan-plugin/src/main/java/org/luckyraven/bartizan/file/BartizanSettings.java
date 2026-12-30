@@ -154,7 +154,7 @@ public class BartizanSettings implements FileInitializer {
 
 		if (root != null && root.has("Default_Effects")) {
 			NodeReader defaultEffectsSection = section(root, "Default_Effects", report);
-			defaultEffects = EffectsSectionParser.parse(defaultEffectsSection, report);
+			defaultEffects = EffectsSectionParser.parseDefaults(defaultEffectsSection, report);
 		} else {
 			log.warn("settings.yml has no Default_Effects section; using the built-in defaults — add the "
 			         + "section to customise them");

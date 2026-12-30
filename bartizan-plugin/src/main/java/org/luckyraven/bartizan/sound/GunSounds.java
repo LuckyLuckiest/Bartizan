@@ -198,8 +198,8 @@ public final class GunSounds {
 
 	/** The last quarter of a magazine, at most ten rounds, ticks higher and higher; the last round sounds different. */
 	private void magazine(Weapon weapon, SoundSheet sheet, Player shooter) {
-		if (!(weapon instanceof GunWeapon) || weapon.getMaxMagCapacity() < 4) return;
-		int left = weapon.getCurrentMagCapacity(), few = Math.min(10, weapon.getMaxMagCapacity() / 4);
+		if (!(weapon instanceof GunWeapon) || weapon.getMagazineSize() < 4) return;
+		int left = weapon.getCurrentMagCapacity(), few = Math.min(10, weapon.getMagazineSize() / 4);
 		if (left == 0) own(sheet, SoundMoment.LAST_ROUND, shooter, false);
 		else if (left <= few) {
 			play(sheet, SoundMoment.LOW_AMMO, shooter, shooter.getEyeLocation(), 1, 1 + 0.5F * (few - left) / few, 0,

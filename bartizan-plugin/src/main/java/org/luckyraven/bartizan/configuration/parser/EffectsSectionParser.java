@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -29,6 +30,10 @@ import java.util.stream.Collectors;
  * misspelled file keeps loading with that one entry skipped.
  */
 public final class EffectsSectionParser {
+
+	private static final Set<String> OLD_SHIPPED_SOUNDS = Set.of("ENTITY_ARROW_HIT_PLAYER 1.0 1.6",
+	                                                             "ENTITY_PLAYER_ATTACK_CRIT 1.0 1.0",
+	                                                             "ENTITY_GENERIC_EXPLODE 2.0 1.0");
 
 	/** The flash at the muzzle that every weapon shows, unless it names effects of its own for a shot. */
 	private static final EffectSpec MUZZLE_FLASH = buildMuzzleFlash();
@@ -77,6 +82,23 @@ public final class EffectsSectionParser {
 		}
 
 		return data;
+	}
+
+	/**
+	 * The {@code Default_Effects:} of {@code settings.yml}. Before 0.7.7 it shipped three sounds; an untouched copy of them
+	 * must not silence {@code sounds.yml}. A sound the owner chose stays.
+	 */
+	public static EffectsData parseDefaults(NodeReader section, ConfigReport report) {
+		EffectsData data = parse(section, report);
+		for (EffectHook hook : List.of(EffectHook.ON_CRITICAL, EffectHook.ON_EXPLODE)) {
+			data.put(hook, data.forHook(hook).stream().filter(spec -> !isOldShippedSound(spec)).toList());
+		}
+		return data;
+	}
+
+	private static boolean isOldShippedSound(EffectSpec spec) {
+		return spec.type().equals("sound") && OLD_SHIPPED_SOUNDS.contains(
+				spec.arg("Sound") + " " + spec.arg("Volume") + " " + spec.arg("Pitch"));
 	}
 
 	/**

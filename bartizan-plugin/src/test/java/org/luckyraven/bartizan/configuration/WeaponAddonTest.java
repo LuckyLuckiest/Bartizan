@@ -12,9 +12,9 @@ import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
 import org.luckyraven.bartizan.api.testsupport.BukkitRegistryFixture;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.weapon.sound.SoundMoment;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
-import org.luckyraven.bartizan.api.weapon.dto.SoundData;
 import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 import org.luckyraven.keystone.persistence.FileHandler;
 import org.luckyraven.keystone.persistence.FileManager;
@@ -106,15 +106,14 @@ class WeaponAddonTest {
 				Weapon weapon = weaponAddon.getWeapon(key);
 				assertNotNull(weapon, "no weapon registered for " + weaponFile.getName());
 
-				// the legacy Shoot.Sound.* lowering (EffectsSectionParser.lowerLegacySounds) must have actually
-				// run into exactly one sound spec plus the shared muzzle-flash spec (gate HE part b review:
-				// the flash must actually fire for every shipped gun) whenever the weapon configures a shot sound.
-				SoundData sounds = weapon.getSoundData();
-				if (sounds != null && (sounds.getShotDefault() != null || sounds.getShotCustom() != null)) {
-					assertTrue(weapon.getEffects().has(EffectHook.ON_SHOOT),
-					           weaponFile.getName() + " has a shoot sound but no lowered ON_SHOOT effect");
-					assertEquals(2, weapon.getEffects().forHook(EffectHook.ON_SHOOT).size(),
-					             weaponFile.getName() + " should lower to exactly one sound spec + muzzle flash");
+				assertFalse(weapon.getSounds().layers(SoundMoment.SHOT).isEmpty(), key + " makes no sound when it is used");
+				if (weapon instanceof GunWeapon gun && gun.getGunClass() != null) {
+					assertEquals(gun.getStats().get(GunStat.ZOOM) > 0, gun.getScopeData() != null,
+					             key + ": Zoom decides if a gun can aim");
+					for (SoundMoment moment : List.of(SoundMoment.RELOAD_INSERT, SoundMoment.RELOAD_END,
+					                                  SoundMoment.EMPTY, SoundMoment.HIT)) {
+						assertFalse(gun.getSounds().layers(moment).isEmpty(), key + " is silent at " + moment.getKey());
+					}
 				}
 			});
 		}
@@ -136,7 +135,7 @@ class WeaponAddonTest {
 
 		GunWeapon flareGun = (GunWeapon) weaponAddon.getWeapon("flare_gun");
 		assertEquals(100, flareGun.getDamageData().getFireTicks());
-		assertEquals(6.0F, flareGun.getSoundData().getShotDefault().volume());
+		assertEquals(96, flareGun.getSounds().getHeardBlocks());
 	}
 
 	/**

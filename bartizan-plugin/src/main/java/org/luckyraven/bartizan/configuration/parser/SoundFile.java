@@ -155,6 +155,7 @@ public final class SoundFile {
 		if (!(node instanceof MappingNode block)) return SoundSheet.SILENT;
 
 		NodeReader reader  = NodeReader.of(block, report);
+		reader.markAllKeysTouched(); // a wrong moment has its own message below
 		double     heard   = reader.get("Heard_Blocks").asDouble().min(0).max(512).orDefault(0D);
 		double     pass    = reader.get("Pass_Blocks").asDouble().min(0).max(16).orDefault(0D);
 		double     explode = reader.get("Explode_Heard_Blocks").asDouble().min(0).max(512).orDefault(0D);

@@ -887,7 +887,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		LivingEntity shooter        = ctx.getRequest().getShooter();
 
 		for (Player player : world.getPlayers()) {
-			if (player.equals(shooter) || ctx.isStruck(player)) continue;
+			if (player.equals(shooter) || ctx.getStruckEntities().contains(player)) continue;
 
 			Vector eye = player.getEyeLocation().toVector();
 			if (eye.distance(origin) > prefilterRadius) continue;
