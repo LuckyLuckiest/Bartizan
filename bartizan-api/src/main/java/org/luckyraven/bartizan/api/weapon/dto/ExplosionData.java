@@ -35,6 +35,12 @@ public class ExplosionData implements Cloneable {
 	 */
 	private boolean blockDamage;
 
+	/** How far blocks break, 0 = as far as the blast hurts. */
+	private double blockRadius;
+
+	/** Ticks until a broken block is back, 0 = the plugin-wide delay. */
+	private int blockRestoreTicks;
+
 	/**
 	 * {@code null} adds no knockback; a present value (0 included) is a falloff vector magnitude at the blast
 	 * centre, tapering to 0 at {@link #radius} — see {@code DamageMath#explosionKnockbackFactor}.

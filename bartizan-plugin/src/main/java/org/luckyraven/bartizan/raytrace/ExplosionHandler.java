@@ -1,11 +1,18 @@
 package org.luckyraven.bartizan.raytrace;
 
 import org.bukkit.Bukkit;
-import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.TileState;
+import org.bukkit.block.data.Bisected;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.type.Bed;
+import org.bukkit.block.data.type.Piston;
+import org.bukkit.block.data.type.PistonHead;
+import org.bukkit.block.data.type.Stairs;
+import org.bukkit.block.data.type.TrapDoor;
 import org.bukkit.entity.AreaEffectCloud;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.ExperienceOrb;
@@ -28,10 +35,8 @@ import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Airstrike;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Cluster;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Shape;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
-import org.luckyraven.bartizan.api.weapon.modifiers.BreakMode;
 import org.luckyraven.bartizan.api.weapon.modifiers.DamageMath;
 import org.luckyraven.bartizan.api.weapon.modifiers.ExplosionMath;
-import org.luckyraven.bartizan.api.weapon.modifiers.action.BlockBreakModifier;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.listener.projectile.CosmeticTag;
@@ -39,8 +44,10 @@ import org.luckyraven.bartizan.util.InteractionEntity;
 import org.luckyraven.bartizan.weapon.DamageRules;
 import org.luckyraven.keystone.util.ParticleUtil;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Random;
-import java.util.Set;
 import java.util.function.BiPredicate;
 
 /**
@@ -66,6 +73,18 @@ public class ExplosionHandler {
 
 	/** Hard cap on blocks broken per explosion — a naive full bounding-box scan below this. */
 	private static final int MAX_BLOCKS_PER_EXPLOSION = 512;
+
+	/** Obsidian, anvils and the like (1200) stay; stone (6) and everything softer breaks. */
+	private static final float TOO_HARD_TO_BLAST = 100F;
+
+	/** Every so many broken blocks one throws pieces: enough to see, and few packets. */
+	private static final int BLOCKS_PER_DEBRIS = 6;
+
+	/** Enough to leave the ground, where friction would eat the push. */
+	private static final double MIN_UPWARD_PUSH = 0.3;
+
+	/** From this damage on it is drawn as a real explosion. */
+	private static final double FULL_BLAST_DAMAGE = 5.0;
 
 	private static final Random RANDOM = new Random();
 
@@ -105,7 +124,12 @@ public class ExplosionHandler {
 
 		double radius = data.getRadius();
 
-		ParticleUtil.spawnExplosionBurst(centre);
+		// a molotov bursts, it does not blow up
+		if (data.getDamage() >= FULL_BLAST_DAMAGE) {
+			AreaVisuals.blast(centre, radius);
+		} else {
+			ParticleUtil.spawnExplosionBurst(centre);
+		}
 		if (data.getFireTicks() > 0) {
 			ParticleUtil.spawnFireBurst(centre, radius);
 		}
@@ -115,7 +139,7 @@ public class ExplosionHandler {
 				hitNonLiving(weapon, data, shooter, entity, centre);
 				continue;
 			}
-			if (!isEligible(data, shooter, target, centre, this::hasLineOfSight)) continue;
+			if (!isEligible(data, shooter, target, centre, DirectHit::inSight)) continue;
 
 			Vector offset = target.getLocation().toVector().subtract(centre.toVector());
 			double damage = ExplosionMath.damageAt(data.getShape(), radius, data.getDamage(), offset);
@@ -204,7 +228,7 @@ public class ExplosionHandler {
 		if (entity.isDead() || !entity.isValid()) return;
 		if (raytracer.getVisualSpawner().isCosmetic(entity.getEntityId())) return;
 		if (data.getExposure() == ExplosionData.Exposure.LINE_OF_SIGHT
-		    && !hasLineOfSight(centre, entity.getBoundingBox().getCenter().toLocation(centre.getWorld()))) {
+		    && !DirectHit.inSight(centre, entity.getBoundingBox().getCenter().toLocation(centre.getWorld()))) {
 			return;
 		}
 
@@ -250,22 +274,6 @@ public class ExplosionHandler {
 	}
 
 	/**
-	 * {@code true} when nothing solid stands between {@code centre} and {@code targetEye} — a blocked line of sight
-	 * means the target takes no damage regardless of shape/radius. Ignores passable blocks (grass, torches, signs,
-	 * …) — {@code Exposure.LINE_OF_SIGHT} is meant to model real cover, not tall grass.
-	 */
-	private boolean hasLineOfSight(Location centre, Location targetEye) {
-		World world = centre.getWorld();
-		if (world == null) return true;
-
-		Vector to   = targetEye.toVector().subtract(centre.toVector());
-		double dist = to.length();
-		if (dist < 1e-6) return true;
-
-		return world.rayTraceBlocks(centre, to.normalize(), dist, FluidCollisionMode.NEVER, true) == null;
-	}
-
-	/**
 	 * Adds a {@code Knockback} falloff vector (mirrors gate {@code HF}'s knockback) pointing away from the blast
 	 * centre. A no-op when {@code knockback} is {@code null} or the falloff factor is {@code 0}.
 	 */
@@ -277,50 +285,68 @@ public class ExplosionHandler {
 		double factor = DamageMath.explosionKnockbackFactor(knockback, dist, data.getRadius());
 		if (factor <= 0) return;
 
-		Vector direction = dist > 1e-6 ? offset.clone().normalize() : new Vector(0, 1, 0);
+		// away from the middle of the body and always a bit up: measured from the feet, a blast at chest height pushed
+		// people into the ground
+		Vector direction = offset.clone().setY(offset.getY() + target.getHeight() / 2);
+		if (direction.lengthSquared() < 1e-6) direction.setY(1);
+		direction.normalize().setY(Math.max(direction.getY(), MIN_UPWARD_PUSH));
 		target.setVelocity(target.getVelocity().add(direction.multiply(factor)));
 	}
 
 	/**
-	 * Breaks every eligible block within {@code data}'s shape/radius through {@link BlockDamageManager}, one hit
-	 * each (immediate {@link BreakMode#RESTORE}), capped at {@link #MAX_BLOCKS_PER_EXPLOSION}.
-	 * <p>
-	 * // ponytail: a naive full bounding-box triple loop, not a spatial/priority scan — fine below the 512-block
-	 * cap; revisit with a surface-first scan if huge-radius block-damage explosions become common.
+	 * Breaks every eligible block within {@code Block_Radius} (or the blast radius) through {@link BlockDamageManager},
+	 * nearest first, so that {@link #MAX_BLOCKS_PER_EXPLOSION} leaves a smaller hole and not a half one (BZ-RT-29).
+	 * They come back by themselves.
 	 */
 	private void applyBlockDamage(World world, Location centre, ExplosionData data, @Nullable Player player) {
-		double radius = data.getRadius();
-		int    r      = (int) Math.ceil(radius);
-		int    hits   = 0;
+		double       radius  = data.getBlockRadius() > 0 ? data.getBlockRadius() : data.getRadius();
+		int          r       = (int) Math.ceil(radius);
+		List<Vector> offsets = new ArrayList<>();
 
-		outer:
 		for (int x = -r; x <= r; x++) {
 			for (int y = -r; y <= r; y++) {
 				for (int z = -r; z <= r; z++) {
-					if (hits >= MAX_BLOCKS_PER_EXPLOSION) break outer;
-
 					Vector offset = new Vector(x, y, z);
 					boolean contains = data.getShape() == Shape.CUBE
 					                   ? ExplosionMath.cubeContains(radius, offset)
 					                   : ExplosionMath.sphereContains(radius, offset);
-					if (!contains) continue;
-
-					Block block = world.getBlockAt(centre.getBlockX() + x, centre.getBlockY() + y,
-					                               centre.getBlockZ() + z);
-					if (!isBreakable(block)) continue;
-
-					blockDamageManager.applyDamage(block,
-							new BlockBreakModifier(Set.of(block.getType()), 1, BreakMode.RESTORE), player);
-					hits++;
+					if (contains) offsets.add(offset);
 				}
+			}
+		}
+		offsets.sort(Comparator.comparingDouble(Vector::lengthSquared));
+
+		int broken = 0;
+		for (Vector offset : offsets) {
+			if (broken >= MAX_BLOCKS_PER_EXPLOSION) return;
+
+			Block block = world.getBlockAt(centre.getBlockX() + offset.getBlockX(),
+			                               centre.getBlockY() + offset.getBlockY(),
+			                               centre.getBlockZ() + offset.getBlockZ());
+			if (!isBreakable(block)) continue;
+
+			BlockData looks = block.getBlockData();
+			if (!blockDamageManager.breakByBlast(block, player, data.getBlockRestoreTicks())) continue;
+			if (broken++ % BLOCKS_PER_DEBRIS == 0) {
+				AreaVisuals.debris(block.getLocation().add(0.5, 0.5, 0.5), looks);
 			}
 		}
 	}
 
-	private boolean isBreakable(Block block) {
+	/**
+	 * Only whole, plain blocks: what holds something (chest, sign, spawner, ...) would come back empty, and half a door,
+	 * bed or piston is worse than none (BZ-RT-28, BZ-RT-33).
+	 */
+	static boolean isBreakable(Block block) {
 		Material type = block.getType();
 		if (type.isAir() || block.isLiquid()) return false;
-		return type.getHardness() >= 0;
+		if (type.getHardness() < 0 || type.getBlastResistance() >= TOO_HARD_TO_BLAST) return false;
+		if (block.getState() instanceof TileState) return false;
+
+		BlockData data = block.getBlockData();
+		// stairs and trapdoors have an upper and a lower half too, but are one block
+		if (data instanceof Bisected) return data instanceof Stairs || data instanceof TrapDoor;
+		return !(data instanceof Bed || data instanceof PistonHead || data instanceof Piston piston && piston.isExtended());
 	}
 
 	/**

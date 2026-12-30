@@ -71,6 +71,8 @@ public final class ExplosionSectionParser {
 		data.setShape(parseEnum(explosion, "Shape", legacy.shapeDefault(), Shape::valueOf, report));
 		data.setExposure(parseEnum(explosion, "Exposure", Exposure.DISTANCE, Exposure::valueOf, report));
 		data.setBlockDamage(explosion.get("Block_Damage").asBool().orDefault(false));
+		data.setBlockRadius(explosion.get("Block_Radius").asDouble().min(0).orDefault(0.0));
+		data.setBlockRestoreTicks(explosion.get("Block_Restore_Ticks").asInt().min(0).orDefault(0));
 		data.setOwnerImmunity(explosion.get("Owner_Immunity").asBool().orDefault(legacy.ownerImmunity()));
 		data.setIgnoreTeams(explosion.get("Ignore_Teams").asBool().orDefault(legacy.ignoreTeams()));
 		// Not a ternary: a primitive-double branch alongside a possibly-null Double legacy default forces

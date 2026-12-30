@@ -7,10 +7,12 @@ import lombok.Setter;
 import org.bukkit.*;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.BlockBreakModifier;
 
@@ -25,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BlockDamageManager {
 
 	private static final int MAX_DAMAGE_STAGE = 9;
+	/** Somebody stands where a block should come back: look again after this long. */
+	private static final long OCCUPIED_RETRY_TICKS = 20L;
 
 	private final JavaPlugin                      plugin;
 	private final BlockRegenerationSettings       settings;
@@ -134,6 +138,30 @@ public class BlockDamageManager {
 	}
 
 	/**
+	 * Takes a whole block out for an explosion and puts it back after {@code restoreDelayTicks} (0: the configured
+	 * delay). Same break event as {@link #applyDamage}, but no cracks, sound or pieces for the single block: a blast
+	 * takes many at once.
+	 *
+	 * @return true if the block was broken, false if it is already gone or a listener cancelled the break
+	 */
+	public boolean breakByBlast(Block block, @Nullable Player player, int restoreDelayTicks) {
+		Location         location = block.getLocation();
+		BlockDamageState cracked  = damagedBlocks.get(location);
+		if (cracked != null && cracked.isBroken()) return false;
+		if (!fireBlockBreakEvent(block, player)) return false;
+
+		if (cracked != null) {
+			cracked.cancelRegeneration();
+			clearBlockDamage(location, cracked.getEntityId());
+		}
+
+		BlockDamageState state = new BlockDamageState(block.getBlockData().clone(), generateEntityId(), block.getType());
+		damagedBlocks.put(location, state);
+		takeOut(block, location, state, 0, restoreDelayTicks > 0 ? restoreDelayTicks : settings.getRestoreDelayTicks());
+		return true;
+	}
+
+	/**
 	 * Clears all block damage states (useful for plugin disable). Restores any blocks that are mid-restore so the world
 	 * is left in a sane state after a reload.
 	 */
@@ -170,8 +198,8 @@ public class BlockDamageManager {
 		// it does not return null - isWorldLoaded() is the only safe check before touching the block.
 		if (state.isBroken() && location.isWorldLoaded()) {
 			Block block = location.getBlock();
-			if (block.getType() == Material.AIR) {
-				block.setBlockData(state.getOriginalData());
+			if (isGap(block)) {
+				block.setBlockData(state.getOriginalData(), false);
 			}
 		}
 		clearBlockDamage(location, state.getEntityId());
@@ -329,9 +357,27 @@ public class BlockDamageManager {
 		state.cancelRegeneration();
 		playBreakEffects(block, location);
 		clearBlockDamage(location, state.getEntityId());
-		block.setType(Material.AIR);
-		state.setBroken(true);
+		takeOut(block, location, state, hitsRequired, settings.getRestoreDelayTicks());
+		return true;
+	}
 
+	/**
+	 * Without physics, both ways: the neighbours never learn that the block was gone, so no torch or sign falls off, no
+	 * water runs in and no sand comes down while it is missing.
+	 */
+	private void takeOut(Block block, Location location, BlockDamageState state, int hitsRequired, long restoreDelay) {
+		block.setType(Material.AIR, false);
+		state.setBroken(true);
+		scheduleRestore(block, location, state, hitsRequired, restoreDelay);
+	}
+
+	/** Still empty, or only water, lava or fire ran in: nobody built here. */
+	private static boolean isGap(Block block) {
+		return block.getType() == Material.AIR || block.getType() == Material.FIRE || block.isLiquid();
+	}
+
+	private void scheduleRestore(Block block, Location location, BlockDamageState state, int hitsRequired,
+	                             long restoreDelay) {
 		BukkitTask restoreTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
 			// State was replaced or already cleaned up
 			if (damagedBlocks.get(location) != state) {
@@ -345,21 +391,31 @@ public class BlockDamageManager {
 				return;
 			}
 			// Someone (player or another plugin) filled the gap — leave it alone
-			if (block.getType() != Material.AIR) {
+			if (!isGap(block)) {
 				damagedBlocks.remove(location);
 				return;
 			}
 
-			block.setBlockData(state.getOriginalData());
+			// somebody stands in the gap: wait, or the block would come back around them
+			if (!block.getWorld().getNearbyEntities(BoundingBox.of(block), LivingEntity.class::isInstance).isEmpty()) {
+				scheduleRestore(block, location, state, hitsRequired, OCCUPIED_RETRY_TICKS);
+				return;
+			}
+
+			block.setBlockData(state.getOriginalData(), false);
+			if (hitsRequired <= 0) {
+				damagedBlocks.remove(location);
+				return;
+			}
+
 			state.setBroken(false);
 			state.setHitCount(hitsRequired);
 			state.setCurrentStage(MAX_DAMAGE_STAGE);
 			sendBlockDamage(location, MAX_DAMAGE_STAGE, state.getEntityId());
 			startSmoothRegeneration(location, state);
-		}, settings.getRestoreDelayTicks());
+		}, restoreDelay);
 
 		state.setRegenerationTask(restoreTask);
-		return true;
 	}
 
 	/**

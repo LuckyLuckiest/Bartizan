@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.raytrace;
 
+import org.mockito.ArgumentCaptor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -27,6 +28,7 @@ import java.lang.reflect.Field;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -231,6 +233,35 @@ class ExplosionHandlerDamageVictimTest {
 		verify(weaponManager, never()).validateAndGetWeapon(any(), any());
 		verify(death).setDeathMessage("Thrower killed Victim with Grenade");
 		assertNull(FatalDamageAttribution.weaponFiredBy(shooter), "cleared once the damage call returns");
+	}
+
+	@Test
+	@DisplayName("BZ-RT-27: a blast at chest height throws people away and up, not into the ground")
+	void knockback_awayAndUp() {
+		ExplosionHandler handler = newHandler();
+		Player           target  = mock(Player.class);
+		when(target.isValid()).thenReturn(true);
+		when(target.getHealth()).thenReturn(20.0, 10.0);
+		when(target.getHeight()).thenReturn(1.8);
+		Weapon weapon = mock(Weapon.class);
+		when(weapon.getName()).thenReturn("test_rocket");
+		when(target.getVelocity()).thenReturn(new Vector(0, 0, 0));
+
+		ExplosionData data = new ExplosionData();
+		data.setRadius(6);
+		data.setDamage(50);
+		data.setKnockback(2.5);
+
+		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+			bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+			// the feet are 1.4 below the blast and 1 block beside it
+			handler.damageVictim(weapon, data, mock(Player.class), target, new Vector(1, -1.4, 0), 40);
+		}
+
+		ArgumentCaptor<Vector> push = ArgumentCaptor.forClass(Vector.class);
+		verify(target).setVelocity(push.capture());
+		assertTrue(push.getValue().getX() > 1, "away: " + push.getValue());
+		assertTrue(push.getValue().getY() > 0.3, "up: " + push.getValue());
 	}
 
 }

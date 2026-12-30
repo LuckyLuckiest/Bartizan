@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -107,6 +108,7 @@ class BlockDamageManagerTest {
 
 			assertFalse(broken, "a cancelled BlockBreakEvent must not report the block as broken");
 			verify(block, never()).setType(any());
+			verify(block, never()).setType(any(), anyBoolean());
 			// BZ-RT-01 follow-up: the cancelled path must not leave a permanent max-stage crack / leaked
 			// damagedBlocks entry - it falls back to scheduleRegeneration just like the uncancelled below-threshold
 			// path does.
@@ -138,6 +140,7 @@ class BlockDamageManagerTest {
 
 			assertFalse(broken, "a cancelled BlockBreakEvent must not report the block as broken");
 			verify(block, never()).setType(any());
+			verify(block, never()).setType(any(), anyBoolean());
 			// breakAndScheduleRestore's own restore-task scheduling never runs once the event is cancelled - the
 			// only scheduler call must be applyDamage's regeneration fallback (BZ-RT-01 follow-up).
 			verify(scheduler).runTaskLater(any(), any(Runnable.class), anyLong());
@@ -277,7 +280,7 @@ class BlockDamageManagerTest {
 
 		manager.restoreWorld(world);
 
-		verify(block).setBlockData(original);
+		verify(block).setBlockData(original, false);
 	}
 
 	@Test
@@ -292,7 +295,7 @@ class BlockDamageManagerTest {
 
 		manager.restoreWorld(mock(World.class));
 
-		verify(block, never()).setBlockData(any());
+		verify(block, never()).setBlockData(any(), anyBoolean());
 	}
 
 	@Test
@@ -312,7 +315,74 @@ class BlockDamageManagerTest {
 		restoreTask.run();
 
 		verify(block, never()).getType();
-		verify(block, never()).setBlockData(any());
+		verify(block, never()).setBlockData(any(), anyBoolean());
+	}
+
+	/** Blasts {@code block} away and hands back the task that puts it back. */
+	private Runnable blastAway(BlockDamageManager manager, Block block, int restoreTicks, long expectedDelay) {
+		try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+			BukkitScheduler scheduler = mock(BukkitScheduler.class);
+			bukkit.when(org.bukkit.Bukkit::getScheduler).thenReturn(scheduler);
+			bukkit.when(org.bukkit.Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+
+			assertTrue(manager.breakByBlast(block, null, restoreTicks));
+
+			ArgumentCaptor<Runnable> restore = ArgumentCaptor.forClass(Runnable.class);
+			verify(scheduler).runTaskLater(any(), restore.capture(), org.mockito.ArgumentMatchers.eq(expectedDelay));
+			return restore.getValue();
+		}
+	}
+
+	@Test
+	@DisplayName("BZ-RT-33: a blast takes the block without telling its neighbours, and puts it back after its own delay")
+	void breakByBlast_ownDelay_noPhysics() {
+		BlockDamageManager manager = manager();
+		Block              block   = block(Material.STONE);
+
+		Runnable restore = blastAway(manager, block, 600, 600L);
+		verify(block).setType(Material.AIR, false);
+
+		when(block.getType()).thenReturn(Material.AIR);
+		BlockData original = block.getBlockData();
+		restore.run();
+		verify(block).setBlockData(original, false);
+	}
+
+	@Test
+	@DisplayName("BZ-RT-33: water or fire that ran into the hole does not cost the block")
+	void breakByBlast_waterInTheHole_comesBack() {
+		for (Material filled : new Material[]{Material.WATER, Material.FIRE}) {
+			BlockDamageManager manager = manager();
+			Block              block   = block(Material.STONE);
+
+			Runnable restore = blastAway(manager, block, 0, 100L);
+			when(block.getType()).thenReturn(filled);
+			when(block.isLiquid()).thenReturn(filled == Material.WATER);
+			BlockData original = block.getBlockData();
+			restore.run();
+			verify(block).setBlockData(original, false);
+		}
+	}
+
+	@Test
+	@DisplayName("BZ-RT-33: a block does not come back around somebody who stands in the hole")
+	void breakByBlast_somebodyInTheHole_waits() {
+		BlockDamageManager manager = manager();
+		Block              block   = block(Material.STONE);
+		World              world   = block.getWorld();
+
+		Runnable restore = blastAway(manager, block, 0, 100L);
+		when(block.getType()).thenReturn(Material.AIR);
+		when(world.getNearbyEntities(any(org.bukkit.util.BoundingBox.class), any()))
+				.thenReturn(java.util.List.of(mock(org.bukkit.entity.LivingEntity.class)));
+
+		try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+			BukkitScheduler scheduler = mock(BukkitScheduler.class);
+			bukkit.when(org.bukkit.Bukkit::getScheduler).thenReturn(scheduler);
+			restore.run();
+			verify(scheduler).runTaskLater(any(), any(Runnable.class), org.mockito.ArgumentMatchers.eq(20L));
+		}
+		verify(block, never()).setBlockData(any(), anyBoolean());
 	}
 
 }
