@@ -9,6 +9,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.luckyraven.keystone.util.ActionBarManager;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent.DamageKind;
+import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
 import org.luckyraven.bartizan.api.event.WeaponShootEvent;
 import org.luckyraven.bartizan.api.weapon.dto.BiologicalData;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
@@ -16,6 +17,7 @@ import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
+import org.luckyraven.bartizan.raytrace.DirectHit;
 import org.luckyraven.bartizan.status.StatusEffectService;
 import org.luckyraven.bartizan.util.PotionEffectParser;
 import org.luckyraven.bartizan.api.weapon.BiologicalWeapon;
@@ -85,19 +87,21 @@ public class BiologicalAction {
 			weapon.applyPush(player);
 		}
 
-		List<PotionEffect> effects = data.isCumulativeLevels() ? cumulativeEffectsForLevel(data, level)
-		                                                      : effectsForLevel(data, level);
-
 		double flatBonus = weapon.getModifiersData().hasFlatDamage() ?
 		                   weapon.getModifiersData().getFlatDamage().bonus() :
 		                   0.0;
 		double damage = data.getBaseDamage() * level + flatBonus;
 
-		if (!fireRay(player, damage, effects, level)) {
+		if (!fireRay(player, damage, level)) {
 			effectRunner.run(weapon, EffectHook.ON_MISS, shootCtx);
+			// only on a miss: it would replace the "infected" line of a hit at once (BZ-FA-23)
+			ActionBarManager.send(player, "&aReleased at charge level " + level);
 		}
+	}
 
-		ActionBarManager.send(player, "&aReleased at charge level " + level);
+	/** The sickness of one level. {@link StatusEffectService} keeps it going for as long as the status runs. */
+	public static List<PotionEffect> effectsAt(BiologicalData data, int level) {
+		return data.isCumulativeLevels() ? cumulativeEffectsForLevel(data, level) : effectsForLevel(data, level);
 	}
 
 	/**
@@ -166,13 +170,13 @@ public class BiologicalAction {
 
 	/**
 	 * Fires one ray through the unified raytracer. The {@link RaytraceRequest#getImpactHandler() impact handler}
-	 * applies the tracked status (feedback, stacking, kill-credit window) and then the parsed potion effects to a
-	 * single living target — non-living hits are ignored beyond the standard {@code WeaponRaytraceImpactEvent} that
-	 * the raytracer fires automatically.
+	 * deals the damage of the shot first, and only when that landed applies the tracked status, which makes a single
+	 * living target sick (BZ-FA-01, BZ-FA-19) — non-living hits are ignored beyond the standard
+	 * {@code WeaponRaytraceImpactEvent} that the raytracer fires automatically.
 	 *
 	 * @return {@code true} if a living entity took the hit — see {@code WeaponRaytracer#fireInstant}.
 	 */
-	private boolean fireRay(Player player, double damage, List<PotionEffect> effects, int level) {
+	private boolean fireRay(Player player, double damage, int level) {
 		RaytraceRequest request = RaytraceRequest.builder()
 		                                         .shooter(player)
 		                                         .weapon(weapon)
@@ -182,39 +186,32 @@ public class BiologicalAction {
 		                                         .baseDamage(damage)
 		                                         .hitboxExpansion(0.3)
 		                                         .maxIterations(1)
-		                                         .impactHandler(event -> {
-													 if (event.getHitEntity() instanceof LivingEntity target) {
-														 boolean applied = statusService.apply(target, player, weapon, level);
-														 if (applied) {
-															 for (PotionEffect effect : effects) {
-																 target.addPotionEffect(effect);
-															 }
-
-															 // HK: canonical WeaponEntityDamageEvent (BIOLOGICAL) once the status has
-															 // actually landed - no per-zone data (a single-ray charge shot has no head
-															 // bonus of its own), player shooters only (this action's own signature).
-															 // damage = 0: no target.damage() call happens on this path - the status ticks
-															 // its own damage later via StatusEffectService, so reporting `damage` (the raw
-															 // base-damage number) here would misreport an immediate hit that never landed.
-															 Bukkit.getPluginManager().callEvent(
-																	 new WeaponEntityDamageEvent(weapon, target, 0, player,
-																	                             weapon.getName(), DamageKind.BIOLOGICAL, null,
-																	                             player.getEyeLocation()
-																	                                   .distance(event.getImpactPoint())));
-
-															 // On_Hit_Taken (gate HL review, §1): this custom impact
-															 // handler short-circuits WeaponRaytracerImpl's default
-															 // pipeline before it ever fires the hook.
-															 WearableService wearableService = WearableService.resolveLazily();
-															 if (wearableService != null) {
-																 wearableService.onHitTaken(target, player, damage, effectRunner);
-															 }
-														 }
-													 }
-												 })
+		                                         .impactHandler(event -> infect(event, player, damage, level))
 		                                         .build();
 
 		return raytracer.fireInstant(request);
+	}
+
+	void infect(WeaponRaytraceImpactEvent event, Player player, double damage, int level) {
+		if (!(event.getHitEntity() instanceof LivingEntity target)) return;
+		if (!DirectHit.deal(target, damage, player, weapon.getName())) return;
+
+		// HK: canonical WeaponEntityDamageEvent (BIOLOGICAL) for the shot itself - no per-zone data (a single-ray
+		// charge shot has no head bonus of its own). The sickness does its own damage later.
+		Bukkit.getPluginManager().callEvent(
+				new WeaponEntityDamageEvent(weapon, target, damage, player, weapon.getName(), DamageKind.BIOLOGICAL, null,
+				                            player.getEyeLocation().distance(event.getImpactPoint())));
+
+		if (target.isValid() && !target.isDead()) {
+			statusService.apply(target, player, weapon, level);
+		}
+
+		// On_Hit_Taken (gate HL review, §1): this custom impact handler short-circuits WeaponRaytracerImpl's default
+		// pipeline before it ever fires the hook.
+		WearableService wearableService = WearableService.resolveLazily();
+		if (wearableService != null) {
+			wearableService.onHitTaken(target, player, damage, effectRunner);
+		}
 	}
 
 }

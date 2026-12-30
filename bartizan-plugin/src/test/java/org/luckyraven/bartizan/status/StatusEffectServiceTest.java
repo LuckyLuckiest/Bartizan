@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.status;
 
+import org.bukkit.potion.PotionEffect;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -437,6 +438,65 @@ class StatusEffectServiceTest {
 		assertEquals(shooter.getUniqueId(), targetStatus.getShooterId());
 
 		verify(shooter).sendMessage(contains("Target"));
+	}
+
+	@Test
+	@DisplayName("BZ-EF-10: ESCALATE counts how long the shooter charged, not only the hits")
+	void apply_escalate_longChargeCounts() {
+		StatusEffectService service = service();
+		Player              victim  = player();
+		BiologicalWeapon    weapon  = weapon(StatusData.Stacking.ESCALATE, 200, 3);
+
+		try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+			service.apply(victim, player(), weapon, 1);
+			service.apply(victim, player(), weapon, 3);
+		}
+		assertEquals(3, service.activeOn(victim.getUniqueId()).orElseThrow().getLevel());
+	}
+
+	@Test
+	@DisplayName("BZ-EF-12: leaving stops the clock, coming back shows the bar and goes on")
+	void pauseAndResume_timeStandsStill() {
+		StatusEffectService service = service();
+		Player              victim  = player();
+		UUID                id      = victim.getUniqueId();
+
+		try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+			service.apply(victim, player(), weapon(StatusData.Stacking.REFRESH, 200, 3), 1); // until 1200
+			BossBar first = service.activeOn(id).orElseThrow().getBossBar();
+
+			clock[0] = 1050L;
+			service.pause(id);
+			verify(first).removeAll();
+
+			clock[0] = 5000L;
+			service.tick();
+			assertTrue(service.activeOn(id).isPresent(), "still sick while away");
+
+			service.resume(victim);
+			ActiveStatus status = service.activeOn(id).orElseThrow();
+			assertEquals(5150L, status.getExpiryTick(), "150 ticks were left");
+			assertEquals(4950L, status.getAppliedTick());
+			verify(status.getBossBar()).addPlayer(victim);
+
+			clock[0] = 5150L;
+			service.tick();
+			assertTrue(service.activeOn(id).isEmpty());
+		}
+	}
+
+	@Test
+	@DisplayName("BZ-EF-08: the sickness is only written again when it is too weak or too short")
+	void isCovered_strengthAndLength() {
+		PotionEffect has = mock(PotionEffect.class);
+		when(has.getAmplifier()).thenReturn(1);
+		when(has.getDuration()).thenReturn(180);
+
+		assertTrue(StatusEffectService.isCovered(has, 1, 200));
+		assertTrue(StatusEffectService.isCovered(has, 0, 150));
+		assertFalse(StatusEffectService.isCovered(has, 2, 150), "too weak");
+		assertFalse(StatusEffectService.isCovered(has, 1, 400), "too short");
+		assertFalse(StatusEffectService.isCovered(null, 0, 1));
 	}
 
 }

@@ -13,6 +13,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.combat.CombatEligibility;
 import org.luckyraven.bartizan.api.event.WeaponStatusApplyEvent;
@@ -24,7 +25,9 @@ import org.luckyraven.bartizan.api.weapon.dto.StatusData;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.effect.impl.ParticleHookEffect;
+import org.luckyraven.bartizan.raytrace.DirectHit;
 import org.luckyraven.bartizan.util.BartizanChatUtil;
+import org.luckyraven.bartizan.weapon.action.BiologicalAction;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.keystone.bean.BeanLifecycle;
 import org.luckyraven.keystone.timer.RepeatingTimer;
@@ -57,6 +60,9 @@ public class StatusEffectService implements BeanLifecycle {
 	 * still fires (just at this interval's granularity) instead of silently drifting past its exact multiple.
 	 */
 	private static final long TICK_INTERVAL = 10L;
+
+	/** The status clock and the server's ticks may drift this far apart before the sickness is written again. */
+	private static final int SICKNESS_SLACK_TICKS = 20;
 
 	private final JavaPlugin      plugin;
 	private final EffectRunner    effectRunner;
@@ -121,6 +127,8 @@ public class StatusEffectService implements BeanLifecycle {
 			status.setAppliedTick(now);
 		}
 
+		sicken(victim, status, now, true);
+
 		if (victim instanceof Player player) {
 			ensureBossBar(status, statusData, player, now);
 			updateBossBar(status, statusData, now);
@@ -152,7 +160,8 @@ public class StatusEffectService implements BeanLifecycle {
 			case EXTEND -> status.setExpiryTick(
 					status.getExpiryTick() + (long) statusData.getDurationPerLevel() * effectiveLevel);
 			case ESCALATE -> {
-				int escalated = Math.min(status.getLevel() + 1, statusData.getMaxLevel());
+				// a long charge counts too, not only the number of hits (BZ-EF-10)
+				int escalated = Math.min(Math.max(status.getLevel() + 1, effectiveLevel), statusData.getMaxLevel());
 				status.setLevel(escalated);
 				status.setExpiryTick(now + (long) statusData.getDurationPerLevel() * escalated);
 			}
@@ -161,6 +170,65 @@ public class StatusEffectService implements BeanLifecycle {
 				// stacking rules say an already-stacked victim gets no further mechanical change.
 			}
 		}
+	}
+
+	/**
+	 * Whoever has the bar is sick, for exactly as long as the bar runs (BZ-EF-08, BZ-EF-09): the effects of the current
+	 * level, however the victim got it. One long effect rather than many short ones, because poison and wither count
+	 * their hits by the time left. An instant effect is given once for each hit.
+	 */
+	private void sicken(LivingEntity victim, ActiveStatus status, long now, boolean newHit) {
+		int left = (int) (status.getExpiryTick() - now);
+		if (left <= 0) return;
+
+		for (PotionEffect effect : BiologicalAction.effectsAt(status.getWeapon().getBiologicalData(), status.getLevel())) {
+			if (effect.getType().isInstant()) {
+				if (newHit) victim.addPotionEffect(effect);
+				continue;
+			}
+
+			if (isCovered(victim.getPotionEffect(effect.getType()), effect.getAmplifier(), left)) continue;
+			victim.addPotionEffect(new PotionEffect(effect.getType(), left, effect.getAmplifier()));
+		}
+	}
+
+	/** Strong and long enough already? Writing it again would only shift the hits of poison and wither. */
+	static boolean isCovered(@Nullable PotionEffect has, int amplifier, int left) {
+		return has != null && has.getAmplifier() >= amplifier && has.getDuration() >= left - SICKNESS_SLACK_TICKS;
+	}
+
+	/** Takes what {@link #sicken} gave; something stronger is from somebody else and stays. */
+	private void recover(LivingEntity victim, ActiveStatus status) {
+		for (PotionEffect effect : BiologicalAction.effectsAt(status.getWeapon().getBiologicalData(), status.getLevel())) {
+			PotionEffect has = victim.getPotionEffect(effect.getType());
+			if (has != null && has.getAmplifier() <= effect.getAmplifier()) victim.removePotionEffect(effect.getType());
+		}
+	}
+
+	/** The victim leaves: bar away, everything else waits for them (BZ-EF-12). */
+	public void pause(UUID victim) {
+		ActiveStatus status = active.get(victim);
+		if (status == null || status.getAwaySince() >= 0) return;
+
+		status.setAwaySince(tickClock.getAsLong());
+		if (status.getBossBar() != null) status.getBossBar().removeAll();
+		status.setBossBar(null);
+	}
+
+	/** The victim is back: the status goes on where it stopped. */
+	public void resume(Player victim) {
+		ActiveStatus status = active.get(victim.getUniqueId());
+		if (status == null || status.getAwaySince() < 0) return;
+
+		long now  = tickClock.getAsLong();
+		long away = now - status.getAwaySince();
+		status.setAwaySince(-1);
+		status.setExpiryTick(status.getExpiryTick() + away);
+		status.setAppliedTick(status.getAppliedTick() + away);
+
+		StatusData statusData = status.getWeapon().getBiologicalData().getStatus();
+		ensureBossBar(status, statusData, victim, now);
+		updateBossBar(status, statusData, now);
 	}
 
 	public Optional<ActiveStatus> activeOn(UUID victim) {
@@ -209,6 +277,8 @@ public class StatusEffectService implements BeanLifecycle {
 		long now = tickClock.getAsLong();
 
 		for (ActiveStatus status : List.copyOf(active.values())) {
+			if (status.getAwaySince() >= 0) continue;
+
 			if (now >= status.getExpiryTick()) {
 				active.remove(status.getVictimId());
 				expire(status, Reason.EXPIRED);
@@ -223,6 +293,7 @@ public class StatusEffectService implements BeanLifecycle {
 			try {
 				StatusData statusData = status.getWeapon().getBiologicalData().getStatus();
 				updateBossBar(status, statusData, now);
+				sicken(victim, status, now, false);
 				spawnAmbientParticle(status, statusData, victim, now);
 				rollContagion(status, statusData, victim, now);
 			} catch (Exception exception) {
@@ -244,6 +315,7 @@ public class StatusEffectService implements BeanLifecycle {
 
 		Entity       entity = Bukkit.getEntity(status.getVictimId());
 		LivingEntity victim = entity instanceof LivingEntity living ? living : null;
+		if (victim != null && reason != Reason.DEATH) recover(victim, status);
 
 		// Resolved by entity, not Bukkit#getPlayer, so a mob shooter is found too; an offline shooter stays null.
 		Entity       shooterEntity = status.getShooterId() != null ? Bukkit.getEntity(status.getShooterId()) : null;
@@ -371,6 +443,11 @@ public class StatusEffectService implements BeanLifecycle {
 			if (!(nearby instanceof Player target)) continue;
 			if (active.containsKey(target.getUniqueId())) continue;
 			if (carrier.getLocation().distanceSquared(target.getLocation()) > radiusSq) continue;
+
+			if (DirectHit.isUntouchable(target) ||
+			    !DirectHit.ask(target, shooter, status.getWeapon().getName())) {
+				continue;
+			}
 
 			boolean applied = apply(target, shooter, status.getWeapon(), spreadLevel);
 
