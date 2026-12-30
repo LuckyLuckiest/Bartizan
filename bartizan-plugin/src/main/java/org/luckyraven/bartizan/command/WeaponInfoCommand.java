@@ -4,6 +4,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.api.weapon.reload.ReloadType;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.keystone.command.CommandMessages;
 import org.luckyraven.keystone.command.argument.Argument;
@@ -118,11 +119,16 @@ class WeaponInfoCommand extends SubArgument {
 		int armourHits = hits(gun, IRON_ARMOUR);
 		if (hits == 0 || armourHits == 0) return;
 
-		sender.sendMessage(BartizanMessages.WEAPON_TIME_TO_KILL.toString()
-		                                                       .replace("%hits%", String.valueOf(hits))
-		                                                       .replace("%time%", time(gun, hits))
-		                                                       .replace("%armour_hits%", String.valueOf(armourHits))
-		                                                       .replace("%armour_time%", time(gun, armourHits)));
+		// one hit takes no time; armour never needs fewer hits
+		BartizanMessages line = hits > 1 ? BartizanMessages.WEAPON_TIME_TO_KILL :
+		                        armourHits > 1 ? BartizanMessages.WEAPON_ONE_HIT_ARMOUR :
+		                        BartizanMessages.WEAPON_ONE_HIT;
+
+		sender.sendMessage(line.toString()
+		                       .replace("%hits%", String.valueOf(hits))
+		                       .replace("%time%", time(gun, hits))
+		                       .replace("%armour_hits%", String.valueOf(armourHits))
+		                       .replace("%armour_time%", time(gun, armourHits)));
 	}
 
 	private static String time(GunWeapon gun, int hits) {
@@ -144,14 +150,30 @@ class WeaponInfoCommand extends SubArgument {
 		return shot > 0 ? (int) Math.ceil(20 / shot - 1e-9) : 0;
 	}
 
-	/** From the first hit to the last one, with the pause the fire clock puts between bursts. */
+	/** From the first hit to the last one, with the pauses between bursts and the reloads. */
 	static double seconds(GunWeapon gun, int hits) {
 		int rounds = gun.roundsPerPull();
 		int last   = hits - 1;
 		// a burst of n rounds starts every n + 2 shots, see GunFireDispatcher
 		int shots = rounds > 1 ? last / rounds * (rounds + 2) + last % rounds : last;
 
-		return shots * gun.getStats().ticksPerShot() / 20;
+		return shots * gun.getStats().ticksPerShot() / 20 + reloads(gun, hits) * gun.getReloadSeconds();
+	}
+
+	/** Reloads until the last shot has its rounds: full ones, or single ones with {@code Reload_One_By_One}. */
+	private static int reloads(GunWeapon gun, int hits) {
+		AmmunitionData ammunition = gun.getAmmunitionData();
+		ReloadData     reload     = gun.getReloadData();
+		int            magazine   = gun.getMagazineSize();
+		if (ammunition == null || reload == null || magazine <= 0) return 0;
+
+		int perShot = Math.max(1, gun.getProjectileData().getConsumed());
+		int missing = (hits - (magazine + perShot - 1) / perShot) * perShot;
+		if (missing <= 0) return 0;
+
+		int gain = Math.max(1, reload.getType() == ReloadType.INSTANT
+		                       ? Math.min(ammunition.getRestore(), magazine) : ammunition.getRestore());
+		return (missing + gain - 1) / gain;
 	}
 
 	private String buildInfo(Weapon weapon) {

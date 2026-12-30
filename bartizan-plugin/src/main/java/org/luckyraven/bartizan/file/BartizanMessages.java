@@ -35,6 +35,8 @@ public enum BartizanMessages {
 	WEAPON_STAT_LINE("Commands.Weapon.Stat_Line", Type.OTHER),
 	WEAPON_FROM_CLASS("Commands.Weapon.From_Class", Type.OTHER),
 	WEAPON_TIME_TO_KILL("Commands.Weapon.Time_To_Kill", Type.OTHER),
+	WEAPON_ONE_HIT("Commands.Weapon.One_Hit", Type.OTHER),
+	WEAPON_ONE_HIT_ARMOUR("Commands.Weapon.One_Hit_Armour", Type.OTHER),
 	RELOAD_MORE_PROBLEMS("Commands.Reload.More_Problems", Type.OTHER),
 	TRACKING_RANGE("Console.Tracking_Range", Type.OTHER),
 	SKIN_APPLIED("Commands.Weapon.Skin_Applied", Type.COMMAND),

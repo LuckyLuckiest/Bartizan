@@ -16,6 +16,8 @@ Commands:
       Stat_Line: "&7%name%&8: &b%value%"
       From_Class: " &8(from the class %class%)"
       Time_To_Kill: "&7Kills in %hits% body hits, %time% s. Iron armour: %armour_hits% hits, %armour_time% s."
+      One_Hit: "&7Kills with 1 body hit."
+      One_Hit_Armour: "&7Kills with 1 body hit. Iron armour: %armour_hits% hits, %armour_time% s."
       Skin_Applied: "&7Applied skin &b%skin% &7to your held weapon."
    Ammo:
       Received: "You received &8(&7%amount%&8) &e%ammo% &7ammunition."

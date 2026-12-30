@@ -18,6 +18,7 @@ import org.luckyraven.keystone.persistence.FileHandler;
 import org.luckyraven.keystone.persistence.config.ConfigIssue;
 import org.luckyraven.keystone.persistence.config.ConfigNode;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
+import org.luckyraven.keystone.persistence.config.SourceLocation;
 import org.luckyraven.keystone.persistence.config.FileHandlerReader;
 import org.luckyraven.keystone.persistence.config.MappingNode;
 import org.luckyraven.keystone.persistence.config.NodeReader;
@@ -234,12 +235,22 @@ public class WeaponAddon {
 			// never registered - release its BZ-EV-18 Material claim, or a later weapon on the same Material warns
 			// about a collision with a weapon that never loaded
 			reloadCooldownMaterials.remove(weapon.getMaterial(), weapon.getName());
-			String errors = fatalIssues.stream().map(ConfigIssue::render).collect(Collectors.joining("; "));
-			throw new InvalidConfigurationException("weapon '" + fileName + "' has configuration errors: " + errors);
+			// this text reaches the chat of /bartizan reload; the console has the full lines from the report above
+			throw new InvalidConfigurationException(
+					fatalIssues.stream().map(WeaponAddon::chatLine).collect(Collectors.joining("; ")));
 		}
 
 		weapons.put(fileName, weapon);
 		return report;
+	}
+
+	/** "rifle.yml line 18 at Stats.Damage | ...", without the column and the code of the console line. */
+	public static String chatLine(ConfigIssue issue) {
+		SourceLocation at    = issue.at();
+		String         where = at == null ? "" : at.file().getFileName() + " line " + at.line();
+		String         path  = issue.path() == null || issue.path().isEmpty() ? "" : " at " + issue.path();
+
+		return where + path + " | " + issue.message();
 	}
 
 	/**

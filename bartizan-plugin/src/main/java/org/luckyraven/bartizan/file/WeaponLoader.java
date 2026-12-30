@@ -6,6 +6,8 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.keystone.persistence.FileManager;
 import org.luckyraven.keystone.persistence.FolderLoader;
+import org.luckyraven.keystone.persistence.config.ConfigIssue;
+import org.luckyraven.keystone.persistence.config.ConfigReport;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.jetbrains.annotations.Nullable;
@@ -80,10 +82,18 @@ public class WeaponLoader extends FolderLoader {
 
 		problems.clear();
 		this.load(true, fileHandler -> {
+			// a file with a writing mistake reads as empty; say the mistake, not what seems to be missing
+			ConfigReport parsed = fileHandler.getParseReport();
+			if (parsed != null && parsed.hasErrors()) {
+				parsed.issues().forEach(issue -> problems.add(WeaponAddon.chatLine(issue)));
+				log.error("There was a problem loading the weapon: {}", parsed.issues().get(0).render());
+				return;
+			}
+
 			try {
 				weaponAddon.registerWeapon(ammunitionManager, fileHandler)
 				           .issues()
-				           .forEach(issue -> problems.add(issue.render()));
+				           .forEach(issue -> problems.add(WeaponAddon.chatLine(issue)));
 			} catch (RuntimeException exception) {
 				problems.add(fileHandler.getName() + ".yml could not be loaded: " + exception.getMessage());
 				throw exception;
