@@ -15,6 +15,7 @@ import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.api.weapon.dto.SoundData;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 import org.luckyraven.keystone.persistence.FileHandler;
 import org.luckyraven.keystone.persistence.FileManager;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
@@ -32,6 +33,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -93,6 +95,12 @@ class WeaponAddonTest {
 				boolean anyEffectsWarning = report.issues().stream().anyMatch(
 						issue -> issue.severity() == Severity.WARNING && issue.code().startsWith("effects."));
 				assertFalse(anyEffectsWarning, weaponFile.getName() + " produced effects.* warnings:\n" + issues);
+				if (weaponAddon.getWeapon(weaponFile.getName().replace(".yml", "")) instanceof GunWeapon) {
+					// the 1.16.5 API of the tests has no spyglass and no copper pickaxe
+					Set<String> oldVersion = Set.of("weapon.unknown_material", "scope.spyglass_unsupported_version");
+					assertTrue(report.issues().stream().allMatch(issue -> oldVersion.contains(issue.code())),
+					           "a gun file we ship has nothing to complain about: " + issues);
+				}
 
 				String key    = weaponFile.getName().replaceFirst("\\.yml$", "").toLowerCase();
 				Weapon weapon = weaponAddon.getWeapon(key);
@@ -442,6 +450,54 @@ class WeaponAddonTest {
 				() -> weaponAddon.registerWeapon(ammunitionManager, handler));
 		assertTrue(exception.getMessage().contains("Material"),
 		           "exception message should mention the missing key: " + exception.getMessage());
+	}
+
+	private static final String TEN_LINES = """
+			Class: Rifle
+			Information:
+			   Name: "&7Ten"
+			   Material: STICK
+			Stats:
+			   Damage: 4
+			   Magazine: 20
+			Ammunition:
+			   Ammo_Type: none
+			""";
+
+	@Test
+	@DisplayName("a gun file of ten lines is a whole gun: the class gives everything else, and it is not used up by a shot")
+	void registerWeapon_tenLines_isAWholeGun() throws Exception {
+		WeaponAddon  weaponAddon = new WeaponAddon(null);
+		ConfigReport report      = weaponAddon.registerWeapon(new AmmunitionManager(),
+				new FileHandler(PluginMocks.plugin(tempDir), writeWeaponFile("ten.yml", TEN_LINES)));
+
+		GunWeapon ten = (GunWeapon) weaponAddon.getWeapon("ten");
+		assertEquals(List.of(), report.issues());
+		assertEquals(4, ten.getStats().get(GunStat.DAMAGE));
+		assertEquals(20, ten.getMagazineSize());
+		assertEquals(700, ten.getStats().get(GunStat.FIRE_RATE), "from the class");
+		assertEquals(-1, ten.getDurabilityData().getConsumeOnTime(), "0 took the gun away after its first shot");
+	}
+
+	@Test
+	@DisplayName("a wrong number names the line and what is used instead, and never stops the gun")
+	void registerWeapon_wrongNumbers_useTheClass() throws Exception {
+		WeaponAddon  weaponAddon = new WeaponAddon(null);
+		ConfigReport report      = weaponAddon.registerWeapon(new AmmunitionManager(),
+				new FileHandler(PluginMocks.plugin(tempDir), writeWeaponFile("wrong.yml", TEN_LINES
+						.replace("Damage: 4", "Damage: three\n   Fire_Rate: 1500\n   Full_Damage_To: 80\n   Range: 60")
+						.replace("Magazine: 20", "Magasine: 20"))));
+
+		String issues = report.issues().stream().map(ConfigIssue::render).collect(Collectors.joining("\n"));
+		assertTrue(issues.contains("\"three\" is not a number. Using 3 from the class Rifle."), issues);
+		assertTrue(issues.contains("1500 is too high, the most is 1200. Using 1200."), issues);
+		assertTrue(issues.contains("80 is beyond the Range of 60. The damage never falls."), issues);
+		assertTrue(issues.contains("Magasine"), issues);
+		assertEquals(4, report.issues().size(), issues);
+
+		GunWeapon gun = (GunWeapon) weaponAddon.getWeapon("wrong");
+		assertEquals(3, gun.getStats().get(GunStat.DAMAGE));
+		assertEquals(1200, gun.getStats().get(GunStat.FIRE_RATE));
 	}
 
 	/** BZ-CF-06: a typing mistake loaded as some gun, or as a feather. Now the file is not loaded and says why. */

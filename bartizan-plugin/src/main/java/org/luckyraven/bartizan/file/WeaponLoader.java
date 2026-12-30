@@ -11,8 +11,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,6 +25,7 @@ import java.util.zip.ZipEntry;
 @CustomLog
 public class WeaponLoader extends FolderLoader {
 
+	private final Bartizan          bartizan;
 	private final FileManager       fileManager;
 	private final WeaponAddon       weaponAddon;
 	private final AmmunitionManager ammunitionManager;
@@ -31,6 +35,7 @@ public class WeaponLoader extends FolderLoader {
 	                    WeaponAddon weaponAddon,
 	                    AmmunitionManager ammunitionManager) {
 		super(bartizan, "weapon", fileManager);
+		this.bartizan          = bartizan;
 		this.fileManager       = fileManager;
 		this.weaponAddon       = weaponAddon;
 		this.ammunitionManager = ammunitionManager;
@@ -67,6 +72,8 @@ public class WeaponLoader extends FolderLoader {
 
 	@Override
 	public void initialize() {
+		new DeliveredFiles(bartizan.getDataFolder().toPath(), WeaponLoader::shipped).deliver("weapon", shippedFiles());
+
 		this.load(true, fileHandler -> {
 			try {
 				weaponAddon.registerWeapon(ammunitionManager, fileHandler);
@@ -74,6 +81,23 @@ public class WeaponLoader extends FolderLoader {
 				log.error("There was a problem loading the weapon: {}", exception.getMessage());
 			}
 		}, fileManager);
+	}
+
+	/** Every weapon file in our jar, so the list can never drift from what we ship. */
+	private static List<String> shippedFiles() {
+		CodeSource source = WeaponLoader.class.getProtectionDomain().getCodeSource();
+		return bundledWeaponNames(source == null ? null : source.getLocation()).stream()
+		                                                                       .map(name -> name + ".yml")
+		                                                                       .toList();
+	}
+
+	@Nullable
+	private static String shipped(String name) {
+		try (InputStream in = WeaponLoader.class.getResourceAsStream("/" + name)) {
+			return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		} catch (IOException exception) {
+			return null;
+		}
 	}
 
 	/**

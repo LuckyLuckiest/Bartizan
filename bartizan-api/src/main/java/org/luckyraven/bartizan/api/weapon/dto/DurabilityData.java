@@ -11,7 +11,8 @@ import org.luckyraven.keystone.exception.PluginException;
 public class DurabilityData implements Cloneable {
 
 	private short onShot;
-	private int   consumeOnTime;
+	/** Ticks after the first shot until the weapon is used up, -1 = never. */
+	private int   consumeOnTime = -1;
 
 	@Override
 	public DurabilityData clone() {
