@@ -51,7 +51,7 @@ public final class DeliveredFiles {
 
 			for (String name : names) {
 				try {
-					deliver(folder + "/" + name, list);
+					deliver(folder.isEmpty() ? name : folder + "/" + name, list);
 				} catch (IOException exception) {
 					log.warn("{} could not be updated: {}", name, exception.getMessage());
 				}

@@ -101,6 +101,7 @@ public class WeaponSelectiveFireChangeListener implements Listener {
 
 		weapon.updateWeaponData(itemBuilder, player);
 		weapon.updateWeapon(player, itemBuilder, player.getInventory().getHeldItemSlot());
+		effectRunner.getSounds().modeChanged(weapon, player);
 
 		ActionBarManager.send(player, "&6Selective Fire > &e" +
 		                              ChatUtil.capitalize(weapon.getCurrentSelectiveFire().name().toLowerCase()));

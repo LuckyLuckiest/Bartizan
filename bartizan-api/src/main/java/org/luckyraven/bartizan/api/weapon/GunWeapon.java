@@ -132,7 +132,7 @@ public class GunWeapon extends Weapon {
 	@Override
 	public GunWeapon clone() {
 		// super.clone() (Weapon.clone()) performs Object.clone() + initClone(),
-		// covering tags, durabilityData, soundData, reloadActionBarData,
+		// covering tags, durabilityData, sounds, reloadActionBarData,
 		// modifiersData, recoilData, scopeData, spreadData,
 		// recoil/spread managers, durabilityCalculator, currentMagCapacity, and reload.
 		GunWeapon copy = (GunWeapon) super.clone();

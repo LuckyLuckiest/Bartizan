@@ -55,6 +55,13 @@ public class WeaponReloadListener implements Listener {
 	public void onReloadStage(WeaponReloadStageEvent event) {
 		EffectContext ctx = EffectContext.builder().weapon(event.getWeapon()).source(event.getPlayer()).build();
 		effectRunner.run(event.getWeapon(), EffectHook.ON_RELOAD_STAGE, ctx);
+
+		// a magazine goes in at stage 1; round by round, every stage after the first ends with a round in the gun
+		boolean oneByOne = event.getWeapon().getReloadData() != null &&
+		                   event.getWeapon().getReloadData().getType() == ReloadType.NUMBERED;
+		if (oneByOne ? event.getStageIndex() > 1 : event.getStageIndex() == 1) {
+			effectRunner.getSounds().inserted(event.getWeapon(), event.getPlayer());
+		}
 	}
 
 	@EventHandler

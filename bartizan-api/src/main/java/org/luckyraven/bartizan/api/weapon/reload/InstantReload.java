@@ -5,7 +5,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.luckyraven.keystone.item.ItemBuilder;
-import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.bartizan.api.combat.CombatEligibility;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.luckyraven.bartizan.api.weapon.Weapon;
@@ -107,11 +106,6 @@ public class InstantReload extends Reload {
 				if (player != null && (player.isDead() || !CombatEligibility.resolve().canBeHit(player))) {
 					stopReloading();
 					return;
-				}
-
-				if (player != null) {
-					// Per-shell mid sound intentionally stays direct here — no On_Reload_Mid hook in v1.
-					SoundEffect.playSounds(player, getWeapon().getSoundData().getReloadCustomMid(), null);
 				}
 
 				enterStage(1, 3);

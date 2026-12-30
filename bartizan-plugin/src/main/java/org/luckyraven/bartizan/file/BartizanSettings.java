@@ -77,6 +77,10 @@ public class BartizanSettings implements FileInitializer {
 	 */
 	private static @Getter boolean exactReleaseDetection = true;
 
+	/** {@code Sounds.Pack_Check: any_pack}: the gun sounds are in the resource pack of another plugin. */
+	@Getter
+	private static boolean anyPackHasSounds;
+
 	private final FileHandler fileHandler;
 
 	public BartizanSettings(FileManager fileManager) {
@@ -192,6 +196,9 @@ public class BartizanSettings implements FileInitializer {
 		exactReleaseDetection = bool(section(section(root, "Weapons", report), "Trigger", report),
 		                             "Exact_Release_Detection", true);
 		TriggerRelease.configure(exactReleaseDetection);
+
+		NodeReader sounds = section(root, "Sounds", report);
+		anyPackHasSounds = sounds != null && "any_pack".equalsIgnoreCase(sounds.get("Pack_Check").asString().orNull());
 
 		if (!report.isEmpty()) report.log(log);
 	}

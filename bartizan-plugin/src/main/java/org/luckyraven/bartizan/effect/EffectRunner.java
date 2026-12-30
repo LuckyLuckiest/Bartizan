@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.effect;
 
 import lombok.CustomLog;
+import lombok.Getter;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
@@ -33,16 +34,19 @@ public class EffectRunner implements BeanLifecycle {
 			"push", "camera_shake", "ignite", "cooldown", "firework", "lightning");
 
 	private final Map<String, Effect> registry;
+	@Getter
+	private final GunSounds           sounds;
 
-	public EffectRunner(JavaPlugin plugin) {
-		this(buildRegistry(plugin));
+	public EffectRunner(JavaPlugin plugin, GunSounds sounds) {
+		this(buildRegistry(plugin), sounds);
 	}
 
 	/**
 	 * Test-only seam: run with a hand-built registry instead of the real 15 hook effects.
 	 */
-	EffectRunner(Map<String, Effect> registry) {
+	EffectRunner(Map<String, Effect> registry, GunSounds sounds) {
 		this.registry = registry;
+		this.sounds   = sounds;
 	}
 
 	private static Map<String, Effect> buildRegistry(JavaPlugin plugin) {
@@ -72,6 +76,10 @@ public class EffectRunner implements BeanLifecycle {
 	public void run(Weapon weapon, EffectHook hook, EffectContext ctx) {
 		List<EffectSpec> specs = weapon.getEffects().forHook(hook);
 		if (specs.isEmpty()) specs = BartizanSettings.getDefaultEffects().forHook(hook);
+		// a sound in the effects of this weapon stands for its own sound of this moment
+		if (specs.stream().noneMatch(spec -> spec.type().toLowerCase(Locale.ROOT).endsWith("sound"))) {
+			sounds.onHook(weapon, hook, ctx);
+		}
 		runSpecs(specs, hook, weapon.getName(), ctx);
 	}
 

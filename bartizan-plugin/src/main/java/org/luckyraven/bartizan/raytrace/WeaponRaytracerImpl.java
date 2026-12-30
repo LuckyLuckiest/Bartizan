@@ -28,8 +28,7 @@ import org.luckyraven.bartizan.util.InteractionEntity;
 import org.luckyraven.bartizan.weapon.DamageRules;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.DamageData;
-import org.luckyraven.bartizan.api.weapon.dto.SoundData;
-import org.luckyraven.keystone.sound.SoundEffect;
+import org.luckyraven.bartizan.api.weapon.sound.SoundSheet;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent.DamageKind;
 import org.luckyraven.bartizan.api.event.WeaponRayTargetHitEvent;
@@ -858,21 +857,12 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 * {@code Shoot.Sound.Flyby_*}: plays the fly-by sound to every online player in the shooter's world (except the
 	 * shooter) whose eye location comes within {@code Flyby_Range} of the ray's path — the polyline formed by the
 	 * raytrace origin followed by {@link RaytraceContext#getTracerSegments()}.
-	 * <p>
-	 * // ponytail: a ray that hits any entity skips flyby for the whole ray rather than excluding just the struck
-	 * player — the ray's entity hit isn't attributable to one player here without listening for
-	 * WeaponRaytraceImpactEvent; a penetrating shot that also grazes a second, unhit player is rare enough not to
-	 * warrant that. Revisit if that's ever reported as wrong in practice.
 	 */
 	private void playFlybySounds(RaytraceContext ctx) {
-		if (ctx.isHitEntity()) return;
 		if (!ctx.getRequest().isPlayFlyby()) return;
 
-		SoundData sounds = ctx.getRequest().getWeapon().getSoundData();
-		if (sounds == null || sounds.getFlybyRange() <= 0) return;
-
-		SoundEffect sound = sounds.getFlybyCustom() != null ? sounds.getFlybyCustom() : sounds.getFlybyDefault();
-		if (sound == null) return;
+		SoundSheet sounds = ctx.getRequest().getWeapon().getSounds();
+		if (sounds == null || sounds.getPassBlocks() <= 0) return;
 
 		List<Location> segments = ctx.getTracerSegments();
 		if (segments.isEmpty()) return;
@@ -881,7 +871,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		World    world      = originLoc.getWorld();
 		if (world == null) return;
 
-		double range = sounds.getFlybyRange();
+		double range = sounds.getPassBlocks();
 
 		// Budget: skip players farther than range + the furthest point on the polyline from the origin before
 		// doing exact segment math. The furthest point is not necessarily the longest single leg — on a
@@ -897,13 +887,14 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		LivingEntity shooter        = ctx.getRequest().getShooter();
 
 		for (Player player : world.getPlayers()) {
-			if (player.equals(shooter)) continue;
+			if (player.equals(shooter) || ctx.isStruck(player)) continue;
 
 			Vector eye = player.getEyeLocation().toVector();
 			if (eye.distance(origin) > prefilterRadius) continue;
 
-			if (distanceToPolyline(eye, origin, segmentVectors) <= range) {
-				sound.playSound(player);
+			Vector nearest = nearestOnPolyline(eye, origin, segmentVectors);
+			if (eye.distance(nearest) <= range) {
+				effectRunner.getSounds().passed(ctx.getRequest().getWeapon(), player, nearest.toLocation(world), shooter);
 			}
 		}
 	}
@@ -914,28 +905,33 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 * {@code WeaponRaytracerFlybyMathTest}.
 	 */
 	static double distanceToPolyline(Vector point, Vector origin, List<Vector> segments) {
-		double closest = Double.MAX_VALUE;
-		Vector previous = origin;
+		return point.distance(nearestOnPolyline(point, origin, segments));
+	}
+
+	static Vector nearestOnPolyline(Vector point, Vector origin, List<Vector> segments) {
+		Vector nearest = origin, previous = origin;
 		for (Vector segment : segments) {
-			closest = Math.min(closest, pointToSegmentDistance(point, previous, segment));
+			Vector here = nearestOnSegment(point, previous, segment);
+			if (point.distanceSquared(here) < point.distanceSquared(nearest)) nearest = here;
 			previous = segment;
 		}
-		return closest;
+		return nearest;
 	}
 
 	/**
 	 * Shortest distance from {@code point} to the segment {@code [a, b]}.
 	 */
 	static double pointToSegmentDistance(Vector point, Vector a, Vector b) {
+		return point.distance(nearestOnSegment(point, a, b));
+	}
+
+	static Vector nearestOnSegment(Vector point, Vector a, Vector b) {
 		Vector ab            = b.clone().subtract(a);
 		double lengthSquared = ab.lengthSquared();
-		if (lengthSquared < 1e-9) return point.distance(a);
+		if (lengthSquared < 1e-9) return a.clone();
 
 		double t = point.clone().subtract(a).dot(ab) / lengthSquared;
-		t = Math.max(0.0, Math.min(1.0, t));
-
-		Vector closest = a.clone().add(ab.multiply(t));
-		return point.distance(closest);
+		return a.clone().add(ab.multiply(Math.max(0, Math.min(1, t))));
 	}
 
 	/**

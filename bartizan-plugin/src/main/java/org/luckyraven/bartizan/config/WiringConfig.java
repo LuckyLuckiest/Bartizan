@@ -15,6 +15,7 @@ import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
 import org.luckyraven.bartizan.bootstrap.DefaultListenerService;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.sound.GunSounds;
 import org.luckyraven.bartizan.file.BartizanSettings;
 import org.luckyraven.bartizan.file.WeaponBlockRegenerationSettings;
 import org.luckyraven.bartizan.fire.PluginFireRegistry;
@@ -89,7 +90,7 @@ public final class WiringConfig {
 	 */
 	@Bean
 	public EffectRunner effectRunner(BartizanSettings settings) {
-		return new EffectRunner(bartizan);
+		return new EffectRunner(bartizan, GunSounds.start(bartizan));
 	}
 
 	/**
