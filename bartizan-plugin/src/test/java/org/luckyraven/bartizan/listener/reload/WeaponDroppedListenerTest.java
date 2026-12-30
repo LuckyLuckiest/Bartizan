@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -93,7 +94,7 @@ class WeaponDroppedListenerTest {
 		// constructing it registers it as WeaponInteract.get()'s target, as in the real bean graph
 		WeaponInteract interact = new WeaponInteract(mock(JavaPlugin.class), mock(WeaponService.class),
 				mock(WeaponRaytracer.class), mock(PluginFireRegistry.class), CombatEligibility.DEFAULT,
-				mock(EffectRunner.class), mock(BlockDamageManager.class), mock(StatusEffectService.class),
+				mock(EffectRunner.class, RETURNS_DEEP_STUBS), mock(BlockDamageManager.class), mock(StatusEffectService.class),
 				mock(SpyglassScopeTask.class));
 
 		Player player = mock(Player.class);

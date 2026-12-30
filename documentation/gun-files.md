@@ -169,8 +169,9 @@ A moment is one thing that happens: a shot, a reload step, an empty click. The k
 
 | Moment | When | Who hears it |
 |---|---|---|
-| `Shot` | The gun fires | The shooter (the bang and the metal), other players close by |
-| `Middle` | A shot further away | Other players, 32 to 80 blocks |
+| `Shot` | The gun fires | The shooter and other players up to 32 blocks away |
+| `Action` | The metal of the gun after a shot: slide, bolt or pump | Only you |
+| `Middle` | A shot further away | Other players, 32 to 80 blocks. A weapon without `Middle` and `Far` uses `Shot` at every distance |
 | `Far` | A shot far away | Other players, 80 blocks to `Heard_Blocks` |
 | `Tail` | Echo when the firing stops | Players 0 to 80 blocks away. Rifles, machine gun, shotguns, snipers |
 | `Pass` | A bullet flies past you | Each player it passes, from the side it passed |
@@ -180,7 +181,7 @@ A moment is one thing that happens: a shot, a reload step, an empty click. The k
 | `Head` | A headshot | Only you |
 | `Armor_Break` | A hit breaks armour | You and the victim |
 | `Kill` | You kill somebody | Only you |
-| `Empty` | You press the trigger with no round | Only you |
+| `Empty` | You press the trigger with no round, or the weapon is worn out | Only you |
 | `Low_Ammo` | The last quarter of the magazine, at most the last 10 rounds | Only you |
 | `Last_Round` | The last round | Only you |
 | `Reload_Start` | Reload begins | You, and players 12 blocks away |
@@ -194,7 +195,7 @@ A moment is one thing that happens: a shot, a reload step, an empty click. The k
 Beside the moments there are three numbers, all in blocks:
 
 - `Heard_Blocks`: how far the shot is heard. It is not the range of the bullet.
-- `Pass_Blocks`: how far from the bullet a player hears the passing snap.
+- `Pass_Blocks`: how far from the bullet a player hears the passing snap. 0 means no snap, as for knives and beams.
 - `Explode_Heard_Blocks`: how far an explosion is heard.
 
 ### One layer
@@ -203,12 +204,12 @@ A moment has one or more layers. Each layer is a free name with these keys:
 
 | Key | What it does | Default |
 |---|---|---|
-| `Sound` | The Minecraft sound name (`ENTITY_FIREWORK_ROCKET_BLAST`, the `ENTITY_`, `BLOCK_` and `ITEM_` prefixes may be left out) or a resource pack name | Needed |
+| `Sound` | The full Minecraft sound name, for example `ENTITY_FIREWORK_ROCKET_BLAST`. In the layer `Pack`, and only there: the name of the sound in the resource pack | Needed |
 | `Volume` | 0 to 1 | 1.0 |
 | `Pitch` | 0.5 to 2.0 | 1.0 |
 | `After` | Ticks to wait before this layer plays | 0 |
 
-`Sound: none` removes a layer. A gun has at most 4 layers for one moment, not counting `Pack`.
+`Sound: none` removes a layer, and `Hit: none` a whole moment. A gun has at most 4 layers for one moment, not counting `Pack`.
 
 ```yaml
 Sound:
@@ -258,7 +259,7 @@ Sound:
 ### How far a gun is heard
 
 A shot takes time to reach the ear: one tick (1/20 second) for every 10 blocks. Bullets hit at once, so you
-hear the snap of a bullet before the gun. Your own sounds, hits, kills and reloads are never delayed.
+hear the snap of a bullet before the gun. The distance never delays your own sounds. Only the `After` of a layer does.
 
 | Blocks | Delay |
 |---|---|
@@ -272,10 +273,10 @@ The 10 blocks per tick is a fixed number in the code, not a setting. It is a gue
 
 Loudness falls in a straight line from full at the shooter to 20 percent at the edge of `Heard_Blocks`,
 then there is no sound. The sound comes from a point 3 blocks from the listener's head, in the direction of the
-shooter. All gun sounds follow the player's own "Players" slider.
+shooter. A shooter closer than that is heard where they stand. All gun sounds follow the player's own "Players" slider.
 
 Typical `Heard_Blocks` values: pistol, revolver and flare gun 96; MP5 and shotguns 112; rifles and rocket
-launcher 160; minigun and explosions 192; snipers 256; a gun with a silencer 8.
+launcher 160; minigun and explosions 192; snipers 256.
 
 The police hear guns by their own numbers in `cops.yml`, not by `Heard_Blocks`.
 
@@ -309,7 +310,8 @@ Sounds:
   the gun sounds into another plugin's pack.
 
 The shipped `Default_Effects` in `settings.yml` no longer have the sound entries of `On_Critical` and `On_Explode`,
-so those sounds do not play twice. Sounds now come from the `Sound:` block.
+because a sound there replaces the one of the `Sound:` block. An old `settings.yml` still has them; Bartizan leaves
+them out as long as nobody changed them.
 
 ## The seven classes
 

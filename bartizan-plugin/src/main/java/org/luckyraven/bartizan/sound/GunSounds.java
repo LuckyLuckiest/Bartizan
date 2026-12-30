@@ -81,11 +81,21 @@ public final class GunSounds {
 		           .ifPresent(sound -> listener.playSound(from, sound, SoundCategory.PLAYERS, volume, pitch));
 	}
 
-	/** What a weapon does, as the effects see it. */
-	public void onHook(Weapon weapon, EffectHook hook, EffectContext ctx) {
+	/**
+	 * What a weapon does, as the effects see it.
+	 *
+	 * @param replaced a sound in the effects of the weapon stands for the sounds of this moment
+	 */
+	public void onHook(Weapon weapon, EffectHook hook, EffectContext ctx, boolean replaced) {
 		SoundSheet   sheet  = weapon.getSounds();
 		LivingEntity source = ctx.getSource();
-		if (sheet == null || source == null) return;
+		if (source == null) return;
+
+		// the bolt of the last shot does not sound into this one, nor out of a gun that is away
+		if (hook == EffectHook.ON_SHOOT || hook == EffectHook.ON_HOLSTER || hook == EffectHook.ON_RELOAD_CANCEL) {
+			handsFree(source);
+		}
+		if (sheet == null || replaced) return;
 
 		switch (hook) {
 			case ON_SHOOT -> shot(weapon, sheet, source);
@@ -101,7 +111,6 @@ public final class GunSounds {
 			case ON_EMPTY -> own(sheet, SoundMoment.EMPTY, source, false);
 			case ON_RELOAD_START -> reload(sheet, SoundMoment.RELOAD_START, source);
 			case ON_RELOAD_END -> reload(sheet, SoundMoment.RELOAD_END, source);
-			case ON_RELOAD_CANCEL, ON_HOLSTER -> handsFree(source);
 			case ON_SCOPE_IN -> own(sheet, SoundMoment.AIM_IN, source, true);
 			case ON_SCOPE_OUT -> own(sheet, SoundMoment.AIM_OUT, source, true);
 			case ON_EQUIP -> own(sheet, SoundMoment.EQUIP, source, true);
@@ -169,15 +178,14 @@ public final class GunSounds {
 		long     now     = ServerTick.now();
 		if (world == null) return;
 
-		// the bolt of the last shot does not sound into this one
-		handsFree(source);
 		boolean distant = now - shooter.distant >= DISTANT_TICKS;
 		if (distant) shooter.distant = now;
 		shooter.sheet  = sheet;
 		shooter.from   = from;
 		shooter.echoAt = sheet.layers(SoundMoment.TAIL).isEmpty() ? -1 : now + ECHO_TICKS;
 
-		double heard = sheet.getHeardBlocks();
+		double  heard   = sheet.getHeardBlocks();
+		boolean oneBang = !has(sheet, SoundMoment.MIDDLE) && !has(sheet, SoundMoment.FAR);
 		for (Player listener : world.getPlayers()) {
 			if (listener.equals(source)) {
 				float pitch = random();
@@ -188,8 +196,8 @@ public final class GunSounds {
 			}
 			double distance = listener.getEyeLocation().distance(from);
 			if (distance > heard) continue;
-			SoundMoment moment = distance <= NEAR ? SoundMoment.SHOT : distance <= MIDDLE ? SoundMoment.MIDDLE : SoundMoment.FAR;
-			if (moment != SoundMoment.SHOT && !distant) continue;
+			SoundMoment moment = distance <= NEAR || oneBang ? SoundMoment.SHOT : distance <= MIDDLE ? SoundMoment.MIDDLE : SoundMoment.FAR;
+			if (distance > NEAR && !distant) continue;
 			play(sheet, moment, listener, from, loudness(distance, heard), random(), delay(distance),
 			     moment == SoundMoment.SHOT ? LIMIT_NEAR : moment == SoundMoment.MIDDLE ? LIMIT_MIDDLE : LIMIT_FAR, source,
 			     false);
@@ -300,6 +308,10 @@ public final class GunSounds {
 		shooter.source  = source;
 		shooter.lastUse = ServerTick.now();
 		return shooter;
+	}
+
+	private static boolean has(SoundSheet sheet, SoundMoment moment) {
+		return !sheet.layers(moment).isEmpty() || sheet.pack(moment) != null;
 	}
 
 	private static int delay(double distance) {

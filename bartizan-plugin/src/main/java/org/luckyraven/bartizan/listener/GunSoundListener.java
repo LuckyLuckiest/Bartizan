@@ -26,27 +26,22 @@ public class GunSoundListener implements Listener {
 
 	private final EffectRunner effectRunner;
 
-	// the hit that is being dealt right now
-	private Weapon weapon;
-	private Player shooter;
-	private UUID   victim;
-	private long   tick;
+	// whose armour broke last; the event of our hit comes after it
+	private UUID victim;
+	private long tick;
 
 	@EventHandler(priority = EventPriority.MONITOR)
 	public void onHit(WeaponEntityDamageEvent event) {
-		weapon  = event.getWeapon();
-		shooter = event.getShooter();
-		victim  = event.getEntity().getUniqueId();
-		tick    = ServerTick.now();
+		if (tick != ServerTick.now() || !(event.getEntity() instanceof Player hit) || !hit.getUniqueId().equals(victim)) return;
+		victim = null;
+		effectRunner.getSounds().armorBroke(event.getWeapon(), event.getShooter(), hit);
 	}
 
 	@EventHandler
 	public void onArmorBreak(PlayerItemBreakEvent event) {
-		Player player = event.getPlayer();
-		if (weapon == null || tick != ServerTick.now() || !player.getUniqueId().equals(victim)) return;
-		if (event.getBrokenItem().getType().name().matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS)")) {
-			effectRunner.getSounds().armorBroke(weapon, shooter, player);
-		}
+		if (!event.getBrokenItem().getType().name().matches(".*_(HELMET|CHESTPLATE|LEGGINGS|BOOTS)")) return;
+		victim = event.getPlayer().getUniqueId();
+		tick   = ServerTick.now();
 	}
 
 	@EventHandler

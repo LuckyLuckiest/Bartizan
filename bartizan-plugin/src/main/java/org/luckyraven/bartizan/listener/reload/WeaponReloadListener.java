@@ -16,12 +16,15 @@ import org.luckyraven.bartizan.api.weapon.reload.ReloadType;
 import org.luckyraven.bartizan.api.weapon.dto.HudData;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.luckyraven.bartizan.weapon.WeaponService;
 import org.luckyraven.bartizan.api.event.WeaponReloadCompleteEvent;
 import org.luckyraven.bartizan.api.event.WeaponReloadStageEvent;
 import org.luckyraven.bartizan.api.event.WeaponReloadStartEvent;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -32,7 +35,8 @@ public class WeaponReloadListener implements Listener {
 
 	private final WeaponService weaponService;
 	private final EffectRunner  effectRunner;
-	private final Set<UUID>     reloadingPlayers = new HashSet<>();
+	private final Set<UUID>       reloadingPlayers = new HashSet<>();
+	private final Map<UUID, Long> startedAt        = new HashMap<>();
 
 	@EventHandler
 	public void onReloadStart(WeaponReloadStartEvent event) {
@@ -43,6 +47,7 @@ public class WeaponReloadListener implements Listener {
 
 		EffectContext ctx = EffectContext.builder().weapon(event.getWeapon()).source(event.getPlayer()).build();
 		effectRunner.run(event.getWeapon(), EffectHook.ON_RELOAD_START, ctx);
+		startedAt.put(event.getPlayer().getUniqueId(), ServerTick.now());
 
 		if (isReloadItemCooldownEnabled(event.getWeapon())) {
 			// weapons-roadmap.md gate HO: the remaining duration, not the full one — a resumed reload must not
@@ -57,6 +62,10 @@ public class WeaponReloadListener implements Listener {
 		EffectContext ctx = EffectContext.builder().weapon(event.getWeapon()).source(event.getPlayer()).build();
 		effectRunner.run(event.getWeapon(), EffectHook.ON_RELOAD_STAGE, ctx);
 
+		// a resumed reload starts in the middle: what went in before is not heard again
+		if (startedAt.getOrDefault(event.getPlayer().getUniqueId(), -1L) == ServerTick.now()) return;
+		if (effectRunner.hasOwnSound(event.getWeapon(), EffectHook.ON_RELOAD_STAGE)) return;
+
 		// a magazine goes in at stage 1; round by round, every stage after the first ends with a round in the gun
 		boolean oneByOne = event.getWeapon().getReloadData() != null &&
 		                   event.getWeapon().getReloadData().getType() != ReloadType.INSTANT;
@@ -67,6 +76,7 @@ public class WeaponReloadListener implements Listener {
 
 	@EventHandler
 	public void onReloadEnd(WeaponReloadCompleteEvent event) {
+		startedAt.remove(event.getPlayer().getUniqueId());
 		reloadingPlayers.remove(event.getPlayer().getUniqueId());
 
 		// gate HJ: refresh the item so the Skins.Reload skin clears - runs whether the reload finished normally

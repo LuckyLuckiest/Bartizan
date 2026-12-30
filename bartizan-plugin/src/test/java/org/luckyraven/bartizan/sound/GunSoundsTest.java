@@ -79,7 +79,7 @@ class GunSoundsTest {
 	}
 
 	private void run(EffectHook hook) {
-		sounds.onHook(gun, hook, EffectContext.builder().weapon(gun).source(shooter).build());
+		sounds.onHook(gun, hook, EffectContext.builder().weapon(gun).source(shooter).build(), false);
 	}
 
 	private void ticks(int count) {
@@ -113,6 +113,18 @@ class GunSoundsTest {
 	}
 
 	@Test
+	@DisplayName("a weapon with one bang only is heard with it as far as it says")
+	void oneBangForAllDistances() {
+		Player far = at(40);
+		when(gun.getSounds()).thenReturn(
+				new SoundSheet(Map.of(SoundMoment.SHOT, List.of(new SoundLayer("Zap", 1, 1, 0))), Map.of(), 64, 0, 0));
+		fire();
+		ticks(5);
+		assertEquals(List.of("Zap"), heardBy(far));
+		assertEquals(0.5F, heard.stream().filter(sound -> sound.who() == far).findFirst().orElseThrow().volume(), 0.001F);
+	}
+
+	@Test
 	@DisplayName("one echo when the firing stops, not one for each shot")
 	void echo() {
 		for (int i = 0; i < 5; i++) {
@@ -134,7 +146,8 @@ class GunSoundsTest {
 
 		heard.clear();
 		fire();
-		run(EffectHook.ON_HOLSTER);
+		// also when the owner gave this moment a sound of his own
+		sounds.onHook(gun, EffectHook.ON_HOLSTER, EffectContext.builder().weapon(gun).source(shooter).build(), true);
 		ticks(20);
 		assertEquals(0, heardBy(shooter).stream().filter("Bolt"::equals).count());
 	}
@@ -157,8 +170,8 @@ class GunSoundsTest {
 		Player victim = at(6);
 		for (int i = 0; i < 8; i++) {
 			EffectContext hit = EffectContext.builder().weapon(gun).source(shooter).victim(victim).build();
-			sounds.onHook(gun, EffectHook.ON_HIT, hit);
-			sounds.onHook(gun, EffectHook.ON_HEADSHOT, hit);
+			sounds.onHook(gun, EffectHook.ON_HIT, hit, false);
+			sounds.onHook(gun, EffectHook.ON_HEADSHOT, hit, false);
 		}
 		assertEquals(List.of("Impact", "Hit", "Head"), heardBy(shooter));
 		assertEquals(List.of("Impact"), heardBy(victim));
@@ -203,7 +216,7 @@ class GunSoundsTest {
 	void explosion() {
 		Player near = at(120), far = at(1);
 		EffectContext boom = EffectContext.builder().weapon(gun).source(shooter).impact(new Location(world, 100, 1, 0)).build();
-		sounds.onHook(gun, EffectHook.ON_EXPLODE, boom);
+		sounds.onHook(gun, EffectHook.ON_EXPLODE, boom, false);
 		ticks(15);
 		assertEquals(List.of("Explode"), heardBy(near));
 		assertEquals(List.of("Explode_Far"), heardBy(far));

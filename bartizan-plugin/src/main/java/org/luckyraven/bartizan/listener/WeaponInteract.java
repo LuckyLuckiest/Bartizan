@@ -782,6 +782,7 @@ public class WeaponInteract implements Listener {
 		if (weapon == null) return;
 
 		UUID weaponUuid = pressKey(weapon, player);
+		effectRunner.getSounds().handsFree(player);
 
 		// drop the equip-delay gate and held-trigger gate so the next selection of this weapon starts on a clean
 		// trigger (applies to both gun and incendiary weapons, all of which share these maps). The fire-rate lock

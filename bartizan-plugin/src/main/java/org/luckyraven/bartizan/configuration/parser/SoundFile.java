@@ -11,6 +11,7 @@ import org.luckyraven.keystone.persistence.config.ConfigParser;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
 import org.luckyraven.keystone.persistence.config.MappingNode;
 import org.luckyraven.keystone.persistence.config.NodeReader;
+import org.luckyraven.keystone.persistence.config.NullNode;
 import org.luckyraven.keystone.persistence.config.ScalarNode;
 import org.luckyraven.keystone.persistence.config.Severity;
 
@@ -23,10 +24,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * {@code sounds.yml} and the {@code Sound:} block of a weapon file. The sheet of a weapon is laid together from
@@ -71,16 +74,39 @@ public final class SoundFile {
 		blocks = shipped();
 		if (file == null || !Files.isRegularFile(file)) return;
 		try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-			blocks = GunFile.layOver(blocks, new ConfigParser().parse(file, reader, report).root());
+			blocks = GunFile.layOver(blocks, known(new ConfigParser().parse(file, reader, report).root(), report));
 		} catch (IOException exception) {
 			report.add(Severity.ERROR, blocks.location(), NAME, "could not be read: " + exception.getMessage(),
 			           "sounds.unreadable");
 		}
-		for (String key : blocks.entries().keySet()) {
-			if (key.equals("Base") || GunClass.fromKey(key).isPresent()) sheet(blocks.get(key), report);
-			else report.add(Severity.WARNING, blocks.get(key).location(), key,
-			                "there is no class '" + key + "'. " + GunFile.classes(), "sounds.unknown_class");
-		}
+		blocks.entries().values().forEach(block -> sheet(block, report));
+	}
+
+	/** The blocks of the owner's file that mean something, with the names spelled as in the shipped one. */
+	private static MappingNode known(MappingNode file, ConfigReport report) {
+		Map<String, ConfigNode> known = new LinkedHashMap<>();
+		file.entries().forEach((key, value) -> {
+			String name = key.equalsIgnoreCase("Base") ? "Base" : GunClass.fromKey(key).map(GunClass::getKey).orElse(null);
+			if (name == null) {
+				report.add(Severity.WARNING, value.location(), key,
+				           "there is no class '" + key + "'. " + GunFile.classes(), "sounds.unknown_class");
+			} else if (value instanceof MappingNode block) {
+				known.put(name, spelled(block));
+			} else if (!(value instanceof NullNode)) {
+				report.add(Severity.WARNING, value.location(), key,
+				           "'" + key + "' needs lines below it. It keeps its normal sounds", "sounds.no_block");
+			}
+		});
+		return new MappingNode(known, file.location(), file.path());
+	}
+
+	/** One moment, one spelling, so a line of the owner lies over ours. An empty moment changes nothing. */
+	private static MappingNode spelled(MappingNode block) {
+		Map<String, ConfigNode> moments = new LinkedHashMap<>();
+		block.entries().forEach((key, value) -> {
+			if (!(value instanceof NullNode)) moments.put(SoundMoment.fromKey(key).map(SoundMoment::getKey).orElse(key), value);
+		});
+		return new MappingNode(moments, block.location(), block.path());
 	}
 
 	private static MappingNode shipped() {
@@ -107,21 +133,30 @@ public final class SoundFile {
 
 		MappingNode all = (MappingNode) blocks.get("Base");
 		if (kind != null && blocks.get(kind.getKey()) instanceof MappingNode block) all = GunFile.layOver(all, block);
-		all = GunFile.layOver(all, old(weapon.mapping(), all));
+		all = GunFile.layOver(all, old(weapon.mapping(), all, report));
 		if (own != null) {
 			NodeReader.of(own, report).markAllKeysTouched();
+			own = spelled(own);
 			sheet(own, report); // names the mistakes of this file only
 			all = GunFile.layOver(all, own);
 		}
 		return sheet(all, new ConfigReport());
 	}
 
-	/** The old blocks of a file in the new form. An old sound stands alone: it replaces the layers of its moment. */
-	private static MappingNode old(MappingNode file, MappingNode below) {
-		Map<String, ConfigNode> moments = new LinkedHashMap<>();
+	/**
+	 * The old blocks of a file in the new form. An old sound stands alone: it replaces the layers of its moment. A
+	 * Default_Sound beside a Custom_Sound was never heard, so it stays out.
+	 */
+	private static MappingNode old(MappingNode file, MappingNode below, ConfigReport report) {
+		Map<String, ConfigNode> moments  = new LinkedHashMap<>();
+		Set<SoundMoment>        withPack = EnumSet.noneOf(SoundMoment.class);
 		OLD.forEach((path, moment) -> {
-			if (!(find(file, path) instanceof MappingNode sound) || sound.get("Sound") == null) return;
-			boolean                 pack   = path.contains("Custom_Sound");
+			if (path.contains("Custom_Sound") && find(file, path + ".Sound") != null) withPack.add(moment);
+		});
+		OLD.forEach((path, moment) -> {
+			if (!(find(file, path) instanceof MappingNode sound) || !(sound.get("Sound") instanceof ScalarNode word)) return;
+			boolean pack = path.contains("Custom_Sound");
+			if (!pack && (withPack.contains(moment) || !exists(word, report))) return;
 			Map<String, ConfigNode> layers = new LinkedHashMap<>();
 			if (moments.get(moment.getKey()) instanceof MappingNode before) layers.putAll(before.entries());
 			if (!pack && below.get(moment.getKey()) instanceof MappingNode normal) {
@@ -163,6 +198,7 @@ public final class SoundFile {
 		block.entries().forEach((key, value) -> {
 			if (List.of("Heard_Blocks", "Pass_Blocks", "Explode_Heard_Blocks", "Set").contains(key)) return;
 			Optional<SoundMoment> moment = SoundMoment.fromKey(key);
+			if (moment.isPresent() && value instanceof ScalarNode word && word.value().equalsIgnoreCase("none")) return;
 			if (moment.isEmpty() || !(value instanceof MappingNode names)) {
 				report.add(Severity.WARNING, value.location(), value.path(), "'" + key + "' is no sound moment",
 				           "sounds.unknown_moment");
@@ -193,12 +229,15 @@ public final class SoundFile {
 		int        after  = reader.get("After").asInt().min(0).orDefault(0);
 		// a file that changes only the pitch names no sound; the block below it does
 		if (sound == null || sound.equalsIgnoreCase("none")) return null;
-		if (!name.equals(PACK) && XSound.of(sound).isEmpty()) {
-			report.add(Severity.WARNING, block.get("Sound").location(), block.path(),
-			           "Minecraft has no sound '" + sound + "'", "sounds.unknown_sound");
-			return null;
-		}
+		if (!name.equals(PACK) && !exists((ScalarNode) block.get("Sound"), report)) return null;
 		return new SoundLayer(sound, Math.min(1, volume), Math.max(0.5F, Math.min(2, pitch)), after);
+	}
+
+	private static boolean exists(ScalarNode sound, ConfigReport report) {
+		if (sound.value().equalsIgnoreCase("none") || XSound.of(sound.value()).isPresent()) return true;
+		report.add(Severity.WARNING, sound.location(), sound.path(), "Minecraft has no sound '" + sound.value() + "'",
+		           "sounds.unknown_sound");
+		return false;
 	}
 
 	/** For tests: forget the file that was read. */

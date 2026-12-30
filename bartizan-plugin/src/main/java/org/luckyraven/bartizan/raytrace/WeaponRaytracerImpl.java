@@ -700,7 +700,9 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 				if (fireTicks > 0 && fireTicks > living.getFireTicks()) living.setFireTicks(fireTicks);
 
 				// Damage.Armor_Damage (gate HF, §3) — guns only.
-				wearableService.damageArmor(living, dd.getArmorDamage());
+				if (wearableService.damageArmor(living, dd.getArmorDamage())) {
+					effectRunner.getSounds().armorBroke(weapon, shooter, living);
+				}
 			}
 
 			EffectContext effectCtx = EffectContext.builder()

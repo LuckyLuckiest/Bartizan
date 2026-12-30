@@ -75,14 +75,25 @@ public class EffectRunner implements BeanLifecycle {
 	 * {@code settings}' {@code Default_Effects} list for the same hook — never both.
 	 */
 	public void run(Weapon weapon, EffectHook hook, EffectContext ctx) {
-		List<EffectSpec> specs = weapon.getEffects().forHook(hook);
-		if (specs.isEmpty()) specs = BartizanSettings.getDefaultEffects().forHook(hook);
-		// a sound in the effects of this weapon stands for its own sound of this moment
-		if (specs.stream().noneMatch(spec -> spec.type().toLowerCase(Locale.ROOT).endsWith("sound"))) {
-			sounds.onHook(weapon, hook, ctx);
-		}
+		List<EffectSpec> specs = specs(weapon, hook);
+		sounds.onHook(weapon, hook, ctx, hasSound(specs));
 		runSpecs(specs, hook, weapon.getName(), ctx);
 	}
+
+	/** @return {@code true} when the effects name a sound for this moment, which then stands alone */
+	public boolean hasOwnSound(Weapon weapon, EffectHook hook) {
+		return hasSound(specs(weapon, hook));
+	}
+
+	private static List<EffectSpec> specs(Weapon weapon, EffectHook hook) {
+		List<EffectSpec> own = weapon.getEffects().forHook(hook);
+		return own.isEmpty() ? BartizanSettings.getDefaultEffects().forHook(hook) : own;
+	}
+
+	private static boolean hasSound(List<EffectSpec> specs) {
+		return specs.stream().anyMatch(spec -> spec.type().toLowerCase(Locale.ROOT).endsWith("sound"));
+	}
+
 
 	/**
 	 * {@code run(Weapon, ...)}'s twin for a non-weapon {@link EffectsData} owner — a wearable's own

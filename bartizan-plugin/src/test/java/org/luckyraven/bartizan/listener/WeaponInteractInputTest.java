@@ -65,6 +65,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.ArgumentMatchers.any;
@@ -88,7 +89,7 @@ class WeaponInteractInputTest {
 	private final Player          player        = mock(Player.class);
 	private final PlayerInventory inventory     = mock(PlayerInventory.class);
 	private final WeaponService   weaponService = mock(WeaponService.class);
-	private final EffectRunner    effectRunner  = mock(EffectRunner.class);
+	private final EffectRunner    effectRunner  = mock(EffectRunner.class, RETURNS_DEEP_STUBS);
 	private final BukkitScheduler scheduler     = mock(BukkitScheduler.class);
 	private final ItemStack       item          = mock(ItemStack.class);
 

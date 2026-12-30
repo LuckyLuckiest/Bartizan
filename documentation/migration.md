@@ -880,18 +880,18 @@ the aim and the explosion sounds are all there. The list of moments and every ke
 |---|---|
 | Shipped gun files | Nothing. Their sounds are in the `Sound:` block now |
 | Your gun files with `Shoot.Sound`, `Reload.Sound` or `Scope.Sound` | Nothing. The old blocks still work, and your guns keep their sounds. Move a sound into `Sound:` when you want to change it |
-| Your gun file with a sound entry in `Effects:` for the same event (for example On_Shoot) | Nothing is played for that event, because the `Effects:` entry wins. Move that sound into `Sound:` |
-| Your own `Default_Sound` and `Custom_Sound` | Still read. `Default_Sound` becomes the layer `Main`, `Custom_Sound` becomes the layer `Pack` |
+| Your gun file with a sound entry in `Effects:` for the same event (for example On_Shoot) | The sound in `Effects:` plays, and every sound of the `Sound:` block for that event is silent (for `On_Shoot`: all shot sounds, near and far). Move your sound into `Sound:` to have both |
+| Your own `Default_Sound` and `Custom_Sound` | Still read. `Default_Sound` becomes the layer `Main`, `Custom_Sound` becomes the layer `Pack`. A `Default_Sound` beside a `Custom_Sound` was never heard and stays out: players without the pack hear the new Minecraft sounds |
 | Your own weapon without a `Class` (knife, grenade, beam, flamethrower, syringe gun) | It gets only the base sounds, so write its own `Shot`, `Explode` and so on in `Sound:` |
-| `settings.yml` (old file) | It keeps its own sound entries for `On_Critical` and `On_Explode` in `Default_Effects`, and then these entries win. Remove them, so the critical and explosion sounds do not play twice |
-| `settings.yml` (you want the pack rule for another plugin's pack) | Add `Sounds: Pack_Check: any_pack`. The default is `auto` |
+| `settings.yml` (old file) | Nothing. Its old sounds for `On_Critical` and `On_Explode` in `Default_Effects` are left out if you never changed them. If you changed one, yours plays in place of the new one |
+| `settings.yml` (you want the pack rule for another plugin's pack) | Add a block `Sounds:` with the line `Pack_Check: any_pack` below it. The default is `auto` |
 | `plugins/Bartizan/sounds.yml` | New file, shipped with the plugin. Its `Base` block holds the sounds every gun shares. Edit it only if you want the same change for all guns |
 
 ### Old blocks still work
 
 Your old guns do not have to be changed. The order is: `sounds.yml` `Base`, then the class block, then the gun
-file's `Sound:` block. The old blocks of the gun file are read into the same place. Only an `Effects:` entry for the
-same event silences a sound.
+file's `Sound:` block. The old blocks of the gun file are read into the same place. Only a sound in `Effects:` for the
+same event silences the sounds of that event.
 
 ### How a player hears a shot
 

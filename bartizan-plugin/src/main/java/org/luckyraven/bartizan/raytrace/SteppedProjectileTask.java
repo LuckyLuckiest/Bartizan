@@ -227,6 +227,7 @@ public class SteppedProjectileTask {
 	 * item (g)).
 	 */
 	private void checkFlyby(Location from, Location to) {
+		if (!ctx.getRequest().isPlayFlyby()) return;
 		SoundSheet sounds = ctx.getRequest().getWeapon().getSounds();
 		if (sounds == null || sounds.getPassBlocks() <= 0) return;
 

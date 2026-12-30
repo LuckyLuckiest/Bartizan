@@ -68,13 +68,31 @@ class SoundFileTest {
 	}
 
 	@Test
+	@DisplayName("an old Default_Sound beside a Custom_Sound was never heard and stays silent")
+	void oldPair() {
+		SoundSheet normal = read(GunClass.RIFLE);
+		SoundSheet old    = read(GunClass.RIFLE, "Shoot:", "   Sound:", "      Default_Sound:",
+		                         "         Sound: ENTITY_GENERIC_EXPLODE", "      Custom_Sound:", "         Sound: sound.gta.shot");
+		assertEquals(normal.layers(SoundMoment.SHOT), old.layers(SoundMoment.SHOT));
+		assertEquals("sound.gta.shot", old.pack(SoundMoment.SHOT).sound());
+	}
+
+	@Test
+	@DisplayName("a misspelled old sound is named, and the sound of the class stays")
+	void oldUnknown() {
+		SoundSheet old = read(GunClass.RIFLE, "Shoot:", "   Sound:", "      Default_Sound:", "         Sound: ENTITY_NOTHING");
+		assertEquals(List.of("sounds.unknown_sound"), codes());
+		assertEquals(read(GunClass.RIFLE).layers(SoundMoment.SHOT), old.layers(SoundMoment.SHOT));
+	}
+
+	@Test
 	@DisplayName("the old blocks are still read: Default_Sound for everybody, Custom_Sound for the pack")
 	void oldBlocks() {
 		SoundSheet old = read(null, "Shoot:", "   Sound:", "      Default_Sound:", "         Sound: ENTITY_GENERIC_EXPLODE",
-		                      "         Volume: 1.3", "      Custom_Sound:", "         Sound: sound.gta.shot", "Reload:",
+		                      "         Volume: 1.3", "      Empty_Custom_Sound:", "         Sound: sound.gta.empty", "Reload:",
 		                      "   Sound:", "      Default_Sound_Before:", "         Sound: BLOCK_CHEST_OPEN");
 		assertEquals(List.of(new SoundLayer("ENTITY_GENERIC_EXPLODE", 1, 1, 0)), old.layers(SoundMoment.SHOT));
-		assertNotNull(old.pack(SoundMoment.SHOT));
+		assertNotNull(old.pack(SoundMoment.EMPTY));
 		assertNull(old.pack(SoundMoment.RELOAD_START));
 		assertEquals(List.of("BLOCK_CHEST_OPEN"),
 		             old.layers(SoundMoment.RELOAD_START).stream().map(SoundLayer::sound).toList());
@@ -88,6 +106,22 @@ class SoundFileTest {
 		assertTrue(codes().containsAll(List.of("sounds.unknown_class", "sounds.unknown_moment", "sounds.unknown_sound")),
 		           codes()::toString);
 		assertEquals(1, sheet.layers(SoundMoment.SHOT).size());
+	}
+
+	@Test
+	@DisplayName("small letters, an empty block and a word in place of a block do no harm")
+	void careless(@TempDir Path folder) throws Exception {
+		int  normal = read(GunClass.RIFLE).layers(SoundMoment.SHOT).size();
+		Path file   = folder.resolve("sounds.yml");
+		Files.writeString(file, "Base:\nSmg: none\nrifle:\n   Heard_Blocks: 40\n   shot:\n      Bang:\n         Pitch: 0.9\n   Hit: none\n");
+		SoundFile.load(file, report);
+		SoundSheet rifle = read(GunClass.RIFLE);
+		assertEquals(40, rifle.getHeardBlocks());
+		assertEquals(normal, rifle.layers(SoundMoment.SHOT).size());
+		assertEquals(0.9F, rifle.layers(SoundMoment.SHOT).get(0).pitch());
+		assertEquals(List.of(), rifle.layers(SoundMoment.HIT));
+		assertTrue(read(GunClass.SMG).layers(SoundMoment.SHOT).size() >= 2);
+		assertEquals(List.of("sounds.no_block"), codes());
 	}
 
 	@Test
