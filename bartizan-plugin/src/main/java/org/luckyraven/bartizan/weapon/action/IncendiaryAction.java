@@ -10,6 +10,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 import org.luckyraven.keystone.item.ItemBuilder;
 import org.luckyraven.keystone.timer.RepeatingTimer;
@@ -193,7 +194,7 @@ public class IncendiaryAction {
 		}
 	}
 
-	private void applyIncendiaryImpact(WeaponRaytraceImpactEvent event, IncendiaryData data, double flatBonus,
+	void applyIncendiaryImpact(WeaponRaytraceImpactEvent event, IncendiaryData data, double flatBonus,
 	                                   Set<UUID> sprayed) {
 		Entity hit = event.getHitEntity();
 		if (hit == null) {
@@ -202,8 +203,7 @@ public class IncendiaryAction {
 			if (hitBlock != null && face != null) {
 				Block fireBlock = hitBlock.getRelative(face);
 				if (fireBlock.getType() == Material.AIR) {
-					fireBlock.setType(Material.FIRE);
-					fireRegistry.track(fireBlock);
+					if (!fireRegistry.ignite(fireBlock, event.getShooter())) return;
 					plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
 						if (fireBlock.getType() == Material.FIRE) {
 							fireBlock.setType(Material.AIR);
@@ -223,16 +223,18 @@ public class IncendiaryAction {
 			// is correctly assigned. When there is no configured flat bonus a sub-tick amount
 			// (0.001) is used so the combat tracker is updated without meaningfully changing
 			// health.
-			target.setFireTicks(data.getFireDuration());
-			double attributed = flatBonus > 0 ? flatBonus : 0.001;
+			// Water and fire resistance keep the flame off: only the attribution hit is left.
+			boolean fireproof  = target.isInWater() || target.hasPotionEffect(PotionEffectType.FIRE_RESISTANCE);
+			double  attributed = flatBonus > 0 && !fireproof ? flatBonus : 0.001;
 			target.setNoDamageTicks(0);
 			double healthBefore = WeaponRaytracerImpl.effectiveHealth(target);
 			dealPendingDamage(target, attributed, event.getShooter());
 
 			// If health + absorption didn't decrease, a protection plugin blocked the damage (same "damageBlocked"
-			// shape as WeaponRaytracerImpl.handleEntityImpact) — skip the event below.
+			// shape as WeaponRaytracerImpl.handleEntityImpact) — no fire, and skip the event below (BZ-FA-18).
 			boolean damageBlocked = target.isValid() && !target.isDead()
 			                        && WeaponRaytracerImpl.effectiveHealth(target) >= healthBefore;
+			if (!damageBlocked && !fireproof) burn(target, data.getFireDuration());
 
 			// HK: canonical WeaponEntityDamageEvent (FIRE) after damage is applied, player shooters only — the
 			// cone spray has no single travel direction to run HitZone.of against, so zone stays null.
@@ -254,6 +256,16 @@ public class IncendiaryAction {
 		// Non-living entity (vehicle, etc.). The unified WeaponRaytraceImpactEvent has already
 		// fired with damage = flatBonus (set in the request), so CarDamageListener picks it up via
 		// its WeaponRaytraceImpactEvent handler. Nothing to do here.
+	}
+
+	/**
+	 * Keeps the target burning without speeding the fire up (BZ-FA-26): vanilla hurts whenever the timer is a multiple
+	 * of 20, so writing 60 again on every spray hurt ten times a second. The timer is only written when it has run down
+	 * by a second, and never to a multiple of 20.
+	 */
+	static void burn(LivingEntity target, int duration) {
+		int full = duration % 20 == 0 ? duration - 1 : duration;
+		if (target.getFireTicks() <= full - 20) target.setFireTicks(full);
 	}
 
 	/**
