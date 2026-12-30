@@ -75,6 +75,7 @@ class SlowProjectileFlightTest {
 	private Location spawnedAt;
 	private Vector   visualVelocity = new Vector();
 	private boolean  visualGone;
+	private boolean  worldGone;
 	private double   wallX          = Double.MAX_VALUE;
 
 	private Object previousHandler;
@@ -168,6 +169,7 @@ class SlowProjectileFlightTest {
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
 			bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
 			bukkit.when(Bukkit::getScheduler).thenReturn(scheduler.scheduler());
+			bukkit.when(() -> Bukkit.getWorld((UUID) any())).thenAnswer(call -> worldGone ? null : range.world());
 
 			WeaponShooting.fire(mock(JavaPlugin.class), raytracer, shooter, gun, mock(EffectRunner.class));
 			for (int i = 0; i < ticks; i++) {
@@ -221,6 +223,23 @@ class SlowProjectileFlightTest {
 	}
 
 	@Test
+	@DisplayName("a world that unloads in mid-air ends the flight: no blast, no error, no task left")
+	void worldUnloadsInMidAir_endsTheFlight() {
+		when(range.world().getPlayers()).thenAnswer(invocation -> List.of());
+		fire(slowGun(ProjectileType.ROCKET, 3), 4);
+
+		worldGone = true;
+		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+			bukkit.when(() -> Bukkit.getWorld((UUID) any())).thenReturn(null);
+			bukkit.when(Bukkit::getScheduler).thenReturn(scheduler.scheduler());
+			scheduler.tick();
+		}
+
+		assertTrue(blasts.isEmpty());
+		assertEquals(0, scheduler.pending());
+	}
+
+	@Test
 	@DisplayName("a visual removed in mid-air ends the flight: one blast there, no task left")
 	void visualRemovedInMidAir_endsTheFlight() {
 		GunWeapon rocket = slowGun(ProjectileType.ROCKET, 3);
@@ -235,6 +254,7 @@ class SlowProjectileFlightTest {
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
 			bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
 			bukkit.when(Bukkit::getScheduler).thenReturn(scheduler.scheduler());
+			bukkit.when(() -> Bukkit.getWorld((UUID) any())).thenAnswer(call -> worldGone ? null : range.world());
 			scheduler.tick();
 			scheduler.tick();
 		}

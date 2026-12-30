@@ -53,6 +53,7 @@ class ShippedSpecialWeaponsTest {
 		assertTrue(rocket.getBoolean(blast + "Block_Damage"));
 		assertEquals(3, rocket.getDouble(blast + "Block_Radius"));
 		assertEquals(600, rocket.getInt(blast + "Block_Restore_Ticks"));
+		assertEquals(6.0, rocket.getMapList("Effects.On_Explode").get(0).get("Volume"), "heard 96 blocks away");
 	}
 
 	@Test

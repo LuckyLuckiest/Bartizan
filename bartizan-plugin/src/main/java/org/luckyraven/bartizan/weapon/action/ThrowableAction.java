@@ -340,10 +340,14 @@ public class ThrowableAction {
 		if (world == null || length < 1e-6) return null;
 
 		RayTraceResult hit = world.rayTraceEntities(from, path.normalize(), length, BLADE_SIZE, entity ->
-				entity instanceof LivingEntity && !(entity instanceof ArmorStand) &&
-				!(flightTicks <= THROWER_SAFE_TICKS && entity.equals(thrower)) &&
-				!(entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR));
+				isContact(entity) && !(flightTicks <= THROWER_SAFE_TICKS && entity.equals(thrower)));
 		return hit != null && hit.getHitEntity() instanceof LivingEntity living ? living : null;
+	}
+
+	/** Somebody a throw can touch: no armour stand, which is decoration, and no spectator. */
+	private static boolean isContact(Entity entity) {
+		return entity instanceof LivingEntity && !(entity instanceof ArmorStand) &&
+		       !(entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR);
 	}
 
 	/** One thrown hit: asked like every hit, then counted, with its effects. */
@@ -370,11 +374,9 @@ public class ThrowableAction {
 	 * {@code Detonation.Impact_When: [entity]} contact check — a living entity within 0.6 blocks of the grenade,
 	 * excluding the thrower for the first 5 ticks of flight.
 	 */
-	private boolean hasNearbyLivingEntity(Item grenade, Player thrower, int tickCount) {
+	static boolean hasNearbyLivingEntity(Item grenade, Player thrower, int tickCount) {
 		for (Entity nearby : grenade.getNearbyEntities(0.6, 0.6, 0.6)) {
-			if (!(nearby instanceof LivingEntity)) continue;
-			if (tickCount <= 5 && nearby.equals(thrower)) continue;
-			return true;
+			if (isContact(nearby) && !(tickCount <= THROWER_SAFE_TICKS && nearby.equals(thrower))) return true;
 		}
 		return false;
 	}

@@ -4,6 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
@@ -201,6 +202,20 @@ class ThrowableActionHitTest {
 		verify(creative, never()).damage(anyDouble(), any());
 		verify(refused).damage(anyDouble(), eq(thrower));
 		for (LivingEntity each : List.of(behind, creative, refused)) verify(each, never()).addPotionEffect(any());
+	}
+
+	@Test
+	@DisplayName("a molotov bursts at people, not at an armour stand or a spectator")
+	void contact_peopleOnly() {
+		Item   bottle  = mock(Item.class);
+		Player thrower = mock(Player.class), ghost = mock(Player.class);
+		when(ghost.getGameMode()).thenReturn(GameMode.SPECTATOR);
+
+		when(bottle.getNearbyEntities(0.6, 0.6, 0.6)).thenReturn(List.of(mock(ArmorStand.class), ghost, thrower));
+		assertFalse(ThrowableAction.hasNearbyLivingEntity(bottle, thrower, 3));
+
+		when(bottle.getNearbyEntities(0.6, 0.6, 0.6)).thenReturn(List.of(mock(LivingEntity.class)));
+		assertTrue(ThrowableAction.hasNearbyLivingEntity(bottle, thrower, 3));
 	}
 
 }

@@ -43,7 +43,6 @@ Shoot:
       Duration_Per_Level: 200  # ticks per level the status lasts, default 200
       Stacking: escalate       # refresh | extend | escalate | ignore, default refresh
       Max_Level: 3             # default: Shoot.Charge.Max_Level
-      Kill_Credit_Window: 200  # ticks after the last hit a killer-less death still credits the shooter, default 200
       Contagion:
          Radius: 3.0           # blocks around the carrier a nearby player is rolled against, default 3.0
          Chance: 0.15          # per-Interval roll chance, default 0.15

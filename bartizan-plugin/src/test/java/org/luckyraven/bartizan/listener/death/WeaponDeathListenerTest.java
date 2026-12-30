@@ -495,7 +495,7 @@ class WeaponDeathListenerTest {
 
 		ActiveStatus status = new ActiveStatus(victimId, shooterId, weapon, 2, 1000L, 1400L);
 		when(statusService.activeOn(victimId)).thenReturn(Optional.of(status));
-		when(statusService.currentTick()).thenReturn(1150L); // 150 ticks since appliedTick(1000) <= window(200)
+		when(statusService.currentTick()).thenReturn(1390L); // 390 ticks after the shot, and still sick until 1400
 
 		PlayerDeathEvent event = mock(PlayerDeathEvent.class);
 		when(event.getEntity()).thenReturn(victim);
@@ -519,46 +519,6 @@ class WeaponDeathListenerTest {
 		ArgumentCaptor<EffectHook> hookCaptor = ArgumentCaptor.forClass(EffectHook.class);
 		verify(effectRunner).run(eq(weapon), hookCaptor.capture(), any(EffectContext.class));
 		assertEquals(EffectHook.ON_KILL, hookCaptor.getValue());
-	}
-
-	@Test
-	@DisplayName("gate HB: an active status outside the kill-credit window is not credited")
-	void onPlayerDeath_statusOutsideWindow_noCredit() {
-		WeaponManager       weaponManager = mock(WeaponManager.class);
-		EffectRunner        effectRunner  = mock(EffectRunner.class);
-		StatusEffectService statusService = mock(StatusEffectService.class);
-		WeaponDeathListener listener      = new WeaponDeathListener(weaponManager, effectRunner, statusService);
-
-		Player victim   = mock(Player.class);
-		UUID   victimId = UUID.randomUUID();
-		when(victim.getUniqueId()).thenReturn(victimId);
-		when(victim.getKiller()).thenReturn(null);
-		EntityDamageEvent poisonDamage = mock(EntityDamageEvent.class);
-		when(poisonDamage.getCause()).thenReturn(EntityDamageEvent.DamageCause.POISON);
-		when(victim.getLastDamageCause()).thenReturn(poisonDamage);
-
-		UUID             shooterId = UUID.randomUUID();
-		BiologicalWeapon weapon    = mock(BiologicalWeapon.class);
-
-		StatusData statusData = mock(StatusData.class);
-		when(statusData.getKillCreditWindow()).thenReturn(200);
-
-		BiologicalData biologicalData = mock(BiologicalData.class);
-		when(biologicalData.getStatus()).thenReturn(statusData);
-		when(weapon.getBiologicalData()).thenReturn(biologicalData);
-
-		ActiveStatus status = new ActiveStatus(victimId, shooterId, weapon, 2, 1000L, 1400L);
-		when(statusService.activeOn(victimId)).thenReturn(Optional.of(status));
-		when(statusService.currentTick()).thenReturn(1300L); // 300 ticks since appliedTick(1000) > window(200)
-
-		PlayerDeathEvent event = mock(PlayerDeathEvent.class);
-		when(event.getEntity()).thenReturn(victim);
-		when(event.getDeathMessage()).thenReturn("Victim died");
-
-		listener.onPlayerDeath(event);
-
-		verify(event, never()).setDeathMessage(any());
-		verify(effectRunner, never()).run(any(), any(), any());
 	}
 
 	@Test

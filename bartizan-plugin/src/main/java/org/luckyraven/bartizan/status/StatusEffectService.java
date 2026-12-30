@@ -62,6 +62,8 @@ public class StatusEffectService implements BeanLifecycle {
 	private static final long TICK_INTERVAL = 10L;
 
 	/** The status clock and the server's ticks may drift this far apart before the sickness is written again. */
+	/** Somebody who left sick and does not come back within an hour starts healthy. */
+	private static final long FORGET_AFTER_TICKS = 72_000L;
 	private static final int SICKNESS_SLACK_TICKS = 20;
 
 	private final JavaPlugin      plugin;
@@ -121,6 +123,7 @@ public class StatusEffectService implements BeanLifecycle {
 			                          now + (long) statusData.getDurationPerLevel() * startingLevel);
 			active.put(victimId, status);
 		} else {
+			recover(victim, status); // the old level or weapon may give effects the new one does not know
 			restack(status, statusData, effectiveLevel, now);
 			status.setWeapon(weapon);
 			if (shooterId != null) status.setShooterId(shooterId);
@@ -128,6 +131,8 @@ public class StatusEffectService implements BeanLifecycle {
 		}
 
 		sicken(victim, status, now, true);
+		// an instant effect may have killed them, and the death took the status away
+		if (active.get(victimId) != status) return true;
 
 		if (victim instanceof Player player) {
 			ensureBossBar(status, statusData, player, now);
@@ -205,11 +210,15 @@ public class StatusEffectService implements BeanLifecycle {
 		}
 	}
 
-	/** The victim leaves: bar away, everything else waits for them (BZ-EF-12). */
-	public void pause(UUID victim) {
-		ActiveStatus status = active.get(victim);
+	/**
+	 * The victim leaves: the status waits for them (BZ-EF-12). Bar and effects go, or somebody who comes back after a
+	 * restart would be sick without a bar.
+	 */
+	public void pause(Player victim) {
+		ActiveStatus status = active.get(victim.getUniqueId());
 		if (status == null || status.getAwaySince() >= 0) return;
 
+		recover(victim, status);
 		status.setAwaySince(tickClock.getAsLong());
 		if (status.getBossBar() != null) status.getBossBar().removeAll();
 		status.setBossBar(null);
@@ -227,6 +236,7 @@ public class StatusEffectService implements BeanLifecycle {
 		status.setAppliedTick(status.getAppliedTick() + away);
 
 		StatusData statusData = status.getWeapon().getBiologicalData().getStatus();
+		sicken(victim, status, now, false);
 		ensureBossBar(status, statusData, victim, now);
 		updateBossBar(status, statusData, now);
 	}
@@ -277,7 +287,10 @@ public class StatusEffectService implements BeanLifecycle {
 		long now = tickClock.getAsLong();
 
 		for (ActiveStatus status : List.copyOf(active.values())) {
-			if (status.getAwaySince() >= 0) continue;
+			if (status.getAwaySince() >= 0) {
+				if (now - status.getAwaySince() > FORGET_AFTER_TICKS) active.remove(status.getVictimId());
+				continue;
+			}
 
 			if (now >= status.getExpiryTick()) {
 				active.remove(status.getVictimId());
@@ -332,12 +345,14 @@ public class StatusEffectService implements BeanLifecycle {
 
 	/**
 	 * Graceful shutdown ({@link BeanLifecycle}): every live boss bar is orphaned on the next disable unless removed
-	 * here, and the tick timer must stop before the plugin unloads.
+	 * here, and the tick timer must stop before the plugin unloads. The effects go with it: nobody would end or credit
+	 * them any more.
 	 */
 	@Override
 	public void onShutdown() {
 		for (ActiveStatus status : active.values()) {
 			if (status.getBossBar() != null) status.getBossBar().removeAll();
+			if (Bukkit.getEntity(status.getVictimId()) instanceof LivingEntity victim) recover(victim, status);
 		}
 		active.clear();
 

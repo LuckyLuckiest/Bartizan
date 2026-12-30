@@ -15,6 +15,7 @@ import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicesManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffectType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import org.luckyraven.bartizan.api.weapon.dto.StatusData;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.file.BartizanSettings;
+import org.luckyraven.bartizan.weapon.action.BiologicalAction;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -43,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -466,7 +469,7 @@ class StatusEffectServiceTest {
 			BossBar first = service.activeOn(id).orElseThrow().getBossBar();
 
 			clock[0] = 1050L;
-			service.pause(id);
+			service.pause(victim);
 			verify(first).removeAll();
 
 			clock[0] = 5000L;
@@ -497,6 +500,47 @@ class StatusEffectServiceTest {
 		assertFalse(StatusEffectService.isCovered(has, 2, 150), "too weak");
 		assertFalse(StatusEffectService.isCovered(has, 1, 400), "too short");
 		assertFalse(StatusEffectService.isCovered(null, 0, 1));
+	}
+
+	@Test
+	@DisplayName("a victim the sickness kills at once gets no bar that nobody would take away")
+	void apply_killedByTheSickness_noBar() {
+		StatusEffectService service = service();
+		Player              victim  = player();
+		PotionEffect        harm    = mock(PotionEffect.class);
+		PotionEffectType    type    = mock(PotionEffectType.class);
+		when(harm.getType()).thenReturn(type);
+		when(type.isInstant()).thenReturn(true);
+		when(victim.addPotionEffect(harm)).thenAnswer(call -> {
+			service.clear(victim.getUniqueId(), Reason.DEATH);
+			return true;
+		});
+
+		try (MockedStatic<Bukkit> bukkit = mockBukkit();
+		     MockedStatic<BiologicalAction> effects = mockStatic(BiologicalAction.class)) {
+			effects.when(() -> BiologicalAction.effectsAt(any(), anyInt())).thenReturn(List.of(harm));
+			service.apply(victim, player(), weapon(StatusData.Stacking.REFRESH, 200, 3), 1);
+			assertTrue(service.activeOn(victim.getUniqueId()).isEmpty());
+			bukkit.verify(() -> Bukkit.createBossBar(any(), any(), any()), never());
+		}
+	}
+
+	@Test
+	@DisplayName("BZ-EF-12: a victim who stays away for an hour is forgotten")
+	void pause_forgottenAfterAnHour() {
+		StatusEffectService service = service();
+		Player              victim  = player();
+
+		try (MockedStatic<Bukkit> bukkit = mockBukkit()) {
+			service.apply(victim, player(), weapon(StatusData.Stacking.REFRESH, 200, 3), 1);
+			service.pause(victim);
+			clock[0] += 72_000L;
+			service.tick();
+			assertTrue(service.activeOn(victim.getUniqueId()).isPresent());
+			clock[0]++;
+			service.tick();
+			assertTrue(service.activeOn(victim.getUniqueId()).isEmpty());
+		}
 	}
 
 }

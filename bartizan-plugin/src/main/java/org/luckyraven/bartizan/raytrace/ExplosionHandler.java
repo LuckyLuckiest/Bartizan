@@ -23,6 +23,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.event.WeaponEntityDamageEvent;
@@ -297,7 +298,9 @@ public class ExplosionHandler {
 		}
 		offsets.sort(Comparator.comparingDouble(Vector::lengthSquared));
 
-		int broken = 0;
+		int         x0     = centre.getBlockX(), y0 = centre.getBlockY(), z0 = centre.getBlockZ();
+		BoundingBox crater = new BoundingBox(x0, y0, z0, x0 + 1, y0 + 1, z0 + 1).expand(r);
+		int         broken = 0;
 		for (Vector offset : offsets) {
 			if (broken >= MAX_BLOCKS_PER_EXPLOSION) return;
 
@@ -307,7 +310,7 @@ public class ExplosionHandler {
 			if (!isBreakable(block)) continue;
 
 			BlockData looks = block.getBlockData();
-			if (!blockDamageManager.breakByBlast(block, player, data.getBlockRestoreTicks())) continue;
+			if (!blockDamageManager.breakByBlast(block, player, data.getBlockRestoreTicks(), crater)) continue;
 			if (broken++ % BLOCKS_PER_DEBRIS == 0) {
 				AreaVisuals.debris(block.getLocation().add(0.5, 0.5, 0.5), looks);
 			}
@@ -320,7 +323,8 @@ public class ExplosionHandler {
 	 */
 	static boolean isBreakable(Block block) {
 		Material type = block.getType();
-		if (type.isAir() || block.isLiquid()) return false;
+		// fire would come back too, as a flame that nothing puts out any more
+		if (type.isAir() || block.isLiquid() || type == Material.FIRE || type == Material.SOUL_FIRE) return false;
 		if (type.getHardness() < 0 || type.getBlastResistance() >= TOO_HARD_TO_BLAST) return false;
 		if (block.getState() instanceof TileState) return false;
 

@@ -32,7 +32,7 @@ public class StatusListener implements Listener {
 
 	@EventHandler
 	public void onPlayerQuit(PlayerQuitEvent event) {
-		statusService.pause(event.getPlayer().getUniqueId());
+		statusService.pause(event.getPlayer());
 	}
 
 	@EventHandler

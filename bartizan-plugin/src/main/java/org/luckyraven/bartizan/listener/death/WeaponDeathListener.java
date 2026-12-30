@@ -258,8 +258,8 @@ public class WeaponDeathListener implements Listener {
 	/**
 	 * Poison/wither death kill credit (weapons-roadmap.md gate {@code HB} §2.2): a death with no attributable
 	 * killer, or one whose last damage cause is the status DoT itself (BZ-EV-21), still credits the shooter of an
-	 * active biological status when the last application landed within {@code Status.Kill_Credit_Window} ticks and
-	 * that shooter is still online.
+	 * active biological status when that shooter is still online. No matter how long ago the shot was: the sickness lasts
+	 * as long as the status does (BZ-EF-08).
 	 *
 	 * @return {@code true} if this credited the kill (fired the event, uncancelled, and set the death message) —
 	 * 		callers use this to decide whether the killer-based path below should still run.
@@ -272,8 +272,6 @@ public class WeaponDeathListener implements Listener {
 		if (status.getShooterId() == null) return false;
 
 		BiologicalWeapon weapon = status.getWeapon();
-		long             window = weapon.getBiologicalData().getStatus().getKillCreditWindow();
-		if (statusService.currentTick() - status.getAppliedTick() > window) return false;
 
 		Player shooter = Bukkit.getPlayer(status.getShooterId());
 		if (shooter == null || !shooter.isOnline()) return false;

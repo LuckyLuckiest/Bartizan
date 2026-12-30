@@ -80,7 +80,7 @@ class DirectHitTest {
 			Player god = mock(Player.class);
 			when(god.getGameMode()).thenReturn(GameMode.SURVIVAL);
 			when(god.isInvulnerable()).thenReturn(true);
-			assertTrue(DirectHit.isUntouchable(god));
+			WeaponRaytracerImplInvulnerabilityTest.withNpcCheck(false, () -> assertTrue(DirectHit.isUntouchable(god)));
 		}
 	}
 
@@ -97,6 +97,23 @@ class DirectHitTest {
 		LivingEntity zombie = mock(LivingEntity.class);
 		when(zombie.isInvulnerable()).thenReturn(true);
 		assertFalse(DirectHit.isInGodMode(zombie));
+	}
+
+	@Test
+	@DisplayName("an NPC still flagged from its spawn is hit like with a gun, and keeps the flag")
+	void deal_flaggedNpc() {
+		LivingEntity cop = mock(LivingEntity.class);
+		boolean[]    flag = {true};
+		double[]     health = {20};
+		when(cop.isValid()).thenReturn(true);
+		when(cop.isInvulnerable()).thenAnswer(call -> flag[0]);
+		org.mockito.Mockito.doAnswer(call -> flag[0] = call.getArgument(0)).when(cop).setInvulnerable(org.mockito.ArgumentMatchers.anyBoolean());
+		when(cop.getHealth()).thenAnswer(call -> health[0]);
+		org.mockito.Mockito.doAnswer(call -> flag[0] ? null : (health[0] -= 14)).when(cop).damage(anyDouble(), any());
+
+		assertFalse(DirectHit.isUntouchable(cop));
+		assertTrue(DirectHit.deal(cop, 14, mock(LivingEntity.class), "tomahawk"));
+		assertTrue(flag[0]);
 	}
 
 }

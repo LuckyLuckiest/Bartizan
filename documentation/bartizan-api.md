@@ -196,7 +196,7 @@ pose); Bartizan denies the vanilla use on every right-click, so the arrow never 
 names it — a biological weapon's hit applies, and `BiologicalData#isCumulativeLevels()` controls whether a release
 at charge level N applies just that level's `Effects_Per_Level` entry or every entry from `1..N` merged (strongest
 amplifier, longest duration per potion type). `StatusData` carries `name`/`icon`, `durationPerLevel` (ticks),
-`stacking` (`Stacking`: `REFRESH`/`EXTEND`/`ESCALATE`/`IGNORE`), `maxLevel`, `killCreditWindow` (ticks),
+`stacking` (`Stacking`: `REFRESH`/`EXTEND`/`ESCALATE`/`IGNORE`), `maxLevel`, `killCreditWindow` (not used since 0.7.5),
 `@Nullable contagion` (`ContagionData`: `radius`, `chance`, `interval`, `levelDrop`), `cure` (`CureData`: `items`
 material names, `@Nullable wearableTrait`), `bossBar` (`BossBarData`: `text`/`color`/`style` — `color`/`style` are
 `org.bukkit.boss.BarColor`/`BarStyle` names, resolved by `bartizan-plugin`'s `StatusEffectService`), and the

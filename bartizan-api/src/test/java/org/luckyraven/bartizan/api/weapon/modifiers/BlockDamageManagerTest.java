@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -319,13 +320,15 @@ class BlockDamageManagerTest {
 	}
 
 	/** Blasts {@code block} away and hands back the task that puts it back. */
+	private static final org.bukkit.util.BoundingBox CRATER = new org.bukkit.util.BoundingBox(-3, 60, -3, 4, 67, 4);
+
 	private Runnable blastAway(BlockDamageManager manager, Block block, int restoreTicks, long expectedDelay) {
 		try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
 			BukkitScheduler scheduler = mock(BukkitScheduler.class);
 			bukkit.when(org.bukkit.Bukkit::getScheduler).thenReturn(scheduler);
 			bukkit.when(org.bukkit.Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
 
-			assertTrue(manager.breakByBlast(block, null, restoreTicks));
+			assertTrue(manager.breakByBlast(block, null, restoreTicks, CRATER));
 
 			ArgumentCaptor<Runnable> restore = ArgumentCaptor.forClass(Runnable.class);
 			verify(scheduler).runTaskLater(any(), restore.capture(), org.mockito.ArgumentMatchers.eq(expectedDelay));
@@ -351,7 +354,7 @@ class BlockDamageManagerTest {
 	@Test
 	@DisplayName("BZ-RT-33: water or fire that ran into the hole does not cost the block")
 	void breakByBlast_waterInTheHole_comesBack() {
-		for (Material filled : new Material[]{Material.WATER, Material.FIRE}) {
+		for (Material filled : new Material[]{Material.WATER, Material.FIRE, Material.SNOW}) {
 			BlockDamageManager manager = manager();
 			Block              block   = block(Material.STONE);
 
@@ -383,6 +386,99 @@ class BlockDamageManagerTest {
 			verify(scheduler).runTaskLater(any(), any(Runnable.class), org.mockito.ArgumentMatchers.eq(20L));
 		}
 		verify(block, never()).setBlockData(any(), anyBoolean());
+	}
+
+	/** The predicate the world was asked with decides who counts, as on a server. */
+	private static void standIn(World world, boolean onlyInTheHole, org.bukkit.entity.Entity entity) {
+		when(world.getNearbyEntities(any(org.bukkit.util.BoundingBox.class), any())).thenAnswer(call -> {
+			java.util.function.Predicate<org.bukkit.entity.Entity> counts = call.getArgument(1);
+			boolean                                                there  = !onlyInTheHole || CRATER.equals(call.getArgument(0));
+			return there && counts.test(entity) ? java.util.List.of(entity) : java.util.List.of();
+		});
+	}
+
+	/** Runs the restore, then every retry it asks for; returns how often it waited. */
+	private static int waits(Runnable restore, int most) {
+		int waited = 0;
+		for (Runnable next = restore; next != null && waited <= most; ) {
+			try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+				BukkitScheduler scheduler = mock(BukkitScheduler.class);
+				bukkit.when(org.bukkit.Bukkit::getScheduler).thenReturn(scheduler);
+				next.run();
+				ArgumentCaptor<Runnable> again = ArgumentCaptor.forClass(Runnable.class);
+				verify(scheduler, org.mockito.Mockito.atMost(1)).runTaskLater(any(), again.capture(),
+				                                                              org.mockito.ArgumentMatchers.eq(20L));
+				next = again.getAllValues().isEmpty() ? null : again.getValue();
+				if (next != null) waited++;
+			}
+		}
+		return waited;
+	}
+
+	@Test
+	@DisplayName("BZ-RT-33: no block comes back while somebody is anywhere in the crater, an armour stand does not count")
+	void breakByBlast_craterClosesAsOne() {
+		BlockDamageManager manager = manager();
+		Block              block   = block(Material.STONE);
+		Runnable           restore = blastAway(manager, block, 0, 100L);
+		BlockData          stone   = block.getBlockData();
+		when(block.getType()).thenReturn(Material.AIR);
+
+		standIn(block.getWorld(), true, mock(org.bukkit.entity.LivingEntity.class));
+		assertEquals(3, waits(restore, 2), "still waiting after every look");
+		verify(block, never()).setBlockData(any(), anyBoolean());
+
+		standIn(block.getWorld(), false, mock(org.bukkit.entity.ArmorStand.class));
+		assertEquals(0, waits(restore, 2));
+		verify(block).setBlockData(stone, false);
+	}
+
+	@Test
+	@DisplayName("BZ-RT-33: whoever never leaves the hole is lifted to the first room above, then the block comes back")
+	void breakByBlast_liftedOutInTheEnd() {
+		BlockDamageManager manager = manager();
+		Block              block   = block(Material.STONE);
+		Runnable           restore = blastAway(manager, block, 0, 100L);
+		BlockData          stone   = block.getBlockData();
+		when(block.getType()).thenReturn(Material.AIR);
+
+		Block solid = mock(Block.class), room = mock(Block.class);
+		when(room.isPassable()).thenReturn(true);
+		when(room.getY()).thenReturn(66);
+		when(room.getRelative(org.bukkit.block.BlockFace.UP)).thenReturn(room);
+		when(block.getRelative(org.mockito.ArgumentMatchers.eq(org.bukkit.block.BlockFace.UP),
+		                       org.mockito.ArgumentMatchers.anyInt()))
+				.thenAnswer(call -> (int) call.getArgument(1) < 3 ? solid : room);
+
+		Location                       inside = new Location(block.getWorld(), 0.5, 63, 0.5);
+		org.bukkit.entity.LivingEntity trader = mock(org.bukkit.entity.LivingEntity.class);
+		when(trader.getLocation()).thenReturn(inside);
+		when(trader.teleport(any(Location.class))).thenReturn(true);
+		standIn(block.getWorld(), false, trader);
+
+		assertEquals(30, waits(restore, 40));
+		ArgumentCaptor<Location> to = ArgumentCaptor.forClass(Location.class);
+		verify(trader).teleport(to.capture());
+		assertEquals(66, to.getValue().getY());
+		verify(block).setBlockData(stone, false);
+	}
+
+	@Test
+	@DisplayName("BZ-RT-28: a picture beside a missing block still has its wall")
+	void isHoleAt_besideTheHole() {
+		BlockDamageManager manager = manager();
+		Block              block   = block(Material.STONE);
+		World              world   = block.getWorld();
+		Location           at      = new Location(world, 5, 64, 5);
+		when(block.getLocation()).thenReturn(at);
+
+		try (MockedStatic<org.bukkit.Bukkit> bukkit = mockStatic(org.bukkit.Bukkit.class)) {
+			bukkit.when(org.bukkit.Bukkit::getScheduler).thenReturn(mock(BukkitScheduler.class));
+			manager.breakByBlast(block, null, 0, CRATER);
+		}
+
+		assertTrue(manager.isHoleAt(world, new org.bukkit.util.BoundingBox(5.125, 64.125, 4.9375, 5.875, 64.875, 5)));
+		assertFalse(manager.isHoleAt(world, new org.bukkit.util.BoundingBox(8.125, 64.125, 4.9375, 8.875, 64.875, 5)));
 	}
 
 }

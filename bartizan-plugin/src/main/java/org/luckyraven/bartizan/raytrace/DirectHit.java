@@ -37,7 +37,7 @@ public final class DirectHit {
 		WeaponRaytracer.setRaytraceDamageInProgress(true);
 		FatalDamageAttribution.set(weaponName, attacker);
 		try {
-			target.damage(Math.max(damage, ASKING_DAMAGE), attacker);
+			WeaponRaytracerImpl.damageIgnoringInvulnerability(target, Math.max(damage, ASKING_DAMAGE), attacker);
 		} finally {
 			FatalDamageAttribution.clear();
 			WeaponRaytracer.setRaytraceDamageInProgress(false);
@@ -78,7 +78,7 @@ public final class DirectHit {
 	 * Nothing may happen to them: creative, spectator, god mode, or ruled un-hittable by a consumer (knocked down, ...).
 	 */
 	public static boolean isUntouchable(LivingEntity target) {
-		if (target.isInvulnerable()) return true;
+		if (isInGodMode(target)) return true;
 		if (!(target instanceof Player player)) return false;
 
 		return player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR ||

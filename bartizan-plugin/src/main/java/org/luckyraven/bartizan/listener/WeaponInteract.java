@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.listener;
 
+import org.bukkit.Location;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -29,6 +30,7 @@ import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.keystone.bean.autowire.AutowireTarget;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
@@ -95,6 +97,9 @@ public class WeaponInteract implements Listener {
 	 * {@link WeaponData#stillHeld(Player, int)}).
 	 */
 	static final int TRIGGER_REPEAT_TICKS = 4;
+
+	/** Farther than any mode reaches, and wider than a body: the target may have moved since the client's click. */
+	private static final double CLICK_REACH = 6, CLICK_SLACK = 1;
 
 	/**
 	 * Idle window, in ticks, for the SINGLE/BURST press-hold re-arm and the charge release: one repeat interval plus
@@ -536,9 +541,17 @@ public class WeaponInteract implements Listener {
 		// BZ-EV-37: this is the click itself for a left_click gun - since 1.19.2 Spigot raises no LEFT_CLICK_AIR for the
 		// arm swing at somebody in reach. ENTITY_ATTACK only: thorns on the holder's armour names him as damager too.
 		boolean leftClickShot = weapon instanceof GunWeapon && isLeftClickTrigger(weapon) &&
-		                        event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK;
+		                        event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK &&
+		                        isClickable(player, event.getEntity());
 
 		if (clickBox || leftClickShot) handleClickBoxSwing(player);
+	}
+
+	/** A click only reaches what the player looks at; damage another plugin deals in their name can be anywhere. */
+	private static boolean isClickable(Player player, Entity target) {
+		Location    eye  = player.getEyeLocation();
+		BoundingBox body = target.getBoundingBox().clone().expand(CLICK_SLACK);
+		return body.contains(eye.toVector()) || body.rayTrace(eye.toVector(), eye.getDirection(), CLICK_REACH) != null;
 	}
 
 	/**

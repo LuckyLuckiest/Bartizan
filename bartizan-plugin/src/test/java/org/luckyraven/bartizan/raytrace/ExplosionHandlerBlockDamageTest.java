@@ -79,8 +79,8 @@ class ExplosionHandlerBlockDamageTest {
 			handler.explode(mock(Weapon.class), data, new Location(world, 0, 64, 0), shooter, 0);
 		}
 
-		verify(blockDamageManager, atLeastOnce()).breakByBlast(eq(stone), eq(shooter), anyInt());
-		verify(blockDamageManager, never()).breakByBlast(any(), isNull(), anyInt());
+		verify(blockDamageManager, atLeastOnce()).breakByBlast(eq(stone), eq(shooter), anyInt(), any());
+		verify(blockDamageManager, never()).breakByBlast(any(), isNull(), anyInt(), any());
 	}
 
 	private static Block block(Material type, BlockData data, BlockState state) {
@@ -100,6 +100,8 @@ class ExplosionHandlerBlockDamageTest {
 		assertTrue(ExplosionHandler.isBreakable(block(Material.OAK_STAIRS, mock(Stairs.class), plain)));
 
 		assertFalse(ExplosionHandler.isBreakable(block(Material.CHEST, mock(BlockData.class), mock(TileState.class))));
+		assertFalse(ExplosionHandler.isBreakable(block(Material.FIRE, mock(BlockData.class), plain)),
+		            "it would come back as a flame nothing puts out");
 		assertFalse(ExplosionHandler.isBreakable(block(Material.OAK_DOOR, mock(Door.class), plain)));
 		assertFalse(ExplosionHandler.isBreakable(block(Material.SUNFLOWER, mock(Bisected.class), plain)));
 		assertFalse(ExplosionHandler.isBreakable(block(Material.OBSIDIAN, mock(BlockData.class), plain)));
@@ -110,7 +112,7 @@ class ExplosionHandlerBlockDamageTest {
 	@DisplayName("BZ-RT-29: a blast with too many blocks leaves a smaller hole, not a half one; Block_Radius is its own")
 	void blockDamage_nearestFirst_ownRadius() {
 		BlockDamageManager manager = mock(BlockDamageManager.class);
-		when(manager.breakByBlast(any(), any(), anyInt())).thenReturn(true);
+		when(manager.breakByBlast(any(), any(), anyInt(), any())).thenReturn(true);
 		ExplosionHandler handler = new ExplosionHandler(mock(JavaPlugin.class), mock(WeaponRaytracer.class), manager,
 		                                                mock(EffectRunner.class));
 		World        world  = mock(World.class);
@@ -133,7 +135,7 @@ class ExplosionHandlerBlockDamageTest {
 			handler.explode(mock(Weapon.class), data, new Location(world, 0, 64, 0), null, 0);
 		}
 
-		verify(manager, times(512)).breakByBlast(any(), isNull(), eq(600));
+		verify(manager, times(512)).breakByBlast(any(), isNull(), eq(600), any());
 		assertEquals(512, broken.size());
 		for (int i = 1; i < broken.size(); i++) assertTrue(broken.get(i) >= broken.get(i - 1));
 	}

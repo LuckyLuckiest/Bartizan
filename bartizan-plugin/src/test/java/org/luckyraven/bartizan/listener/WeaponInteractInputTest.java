@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.listener;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -21,6 +22,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitScheduler;
+import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -577,7 +579,16 @@ class WeaponInteractInputTest {
 	// damage event is the click; older servers send both for one click
 
 	private EntityDamageByEntityEvent hit(EntityDamageEvent.DamageCause cause) {
-		EntityDamageByEntityEvent event = leftClick(mock(Entity.class), false);
+		return hit(cause, 2);
+	}
+
+	/** Somebody {@code ahead} blocks in front of the player, who looks along +z. */
+	private EntityDamageByEntityEvent hit(EntityDamageEvent.DamageCause cause, double ahead) {
+		Entity target = mock(Entity.class);
+		when(target.getBoundingBox()).thenReturn(new BoundingBox(-0.3, 64, ahead - 0.3, 0.3, 65.8, ahead + 0.3));
+		when(player.getEyeLocation()).thenReturn(new Location(null, 0, 65.6, 0, 0, 0));
+
+		EntityDamageByEntityEvent event = leftClick(target, false);
 		when(event.getCause()).thenReturn(cause);
 		return event;
 	}
@@ -596,6 +607,19 @@ class WeaponInteractInputTest {
 			assertEquals(1, shots.constructed().size(), "the swing of the same click fired a second shot");
 		}
 		verify(event).setCancelled(true);
+	}
+
+	@Test
+	@DisplayName("damage another plugin deals in the player's name fires no left_click gun: far away, or behind them")
+	void damageInTheirName_leftClickGun_doesNotFire() {
+		gun(HandlingData.Trigger.LEFT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onEntityDamage(hit(EntityDamageEvent.DamageCause.ENTITY_ATTACK, 20));
+			listener.onEntityDamage(hit(EntityDamageEvent.DamageCause.ENTITY_ATTACK, -3));
+
+			assertTrue(shots.constructed().isEmpty());
+		}
 	}
 
 	@Test

@@ -777,7 +777,7 @@ do not: copy these keys into `plugins/Bartizan/weapon/`, or delete the file and 
 
 | File | Keys |
 |---|---|
-| `rocket_launcher.yml` | `Shoot.Projectile.Damage`: `Base: 100`, `Explosion_Radius: 6.0`. `Shoot.Projectile.Explosion`: `Exposure: line_of_sight`, `Knockback: 2.5`, `Block_Damage: true`, `Block_Radius: 3.0`, `Block_Restore_Ticks: 600`. `Impact_Default_Sound.Volume: 6.0` |
+| `rocket_launcher.yml` | `Shoot.Projectile.Damage`: `Base: 100`, `Explosion_Radius: 6.0`. `Shoot.Projectile.Explosion`: `Exposure: line_of_sight`, `Knockback: 2.5`, `Block_Damage: true`, `Block_Radius: 3.0`, `Block_Restore_Ticks: 600`. The blast sound under `Effects.On_Explode` |
 | `grenade.yml` | `Throw.Explosion_Damage: 40`, `Throw.Explosion.Shape: sphere`, `Throw.Explosion.Exposure: line_of_sight`, and the sound under `Effects.On_Explode` |
 | `molotov.yml` | `Throw.Fuse_Time: 200`, `Throw.Explosion.Detonation.Impact_When` with `block` and `entity`, and the sounds under `Effects.On_Explode` |
 | `flamethrower.yml` | `Modifiers.Flat_Damage: 0.4` |
@@ -793,11 +793,14 @@ hurts) and `Block_Restore_Ticks` (when they are back, `0` = `Block_Regeneration.
 - **Every weapon asks before it does anything.** Flash, smoke, fire, sickness, push and blades do nothing where another plugin
   refuses the damage. Fire blocks fire a `BlockIgniteEvent` first.
 - **God mode** (the entity's invulnerable flag) protects a player from every weapon.
-- **Blocks broken by a blast come back.** Chests, signs and everything else with contents, doors, beds, tall plants and blocks
-  as hard as obsidian never break. A missing block does not disturb its neighbours, so no torch falls off.
+- **Blocks broken by a blast come back**, all blocks of one crater together, and only when nobody is in it. Whoever stays for
+  another 30 seconds is lifted out. Chests, signs and everything else with contents, doors, beds, tall plants and blocks as hard
+  as obsidian never break. Torches, pictures and item frames stay where they are. A normal stop of the server closes every
+  crater; after a crash the craters of the last 30 seconds can stay. Set `Block_Damage: false` if you do not want craters.
 - **A throwable with `Explosion_Radius: 0` and some `Explosion_Damage` is a blade**: it hits the first one it touches. The
   tomahawk works like that, also with its old file.
 - **The syringe gun does its `Base_Damage`**, and the effects of the level last as long as the status. The durations in
-  `Effects_Per_Level` only count for instant effects now. Leaving the server stops the clock instead of healing.
+  `Effects_Per_Level` only count for instant effects now. Leaving the server stops the clock instead of healing; a restart of the server heals. A death by the sickness always counts
+  for the shooter: `Status.Kill_Credit_Window` is not used any more.
 - **Penetration:** one bullet hurts each person once. It used to hurt somebody at the edge twice.
 - **A kill counts even when another plugin removed the death message**, so weapons get their cop and civilian kills.

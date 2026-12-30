@@ -128,7 +128,8 @@ public class SteppedProjectileTask {
 				return;
 			}
 
-			World world = currentLoc.getWorld();
+			// getWorld() throws once the world is gone
+			World world = currentLoc.isWorldLoaded() ? currentLoc.getWorld() : null;
 			if (world == null) {
 				terminate(currentLoc, false);
 				task.stop();
