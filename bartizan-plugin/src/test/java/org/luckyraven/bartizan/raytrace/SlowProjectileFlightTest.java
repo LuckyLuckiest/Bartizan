@@ -3,6 +3,7 @@ package org.luckyraven.bartizan.raytrace;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Particle;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Fireball;
 import org.bukkit.entity.Firework;
@@ -46,6 +47,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.intThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -127,12 +130,17 @@ class SlowProjectileFlightTest {
 	}
 
 	private GunWeapon slowGun(ProjectileType type, double speed) {
+		return slowGun(type, speed, null);
+	}
+
+	private GunWeapon slowGun(ProjectileType type, double speed, Particle trail) {
 		ProjectileData projectile = ProjectileData.builder()
 		                                          .speed(speed)
 		                                          .type(type)
 		                                          .damage(30)
 		                                          .perShot(1)
 		                                          .distance(80)
+		                                          .trail(trail)
 		                                          .build();
 		GunWeapon gun = new GunWeapon(UUID.randomUUID(), "test_launcher", "&fTest", WeaponType.GUN, Material.IRON_HOE,
 		                              0, (short) 100, List.of(), false, null, SelectiveFire.SINGLE, 0, projectile,
@@ -292,6 +300,25 @@ class SlowProjectileFlightTest {
 		assertEquals(0.0, spawnedAt.distance(shooter.getEyeLocation()), 1e-9);
 		assertBlastAt(0.4, ShootingRange.EYE_HEIGHT, 0);
 		verify(behindTheWall, never()).damage(anyDouble(), any());
+	}
+
+	@Test
+	@DisplayName("the trail of a flare is sent over the long distance, that of a rocket is not (BZ-CF-25)")
+	void flareTrail_seenFromAfar() {
+		fire(slowGun(ProjectileType.FLARE, 2, Particle.FLAME), 5);
+
+		verify(range.world(), times(4)).spawnParticle(eq(Particle.FLAME), any(Location.class), intThat(count -> count > 1),
+		                                              anyDouble(), anyDouble(), anyDouble(), anyDouble(), isNull(),
+		                                              eq(true));
+		verify(range.world(), never()).spawnParticle(any(Particle.class), any(Location.class), anyInt());
+	}
+
+	@Test
+	@DisplayName("a rocket with a trail keeps its one particle a tick")
+	void rocketTrail_unchanged() {
+		fire(slowGun(ProjectileType.ROCKET, 3, Particle.FLAME), 5);
+
+		verify(range.world(), times(4)).spawnParticle(eq(Particle.FLAME), any(Location.class), eq(1));
 	}
 
 }

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
 import org.luckyraven.bartizan.api.testsupport.BukkitRegistryFixture;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.api.weapon.dto.SoundData;
@@ -112,6 +113,21 @@ class WeaponAddonTest {
 
 		assertEquals(weaponFiles.size(), weaponAddon.getWeaponKeys().size(),
 		             "one registered weapon expected per bundled weapon YAML, got: " + weaponAddon.getWeaponKeys());
+	}
+
+	@Test
+	@DisplayName("the shipped flare gun sets its target on fire and is heard from afar (BZ-CF-25)")
+	void flareGun_setsFireAndIsHeardFromAfar() throws Exception {
+		JavaPlugin        plugin            = PluginMocks.plugin(tempDir);
+		AmmunitionManager ammunitionManager = loadAmmunition(plugin, new FileManager(plugin));
+		WeaponAddon       weaponAddon       = new WeaponAddon(null);
+
+		weaponAddon.registerWeapon(ammunitionManager,
+		                           new FileHandler(plugin, copyResourceToTempDir("weapon/flare_gun.yml")));
+
+		GunWeapon flareGun = (GunWeapon) weaponAddon.getWeapon("flare_gun");
+		assertEquals(100, flareGun.getDamageData().getFireTicks());
+		assertEquals(6.0F, flareGun.getSoundData().getShotDefault().volume());
 	}
 
 	/**

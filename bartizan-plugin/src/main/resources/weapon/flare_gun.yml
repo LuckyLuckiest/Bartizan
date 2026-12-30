@@ -31,6 +31,7 @@ Shoot:
       Trail: FLAME
       Damage:
          Base: 2
+         Fire_Ticks: 100
       Consumed_Amount: 1
       Per_Shot: 1
       Cooldown: 3
@@ -62,7 +63,8 @@ Shoot:
    Sound:
       Default_Sound:
          Sound: ENTITY_FIREWORK_ROCKET_LAUNCH
-         Volume: 1.0
+         # a signal: every full point carries the sound 16 blocks further
+         Volume: 6.0
          Pitch: 1.4
       Empty_Default_Sound:
          Sound: BLOCK_NOTE_BLOCK_HAT
