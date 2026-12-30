@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.weapon.action;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -13,7 +14,7 @@ import org.luckyraven.bartizan.api.event.WeaponShootEvent;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
-import org.luckyraven.bartizan.api.weapon.modifiers.action.ArmorPiercingModifier;
+import org.luckyraven.bartizan.api.weapon.modifiers.ModifierHandler;
 import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
@@ -23,7 +24,8 @@ import org.luckyraven.bartizan.raytrace.WeaponRaytracerImpl;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.bartizan.weapon.WeaponService;
 
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +48,9 @@ public class MeleeAction {
 	 * unchanged.
 	 */
 	public static final Set<UUID> pendingDamage = ConcurrentHashMap.newKeySet();
+
+	/** How much farther than the nearest victim a second one may stand and still count as beside them. */
+	private static final double SIDE_BY_SIDE_DEPTH = 0.5;
 
 	private final MeleeWeapon     weapon;
 	private final WeaponRaytracer raytracer;
@@ -109,13 +114,12 @@ public class MeleeAction {
 		                   ? weapon.getModifiersData().getFlatDamage().bonus() : 0.0;
 		double baseDmg = data.getDamage() + flatBonus;
 
-		ArmorPiercingModifier ap = weapon.getModifiersData().getArmorPiercing();
-
 		// Multi-ray cone melee swing routed through the unified raytracer. Each ray is short and
 		// fat (large hitboxExpansion) so the swing approximates the legacy 60° arc but uses the
-		// shared event/modifier pipeline. Hits are deduplicated so a wide entity standing in
-		// front of multiple rays only takes one hit per swing.
-		Set<UUID> hitInThisSwing = new HashSet<>();
+		// shared event/modifier pipeline. Whoever one ray hit is left out of the later ones (BZ-FA-34), so a wide
+		// entity takes one hit per swing and those rays can reach the person beside it.
+		Map<UUID, Double> hitInThisSwing = new HashMap<>(); // victim -> flat distance from the attacker
+		Location          eye            = player.getEyeLocation();
 
 		Vector perp1 = lookDir.clone().crossProduct(new Vector(0, 1, 0));
 		if (perp1.lengthSquared() < 0.001) {
@@ -142,9 +146,10 @@ public class MeleeAction {
 			                                         .maxDistance(range)
 			                                         .baseDamage(baseDmg)
 			                                         .hitboxExpansion(0.5)
+			                                         .entityFilter(e -> isOpenTarget(e, eye, hitInThisSwing))
 			                                         .maxIterations(1)
 			                                         .impactHandler(event -> applyMeleeImpact(
-														 event, hitInThisSwing, baseDmg, ap, lookDir,
+														 event, hitInThisSwing, baseDmg, lookDir,
 					                                         data.getKnockback()))
 			                                         .build();
 
@@ -173,35 +178,33 @@ public class MeleeAction {
 	}
 
 	/**
-	 * Applies melee damage to an entity hit by one of the cone rays. Deduplicates per-swing so a wide entity in front
-	 * of multiple rays only takes one hit. Mirrors the legacy armor-piercing split (one armored hit + one bypass hit)
-	 * for AP modifiers.
+	 * Applies melee damage to an entity hit by one of the cone rays. Armor piercing raises that one hit, the same way it does for a gun.
 	 */
-	private void applyMeleeImpact(WeaponRaytraceImpactEvent event, Set<UUID> hitInThisSwing, double baseDmg,
-	                              ArmorPiercingModifier ap, Vector lookDir, double knockback) {
+	private void applyMeleeImpact(WeaponRaytraceImpactEvent event, Map<UUID, Double> hitInThisSwing, double baseDmg,
+	                              Vector lookDir, double knockback) {
 		Entity hitEntity = event.getHitEntity();
 		if (!(hitEntity instanceof LivingEntity target)) return;
 		if (target.isDead()) return;
-		if (!hitInThisSwing.add(target.getUniqueId())) return;
+		Location eye = event.getShooter().getEyeLocation();
+		if (hitInThisSwing.putIfAbsent(target.getUniqueId(), flatDistance(eye, target)) != null) return;
 
 		Player player = event.getShooter() instanceof Player p ? p : null;
 		double healthBefore = WeaponRaytracerImpl.effectiveHealth(target);
 
-		if (ap != null && ap.armorBypass() > 0) {
-			double armoredDmg = baseDmg * (1.0 - ap.armorBypass());
-			double pierceDmg  = baseDmg * ap.armorBypass();
-			dealPendingDamage(target, armoredDmg, player);
-			if (!target.isDead() && pierceDmg > 0) {
-				dealPendingDamage(target, pierceDmg, null);
-			}
-		} else {
-			dealPendingDamage(target, baseDmg, player);
-		}
+		// BZ-FA-33: vanilla protects a victim for 10 ticks, longer than a fast weapon's cooldown
+		int protection = target.getNoDamageTicks();
+		target.setNoDamageTicks(0);
+
+		// BZ-FA-20: one hit, always by the attacker - a second unsourced hit for the piercing share was swallowed
+		// by the first one's hit protection, and got through where the attacker's was refused
+		dealPendingDamage(target, ModifierHandler.calculateArmorPiercingDamage(baseDmg, target, weapon), player);
 
 		// If health + absorption didn't decrease, a protection plugin blocked the damage (same "damageBlocked" shape
 		// as WeaponRaytracerImpl.handleEntityImpact) — the hit didn't land, so skip the event below.
 		boolean damageBlocked = target.isValid() && !target.isDead()
 		                        && WeaponRaytracerImpl.effectiveHealth(target) >= healthBefore;
+
+		if (damageBlocked) target.setNoDamageTicks(protection);
 
 		// HK: canonical WeaponEntityDamageEvent (MELEE) after damage is applied — no per-zone data (melee's cone
 		// swing has no single impact point/direction to run HitZone.of against), player shooters only.
@@ -219,15 +222,26 @@ public class MeleeAction {
 			wearableService.onHitTaken(target, player, baseDmg, effectRunner);
 		}
 
-		if (target.isDead() || knockback <= 0) return;
+		if (damageBlocked || target.isDead() || knockback <= 0) return;
 		Vector kb = lookDir.clone().multiply(knockback);
 		target.setVelocity(target.getVelocity().add(kb));
+	}
+
+	/** Not hit yet by this swing, and beside whoever was: not standing behind them. */
+	private static boolean isOpenTarget(Entity entity, Location eye, Map<UUID, Double> hits) {
+		if (hits.containsKey(entity.getUniqueId())) return false;
+		return hits.isEmpty() || flatDistance(eye, entity) <= Collections.min(hits.values()) + SIDE_BY_SIDE_DEPTH;
+	}
+
+	private static double flatDistance(Location eye, Entity entity) {
+		Location location = entity.getLocation();
+		return Math.hypot(location.getX() - eye.getX(), location.getZ() - eye.getZ());
 	}
 
 	/**
 	 * BZ-FA-11: {@code pendingDamage} used to be drained only by {@code WeaponInteract.onEntityDamage}, which fires
 	 * exclusively on {@link org.bukkit.event.entity.EntityDamageByEntityEvent} — a call with no {@code source}
-	 * (the armor-piercing follow-up below) raises no such event at all, and even a sourced call raises none when
+	 * raises no such event at all, and even a sourced call raises none when
 	 * the target is fully invulnerable (creative, {@code EntityDamageEvent} cancelled upstream, ...), so the UUID
 	 * was stranded in the static set until the next unrelated hit on that same entity wrongly drained it and
 	 * skipped {@code WeaponInteract}'s cancel guard. Draining synchronously in a {@code finally} right after the

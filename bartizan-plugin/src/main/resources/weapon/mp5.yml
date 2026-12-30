@@ -34,8 +34,8 @@ Shoot:
             Chance: 3
             Amount: 3
       Consumed_Amount: 1
-      Per_Shot: 1
-      Cooldown: 0.1
+      Per_Shot: 3
+      Cooldown: 1
       Distance: 25
       Particle: true
       Gravity: 0.12

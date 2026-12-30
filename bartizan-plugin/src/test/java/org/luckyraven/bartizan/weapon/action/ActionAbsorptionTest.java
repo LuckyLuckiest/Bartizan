@@ -1,5 +1,8 @@
 package org.luckyraven.bartizan.weapon.action;
 
+import java.util.Map;
+import org.luckyraven.bartizan.api.weapon.dto.ModifiersData;
+import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -16,7 +19,6 @@ import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.dto.IncendiaryData;
-import org.luckyraven.bartizan.api.weapon.modifiers.action.ArmorPiercingModifier;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.weapon.WeaponService;
@@ -79,21 +81,23 @@ class ActionAbsorptionTest {
 	@Test
 	@DisplayName("melee: a knife hit soaked by absorption still fires the MELEE WeaponEntityDamageEvent")
 	void melee_absorbedHit_stillFiresEvent() throws Exception {
-		MeleeAction action = new MeleeAction(WeaponFixtures.meleeWeapon(5), mock(WeaponRaytracer.class),
+		MeleeWeapon weapon = WeaponFixtures.meleeWeapon(5);
+		weapon.setModifiersData(new ModifiersData());
+		MeleeAction action = new MeleeAction(weapon, mock(WeaponRaytracer.class),
 		                                     new HashMap<>(), mock(EffectRunner.class), mock(WeaponService.class));
 		Player shooter = mock(Player.class);
 		Player target  = absorbingTarget();
 
 		Method applyMeleeImpact = MeleeAction.class.getDeclaredMethod("applyMeleeImpact",
-				WeaponRaytraceImpactEvent.class, Set.class, double.class, ArmorPiercingModifier.class, Vector.class,
-				double.class);
+				WeaponRaytraceImpactEvent.class, Map.class, double.class, Vector.class, double.class);
 		applyMeleeImpact.setAccessible(true);
 
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
 			PluginManager pluginManager = mockBukkit(bukkit);
 
-			applyMeleeImpact.invoke(action, impact(shooter, target), new HashSet<UUID>(), 5.0, null,
-			                        new Vector(1, 0, 0), 0.0);
+			WeaponRaytraceImpactEvent event = impact(shooter, target);
+			when(target.getLocation()).thenReturn(new Location(null, 1, 0, 0));
+			applyMeleeImpact.invoke(action, event, new HashMap<UUID, Double>(), 5.0, new Vector(1, 0, 0), 0.0);
 
 			ArgumentCaptor<WeaponEntityDamageEvent> fired = ArgumentCaptor.forClass(WeaponEntityDamageEvent.class);
 			verify(pluginManager).callEvent(fired.capture());
