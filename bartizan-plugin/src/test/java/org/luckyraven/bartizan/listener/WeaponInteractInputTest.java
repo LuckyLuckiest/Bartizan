@@ -385,6 +385,24 @@ class WeaponInteractInputTest {
 		assertTrue(cooldowns.containsKey(melee.getUuid()), "the swap must not let the next swing skip Cooldown");
 	}
 
+	// BZ-FA-16
+
+	@Test
+	@DisplayName("a hotbar swap away from a gun and back keeps the wait between two shots")
+	void hotbarSwap_keepsFireRateLock() {
+		gun(HandlingData.Trigger.RIGHT_CLICK);
+		when(inventory.getItem(0)).thenReturn(item);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteract(click(Action.RIGHT_CLICK_AIR));
+			listener.onWeaponHeld(new PlayerItemHeldEvent(player, 0, 1));
+			listener.onWeaponHeld(new PlayerItemHeldEvent(player, 1, 0));
+			listener.onPlayerInteract(click(Action.RIGHT_CLICK_AIR));
+
+			assertEquals(1, shots.constructed().size(), "the swap let the next shot skip the wait");
+		}
+	}
+
 	// BZ-EV-15 review + BZ-EV-09: an F swap or an inventory click unscopes only what this plugin scoped
 
 	private ScopeData scopeOn(GunWeapon gun, boolean scoped) {

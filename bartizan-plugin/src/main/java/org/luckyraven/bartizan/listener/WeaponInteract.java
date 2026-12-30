@@ -710,10 +710,9 @@ public class WeaponInteract implements Listener {
 
 		UUID weaponUuid = pressKey(weapon, player);
 
-		// drop the SINGLE/BURST press lock, equip-delay gate and held-trigger gate so the next selection of this
-		// weapon starts on a clean trigger (applies to both gun and incendiary weapons, all of which share these
-		// maps)
-		GunFireDispatcher.unlock(weaponUuid);
+		// drop the equip-delay gate and held-trigger gate so the next selection of this weapon starts on a clean
+		// trigger (applies to both gun and incendiary weapons, all of which share these maps). The fire-rate lock
+		// stays: clearing it let a flick to another slot and back skip the wait between two shots (BZ-FA-16)
 		equipDelayUntil.remove(weaponUuid);
 		pressHoldState.remove(weaponUuid);
 		leftClickShots.remove(weaponUuid);
