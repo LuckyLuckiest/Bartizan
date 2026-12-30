@@ -1,8 +1,11 @@
 package org.luckyraven.bartizan.listener;
 
+import org.bukkit.entity.Hanging;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.hanging.HangingBreakEvent.RemoveCause;
+import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
 import org.luckyraven.keystone.bean.autowire.AutowireTarget;
@@ -26,6 +29,15 @@ public class BlockDamageUnloadListener implements Listener {
 	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
 	public void onWorldUnload(WorldUnloadEvent event) {
 		blockDamageManager.restoreWorld(event.getWorld());
+	}
+
+	/** A picture or item frame looks for its wall by itself; a wall that comes back is not gone (BZ-RT-28). */
+	@EventHandler(ignoreCancelled = true)
+	public void onHangingBreak(HangingBreakEvent event) {
+		if (event.getCause() != RemoveCause.PHYSICS && event.getCause() != RemoveCause.OBSTRUCTION) return;
+
+		Hanging hanging = event.getEntity();
+		if (blockDamageManager.isHoleAt(hanging.getWorld(), hanging.getBoundingBox())) event.setCancelled(true);
 	}
 
 }

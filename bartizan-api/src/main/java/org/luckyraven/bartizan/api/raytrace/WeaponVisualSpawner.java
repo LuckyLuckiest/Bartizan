@@ -102,7 +102,10 @@ public class WeaponVisualSpawner {
 	 * Spawns the cosmetic entity a stepped slow projectile (weapons-roadmap.md gate {@code HI} part b) drives — the
 	 * type named by {@link VisualData#type()}. Unlike {@link #spawnCosmetic}, {@code SteppedProjectileTask}
 	 * repositions the returned entity itself every tick rather than relying on Bukkit physics ("server path is the
-	 * truth"), so this only needs to set up a plausible first frame — silent, no gravity, no vanilla interaction.
+	 * truth"), so this only needs to set up a plausible first frame — silent, no gravity, no vanilla interaction and
+	 * no speed of its own: with one it flew ahead of the first step into a near wall and was gone (BZ-RT-31).
+	 *
+	 * @param direction the flight's velocity; the visual itself is spawned at rest
 	 *
 	 * @return the spawned entity, registered as cosmetic, or {@code null} when {@code spawnLocation}'s world is
 	 * 		unloaded.
@@ -114,8 +117,8 @@ public class WeaponVisualSpawner {
 		}
 
 		Entity entity = switch (visual.type()) {
-			case FIREBALL -> spawnProjectile(Fireball.class, world, spawnLocation, direction, shooter);
-			case FIREWORK -> spawnProjectile(Firework.class, world, spawnLocation, direction, shooter);
+			case FIREBALL -> spawnProjectile(Fireball.class, world, spawnLocation, shooter);
+			case FIREWORK -> spawnProjectile(Firework.class, world, spawnLocation, shooter);
 			case DROPPED_ITEM -> spawnItem(world, spawnLocation, visual);
 			case FALLING_BLOCK -> spawnFallingBlock(world, spawnLocation, visual);
 			case ARMOR_STAND -> spawnArmorStand(world, spawnLocation, visual);
@@ -131,12 +134,12 @@ public class WeaponVisualSpawner {
 		return entity;
 	}
 
-	private <T extends Projectile> T spawnProjectile(Class<T> type, World world, Location loc, Vector direction,
-	                                                  LivingEntity shooter) {
+	private <T extends Projectile> T spawnProjectile(Class<T> type, World world, Location loc, LivingEntity shooter) {
 		T projectile = world.spawn(loc, type);
 		projectile.setSilent(true);
 		projectile.setGravity(false);
-		projectile.setVelocity(direction);
+		// set, not left out: a firework spawns with an upward speed
+		projectile.setVelocity(new Vector(0, 0, 0));
 
 		if (projectile instanceof Firework firework) {
 			// Vanilla fireworks self-detonate once their life reaches maxLife — a random 10-22 tick fuse by

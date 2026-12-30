@@ -24,9 +24,9 @@ Shoot:
       Speed: 3
       Type: ROCKET
       Damage:
-         Base: 30
+         Base: 100
          Explosion_Damage: 50
-         Explosion_Radius: 4.0
+         Explosion_Radius: 6.0
          Fire_Ticks: 40
          Head: 0
          Critical_Hit:
@@ -40,8 +40,15 @@ Shoot:
          # above when omitted here - this block only opts into the new shape/exposure/cluster/airstrike/
          # detonation controls (gate HI-a).
          Shape: sphere
-         Exposure: distance
-         Block_Damage: false
+         # Exposure: line_of_sight = who stands behind a wall is safe. distance = the blast goes through walls.
+         Exposure: line_of_sight
+         # Knockback: speed away from the blast in the middle of it, less further out
+         Knockback: 2.5
+         # Block_Damage: blocks break and come back by themselves. Never: chests, signs and everything else that holds
+         # something, doors, beds, tall plants, and blocks as hard as obsidian. Claims and regions are asked first.
+         Block_Damage: true
+         Block_Radius: 3.0          # blocks around the blast, 0 = the whole Explosion_Radius
+         Block_Restore_Ticks: 600   # until they are back, 0 = Block_Regeneration.Restore_Delay_Ticks in settings.yml
          # Airstrike:
          #    Count: 3
          #    Height: 15
@@ -146,6 +153,14 @@ Reload:
 
 Scope:
    Level: 1
+
+Effects:
+   On_Explode:
+      - Type: Sound
+        Sound: ENTITY_GENERIC_EXPLODE
+        Volume: 6.0             # heard 96 blocks away
+        Pitch: 1.0
+        At: impact
 
 Modifiers:
    Flat_Damage: 0.0

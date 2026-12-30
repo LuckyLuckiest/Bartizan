@@ -5,16 +5,26 @@ import com.cryptomorin.xseries.particles.XParticle;
 import lombok.Getter;
 import lombok.Setter;
 import org.bukkit.*;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Vehicle;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.BlockBreakModifier;
 
 import java.lang.reflect.Method;
+import java.util.Collection;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -25,6 +35,11 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BlockDamageManager {
 
 	private static final int MAX_DAMAGE_STAGE = 9;
+	/** Somebody stands where a block should come back: look again after this long. */
+	private static final long OCCUPIED_RETRY_TICKS = 20L;
+	/** So many looks, then whoever is still in the hole is lifted out of it. */
+	private static final int  MAX_OCCUPIED_RETRIES = 30;
+	private static final int  MAX_LIFT             = 12;
 
 	private final JavaPlugin                      plugin;
 	private final BlockRegenerationSettings       settings;
@@ -134,6 +149,33 @@ public class BlockDamageManager {
 	}
 
 	/**
+	 * Takes a whole block out for an explosion and puts it back after {@code restoreDelayTicks} (0: the configured
+	 * delay). Same break event as {@link #applyDamage}, but no cracks, sound or pieces for the single block: a blast
+	 * takes many at once.
+	 *
+	 * @param crater the whole hole: its blocks come back together, once nobody is in it
+	 *
+	 * @return true if the block was broken, false if it is already gone or a listener cancelled the break
+	 */
+	public boolean breakByBlast(Block block, @Nullable Player player, int restoreDelayTicks, BoundingBox crater) {
+		Location         location = block.getLocation();
+		BlockDamageState cracked  = damagedBlocks.get(location);
+		if (cracked != null && cracked.isBroken()) return false;
+		if (!fireBlockBreakEvent(block, player)) return false;
+
+		if (cracked != null) {
+			cracked.cancelRegeneration();
+			clearBlockDamage(location, cracked.getEntityId());
+		}
+
+		BlockDamageState state = new BlockDamageState(block.getBlockData().clone(), generateEntityId(), block.getType());
+		state.setHole(crater);
+		damagedBlocks.put(location, state);
+		takeOut(block, location, state, 0, restoreDelayTicks > 0 ? restoreDelayTicks : settings.getRestoreDelayTicks());
+		return true;
+	}
+
+	/**
 	 * Clears all block damage states (useful for plugin disable). Restores any blocks that are mid-restore so the world
 	 * is left in a sane state after a reload.
 	 */
@@ -170,8 +212,8 @@ public class BlockDamageManager {
 		// it does not return null - isWorldLoaded() is the only safe check before touching the block.
 		if (state.isBroken() && location.isWorldLoaded()) {
 			Block block = location.getBlock();
-			if (block.getType() == Material.AIR) {
-				block.setBlockData(state.getOriginalData());
+			if (isGap(block)) {
+				block.setBlockData(state.getOriginalData(), false);
 			}
 		}
 		clearBlockDamage(location, state.getEntityId());
@@ -329,9 +371,62 @@ public class BlockDamageManager {
 		state.cancelRegeneration();
 		playBreakEffects(block, location);
 		clearBlockDamage(location, state.getEntityId());
-		block.setType(Material.AIR);
-		state.setBroken(true);
+		takeOut(block, location, state, hitsRequired, settings.getRestoreDelayTicks());
+		return true;
+	}
 
+	/**
+	 * Without physics, both ways: the neighbours never learn that the block was gone, so no torch or sign falls off, no
+	 * water runs in and no sand comes down while it is missing.
+	 */
+	private void takeOut(Block block, Location location, BlockDamageState state, int hitsRequired, long restoreDelay) {
+		block.setType(Material.AIR, false);
+		state.setBroken(true);
+		scheduleRestore(block, location, state, hitsRequired, restoreDelay);
+	}
+
+	/** Still empty, or only water, lava, fire or snow came in: nobody built here. */
+	private static boolean isGap(Block block) {
+		Material type = block.getType();
+		return type == Material.AIR || type == Material.FIRE || type == Material.SNOW || block.isLiquid();
+	}
+
+	/** Whether a block that comes back is missing in or right beside this box: a picture there still has its wall. */
+	public boolean isHoleAt(World world, BoundingBox box) {
+		BoundingBox around = box.clone().expand(0.1);
+		for (int x = (int) Math.floor(around.getMinX()); x <= Math.floor(around.getMaxX()); x++) {
+			for (int y = (int) Math.floor(around.getMinY()); y <= Math.floor(around.getMaxY()); y++) {
+				for (int z = (int) Math.floor(around.getMinZ()); z <= Math.floor(around.getMaxZ()); z++) {
+					BlockDamageState state = damagedBlocks.get(new Location(world, x, y, z));
+					if (state != null && state.isBroken()) return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** People, animals and vehicles. No armour stand: it is decoration, and would keep the hole open for ever. */
+	private static Collection<Entity> occupants(World world, BoundingBox box) {
+		return world.getNearbyEntities(box, entity ->
+				(entity instanceof LivingEntity || entity instanceof Vehicle) && !(entity instanceof ArmorStand) &&
+				!(entity instanceof Player player && player.getGameMode() == GameMode.SPECTATOR));
+	}
+
+	/** Up to the first place above {@code block} with room to stand. */
+	private static boolean liftOut(Entity entity, Block block) {
+		for (int up = 1; up <= MAX_LIFT; up++) {
+			Block feet = block.getRelative(BlockFace.UP, up);
+			if (!feet.isPassable() || !feet.getRelative(BlockFace.UP).isPassable()) continue;
+
+			Location to = entity.getLocation();
+			to.setY(feet.getY());
+			return entity.teleport(to);
+		}
+		return false;
+	}
+
+	private void scheduleRestore(Block block, Location location, BlockDamageState state, int hitsRequired,
+	                             long restoreDelay) {
 		BukkitTask restoreTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
 			// State was replaced or already cleaned up
 			if (damagedBlocks.get(location) != state) {
@@ -345,21 +440,36 @@ public class BlockDamageManager {
 				return;
 			}
 			// Someone (player or another plugin) filled the gap — leave it alone
-			if (block.getType() != Material.AIR) {
+			if (!isGap(block)) {
 				damagedBlocks.remove(location);
 				return;
 			}
 
-			block.setBlockData(state.getOriginalData());
+			// somebody is in the hole: wait, or it would close around them. Not for ever: a trader who fell in never leaves
+			World       world = block.getWorld();
+			BoundingBox cube  = BoundingBox.of(block);
+			boolean     wait  = state.retries < MAX_OCCUPIED_RETRIES &&
+			                    !occupants(world, state.getHole() != null ? state.getHole() : cube).isEmpty();
+			if (wait || !occupants(world, cube).stream().allMatch(entity -> liftOut(entity, block))) {
+				state.retries++;
+				scheduleRestore(block, location, state, hitsRequired, OCCUPIED_RETRY_TICKS);
+				return;
+			}
+
+			block.setBlockData(state.getOriginalData(), false);
+			if (hitsRequired <= 0) {
+				damagedBlocks.remove(location);
+				return;
+			}
+
 			state.setBroken(false);
 			state.setHitCount(hitsRequired);
 			state.setCurrentStage(MAX_DAMAGE_STAGE);
 			sendBlockDamage(location, MAX_DAMAGE_STAGE, state.getEntityId());
 			startSmoothRegeneration(location, state);
-		}, settings.getRestoreDelayTicks());
+		}, restoreDelay);
 
 		state.setRegenerationTask(restoreTask);
-		return true;
 	}
 
 	/**
@@ -455,6 +565,11 @@ public class BlockDamageManager {
 		private BukkitTask regenerationTask;
 		@Setter
 		private boolean    broken;
+		/** What must be empty before the block comes back; {@code null}: only its own place. */
+		@Setter
+		@Nullable
+		private BoundingBox hole;
+		private int        retries;
 
 		public BlockDamageState(BlockData originalData, int entityId, Material material) {
 			this.originalData = originalData;

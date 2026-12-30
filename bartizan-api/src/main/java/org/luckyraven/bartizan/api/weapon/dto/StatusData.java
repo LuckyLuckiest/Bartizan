@@ -24,6 +24,7 @@ public class StatusData implements Cloneable {
 	private int           durationPerLevel;
 	private Stacking      stacking;
 	private int           maxLevel;
+	/** Not used since 0.7.5: a kill by the sickness counts as long as the status lasts. */
 	private int           killCreditWindow;
 	@Nullable
 	private ContagionData contagion;

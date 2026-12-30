@@ -7,6 +7,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.luckyraven.bartizan.api.event.WeaponStatusExpireEvent.Reason;
@@ -16,7 +17,7 @@ import org.luckyraven.keystone.bean.listener.ListenerHandler;
 import java.util.Optional;
 
 /**
- * Bukkit-facing status lifecycle: quit/death cleanup and the consumed-item cure (weapons-roadmap.md gate
+ * Bukkit-facing status lifecycle: waiting while a player is away, death cleanup and the consumed-item cure (weapons-roadmap.md gate
  * {@code HB}, §2.2 "Cure"/"Cleanup"). Registered like {@code WeaponDeathListener}/{@code WeaponReloadListener} via
  * {@code @ListenerHandler} scanning + constructor injection.
  */
@@ -31,7 +32,12 @@ public class StatusListener implements Listener {
 
 	@EventHandler
 	public void onPlayerQuit(PlayerQuitEvent event) {
-		statusService.clear(event.getPlayer().getUniqueId(), Reason.QUIT);
+		statusService.pause(event.getPlayer());
+	}
+
+	@EventHandler
+	public void onPlayerJoin(PlayerJoinEvent event) {
+		statusService.resume(event.getPlayer());
 	}
 
 	/**

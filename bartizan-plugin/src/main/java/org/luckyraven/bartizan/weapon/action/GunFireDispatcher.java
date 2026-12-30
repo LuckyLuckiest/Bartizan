@@ -62,9 +62,9 @@ public final class GunFireDispatcher {
 
 	/**
 	 * Records {@code weaponUuid}'s fire-rate deadline, {@code lockTicks} ticks from now, and drops every lapsed
-	 * deadline (BZ-FA-12): only {@link #unlock} on a hotbar swap removed entries, so a weapon consumed, destroyed or
-	 * taken off a quitting player kept its entry for the life of the JVM. A lapsed entry gates nothing, so the map
-	 * now holds only weapons fired within their last fire-rate window.
+	 * deadline (BZ-FA-12): nothing else removes an entry, so a weapon consumed, destroyed or taken off a quitting
+	 * player would keep its own for the life of the JVM. A lapsed entry gates nothing, so the map holds only weapons
+	 * fired within their last fire-rate window.
 	 */
 	public static void lock(UUID weaponUuid, long lockTicks) {
 		long now = System.currentTimeMillis();
@@ -73,8 +73,8 @@ public final class GunFireDispatcher {
 	}
 
 	/**
-	 * Clears {@code weaponUuid}'s fire-rate deadline - called on weapon swap so a fresh selection isn't gated by a
-	 * stale lock left over from before the swap.
+	 * Clears {@code weaponUuid}'s fire-rate deadline. Not for a weapon swap, which must not shorten the wait
+	 * (BZ-FA-16): only the tests use it, to skip the wall-clock wait.
 	 */
 	public static void unlock(UUID weaponUuid) {
 		pressLockUntilTick.remove(weaponUuid);

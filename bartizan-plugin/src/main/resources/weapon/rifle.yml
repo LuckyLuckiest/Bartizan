@@ -98,10 +98,10 @@ Shoot:
 
       # The number of projectiles consumed
       Consumed_Amount: 1
-      # The number of projectiles shot
-      Per_Shot: 1
+      # The number of rounds one burst fires (burst mode only) (BZ-WM-20)
+      Per_Shot: 3
       # The cooldown of the bullet before shooting another one
-      Cooldown: 0.5
+      Cooldown: 1
       # The maximum travel distance of the projectile
       Distance: 60
       # A particle trail of the projectile

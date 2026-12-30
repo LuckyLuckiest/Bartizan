@@ -39,6 +39,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -223,20 +224,56 @@ class WeaponDeathListenerTest {
 	}
 
 	@Test
-	@DisplayName("M1: a null death message (an earlier LOWEST-priority listener already suppressed it) is left "
-			+ "untouched — the weapon path never even inspects the killer")
-	void onPlayerDeath_nullDeathMessage_neverOverridden() {
-		WeaponManager        weaponManager = mock(WeaponManager.class);
-		WeaponDeathListener  listener      = new WeaponDeathListener(weaponManager, mock(EffectRunner.class), mock(StatusEffectService.class));
+	@DisplayName("BZ-HU-08: a death whose message another plugin removed still counts the kill, and stays silent; "
+			+ "a second death event for the same death does not count again")
+	void onPlayerDeath_nullDeathMessage_countsKillOnceAndStaysSilent() {
+		WeaponManager       weaponManager = mock(WeaponManager.class);
+		WeaponDeathListener listener      = new WeaponDeathListener(weaponManager, mock(EffectRunner.class), mock(StatusEffectService.class));
 
-		Player          victim = mock(Player.class);
+		Player victim = mock(Player.class);
+		when(victim.getUniqueId()).thenReturn(UUID.randomUUID());
+		Player killer = mock(Player.class);
+		when(killer.getUniqueId()).thenReturn(UUID.randomUUID());
+		when(killer.getInventory()).thenReturn(mock(PlayerInventory.class));
+		when(victim.getKiller()).thenReturn(killer);
+		when(weaponManager.validateAndGetWeapon(eq(killer), any())).thenReturn(mock(Weapon.class));
+
 		PlayerDeathEvent event = mock(PlayerDeathEvent.class);
 		when(event.getEntity()).thenReturn(victim);
 		when(event.getDeathMessage()).thenReturn(null);
 
+		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+			PluginManager pluginManager = mock(PluginManager.class);
+			bukkit.when(Bukkit::getPluginManager).thenReturn(pluginManager);
+
+			listener.onPlayerDeath(event);
+			listener.onPlayerDeath(event);
+
+			verify(pluginManager, times(1)).callEvent(any(WeaponKillEntityEvent.class));
+		}
+
+		verify(event, never()).setDeathMessage(any());
+	}
+
+	@Test
+	@DisplayName("BZ-EF-11: a death that was not poison or wither is not a status kill")
+	void onPlayerDeath_fallWithActiveStatus_noCredit() {
+		StatusEffectService statusService = mock(StatusEffectService.class);
+		WeaponDeathListener listener      = new WeaponDeathListener(mock(WeaponManager.class), mock(EffectRunner.class), statusService);
+
+		Player victim = mock(Player.class);
+		when(victim.getUniqueId()).thenReturn(UUID.randomUUID());
+		EntityDamageEvent fall = mock(EntityDamageEvent.class);
+		when(fall.getCause()).thenReturn(EntityDamageEvent.DamageCause.FALL);
+		when(victim.getLastDamageCause()).thenReturn(fall);
+
+		PlayerDeathEvent event = mock(PlayerDeathEvent.class);
+		when(event.getEntity()).thenReturn(victim);
+		when(event.getDeathMessage()).thenReturn("Victim fell");
+
 		listener.onPlayerDeath(event);
 
-		verify(victim, never()).getKiller();
+		verify(statusService, never()).activeOn(any());
 		verify(event, never()).setDeathMessage(any());
 	}
 
@@ -435,6 +472,9 @@ class WeaponDeathListenerTest {
 		when(victim.getUniqueId()).thenReturn(victimId);
 		when(victim.getName()).thenReturn("Victim");
 		when(victim.getKiller()).thenReturn(null);
+		EntityDamageEvent poisonDamage = mock(EntityDamageEvent.class);
+		when(poisonDamage.getCause()).thenReturn(EntityDamageEvent.DamageCause.POISON);
+		when(victim.getLastDamageCause()).thenReturn(poisonDamage);
 
 		Player shooter   = mock(Player.class);
 		UUID   shooterId = UUID.randomUUID();
@@ -455,7 +495,7 @@ class WeaponDeathListenerTest {
 
 		ActiveStatus status = new ActiveStatus(victimId, shooterId, weapon, 2, 1000L, 1400L);
 		when(statusService.activeOn(victimId)).thenReturn(Optional.of(status));
-		when(statusService.currentTick()).thenReturn(1150L); // 150 ticks since appliedTick(1000) <= window(200)
+		when(statusService.currentTick()).thenReturn(1390L); // 390 ticks after the shot, and still sick until 1400
 
 		PlayerDeathEvent event = mock(PlayerDeathEvent.class);
 		when(event.getEntity()).thenReturn(victim);
@@ -479,43 +519,6 @@ class WeaponDeathListenerTest {
 		ArgumentCaptor<EffectHook> hookCaptor = ArgumentCaptor.forClass(EffectHook.class);
 		verify(effectRunner).run(eq(weapon), hookCaptor.capture(), any(EffectContext.class));
 		assertEquals(EffectHook.ON_KILL, hookCaptor.getValue());
-	}
-
-	@Test
-	@DisplayName("gate HB: an active status outside the kill-credit window is not credited")
-	void onPlayerDeath_statusOutsideWindow_noCredit() {
-		WeaponManager       weaponManager = mock(WeaponManager.class);
-		EffectRunner        effectRunner  = mock(EffectRunner.class);
-		StatusEffectService statusService = mock(StatusEffectService.class);
-		WeaponDeathListener listener      = new WeaponDeathListener(weaponManager, effectRunner, statusService);
-
-		Player victim   = mock(Player.class);
-		UUID   victimId = UUID.randomUUID();
-		when(victim.getUniqueId()).thenReturn(victimId);
-		when(victim.getKiller()).thenReturn(null);
-
-		UUID             shooterId = UUID.randomUUID();
-		BiologicalWeapon weapon    = mock(BiologicalWeapon.class);
-
-		StatusData statusData = mock(StatusData.class);
-		when(statusData.getKillCreditWindow()).thenReturn(200);
-
-		BiologicalData biologicalData = mock(BiologicalData.class);
-		when(biologicalData.getStatus()).thenReturn(statusData);
-		when(weapon.getBiologicalData()).thenReturn(biologicalData);
-
-		ActiveStatus status = new ActiveStatus(victimId, shooterId, weapon, 2, 1000L, 1400L);
-		when(statusService.activeOn(victimId)).thenReturn(Optional.of(status));
-		when(statusService.currentTick()).thenReturn(1300L); // 300 ticks since appliedTick(1000) > window(200)
-
-		PlayerDeathEvent event = mock(PlayerDeathEvent.class);
-		when(event.getEntity()).thenReturn(victim);
-		when(event.getDeathMessage()).thenReturn("Victim died");
-
-		listener.onPlayerDeath(event);
-
-		verify(event, never()).setDeathMessage(any());
-		verify(effectRunner, never()).run(any(), any(), any());
 	}
 
 	@Test

@@ -17,7 +17,9 @@ Information:
 
 Throw:
    Type: EXPLOSIVE
-   Fuse_Time: 0
+   # Fuse_Time: ticks until it is gone, in flight or stuck in a wall
+   Fuse_Time: 100
+   # No Explosion_Radius but Explosion_Damage: it does not blow up, it hits the first one it touches for this much
    Explosion_Radius: 0.0
    Explosion_Damage: 14
    Fire_Ticks: 0

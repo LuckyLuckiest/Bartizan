@@ -5,7 +5,10 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
+import org.bukkit.entity.Entity;
+import org.bukkit.event.block.BlockIgniteEvent;
 import org.bukkit.util.BlockVector;
+import org.jetbrains.annotations.Nullable;
 import org.luckyraven.keystone.bean.BeanLifecycle;
 
 import java.util.Map;
@@ -34,6 +37,24 @@ public class PluginFireRegistry implements BeanLifecycle {
 
 	private static BlockVector toKey(Block block) {
 		return new BlockVector(block.getX(), block.getY(), block.getZ());
+	}
+
+	/**
+	 * Sets {@code block} on fire for a weapon, if nobody objects: the normal ignite event is asked first, so claims and
+	 * regions decide as they do for flint and steel (BZ-FA-21). The fire is tracked; the caller takes it away again.
+	 *
+	 * @return {@code true} when the block burns now
+	 */
+	public boolean ignite(Block block, @Nullable Entity source) {
+		if (source != null) {
+			BlockIgniteEvent event = new BlockIgniteEvent(block, BlockIgniteEvent.IgniteCause.FLINT_AND_STEEL, source);
+			Bukkit.getPluginManager().callEvent(event);
+			if (event.isCancelled()) return false;
+		}
+
+		block.setType(Material.FIRE);
+		track(block);
+		return true;
 	}
 
 	public void track(Block block) {

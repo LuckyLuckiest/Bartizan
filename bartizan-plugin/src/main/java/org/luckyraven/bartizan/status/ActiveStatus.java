@@ -38,6 +38,11 @@ public class ActiveStatus {
 	 */
 	private long lastAmbientTick;
 	private long lastContagionTick;
+	/**
+	 * Tick the victim left the server at, {@code -1} while they are here. Their potion effects stand still while they
+	 * are away, so the status does too (BZ-EF-12).
+	 */
+	private long awaySince = -1;
 	@Nullable
 	private BossBar bossBar;
 	/**

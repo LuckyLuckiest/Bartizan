@@ -420,18 +420,18 @@ class WeaponRaytracerTargetTest {
 	}
 
 	@Test
-	@DisplayName("no providers: a gravity shot on a non-living entity arcs on from the impact as on 0.6.2")
-	void noProviders_gravityShotOnNonLivingEntity_unchanged() {
+	@DisplayName("no providers: a gravity shot hits a non-living entity once and ends there (BZ-RT-30)")
+	void noProviders_gravityShotOnNonLivingEntity_hitsOnce() {
 		modifiers(new ModifiersData());
 		Entity entity = entityAt(10);
-		// Its centre stays ahead of every arc origin, so the behind-the-origin filter keeps it: the mocked scan then
-		// re-detects it from its own impact point, as a long minecart or boat can be.
+		// Its centre stays ahead of every arc origin, as a long minecart or boat can be: an arc flown on from the
+		// impact would find it again.
 		when(entity.getLocation()).thenReturn(new Location(world, 1000, 0, 0));
 
 		withProviders(() -> raytracer().fireInstant(request(0.5)));
 
-		assertTrue(impactEvents().size() > 1, "the arc did not run: " + impactEvents().size() + " impact events");
-		impactEvents().forEach(event -> assertSame(entity, event.getHitEntity()));
+		assertEquals(1, impactEvents().size());
+		assertSame(entity, impactEvents().get(0).getHitEntity());
 	}
 
 	@Test

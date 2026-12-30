@@ -55,7 +55,8 @@ Reload:
       Opening: "&cOpening...&r"
 
 Modifiers:
-   Flat_Damage: 0.0
+   # Damage of one spray, ten sprays a second. Armour lowers it; the fire itself adds about 1 a second.
+   Flat_Damage: 0.4
 
 Death_Messages:
    - "&c%victim% was incinerated by %killer%'s %item%."
