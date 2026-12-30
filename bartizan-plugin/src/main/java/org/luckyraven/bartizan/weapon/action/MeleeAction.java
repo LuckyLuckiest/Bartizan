@@ -206,7 +206,12 @@ public class MeleeAction {
 		boolean damageBlocked = target.isValid() && !target.isDead()
 		                        && WeaponRaytracerImpl.effectiveHealth(target) >= healthBefore;
 
-		if (damageBlocked) target.setNoDamageTicks(protection);
+		if (damageBlocked) {
+			target.setNoDamageTicks(protection);
+		} else {
+			// BZ-FA-33: above half of the maximum the server drops the next click on them before any plugin hears of it
+			target.setNoDamageTicks(Math.min(target.getNoDamageTicks(), target.getMaximumNoDamageTicks() / 2));
+		}
 
 		// HK: canonical WeaponEntityDamageEvent (MELEE) after damage is applied — no per-zone data (melee's cone
 		// swing has no single impact point/direction to run HitZone.of against), player shooters only.

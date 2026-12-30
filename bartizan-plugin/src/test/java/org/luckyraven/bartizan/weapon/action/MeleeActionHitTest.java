@@ -71,6 +71,22 @@ class MeleeActionHitTest {
 	}
 
 	@Test
+	@DisplayName("BZ-FA-33: after a hit the next click on the same person is heard at once")
+	void landedHit_nextClickIsHeard() {
+		Target target = new Target(0, 2);
+		when(target.entity.getMaximumNoDamageTicks()).thenReturn(20);
+		doAnswer(i -> {
+			target.noDamageTicks.set(20); // as the game does
+			when(target.entity.getHealth()).thenReturn(14.0);
+			return null;
+		}).when(target.entity).damage(anyDouble(), any());
+
+		swing(new ModifiersData(), target.entity);
+
+		assertEquals(10, target.noDamageTicks.get());
+	}
+
+	@Test
 	@DisplayName("BZ-FA-20: armour piercing is one hit, with one number, by the attacker")
 	void armorPiercing_oneSourcedHit() {
 		Target        target    = new Target(0, 2);
