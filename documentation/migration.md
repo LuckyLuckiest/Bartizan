@@ -814,10 +814,11 @@ The gun numbers moved into one block, `Stats`. Every gun has a `Class` line. All
 
 | Your files | What to do |
 |---|---|
-| Shipped files you never changed | Nothing. They are replaced |
-| Shipped files you changed | They are renamed to `name-old.yml` and the new file is in place. Put your changes into the new file by hand |
-| Your own guns | Write them again. Ten lines are a whole gun. Without a `Class` line a gun is not loaded |
-| Shipped knives, throwables and other weapons with `Recoil.Amount` or `Recoil.Pattern` | Same as changed or unchanged shipped files above: renamed to `-old.yml`, new file in place |
+| Shipped files of the old layout (0.7.5 and older), changed or not | They are renamed to `name-old.yml` and the new file is in place. Put your changes into the new file by hand |
+| Shipped files already in the new layout that you never changed | Nothing. They are replaced |
+| Shipped files already in the new layout that you changed | Yours stays. The new file lies beside it as `name.yml.new` |
+| Your own guns | Write them again. A few lines are a whole gun. Without a `Class` line a gun is not loaded |
+| Shipped knives, throwables and other weapons with `Recoil.Amount` or `Recoil.Pattern` | Same as the shipped files of the old layout above: renamed to `-old.yml`, new file in place |
 | Your own other weapons with `Recoil.Amount` or `Pattern` | Write `Recoil.Up` and `Recoil.Side` |
 
 The numbers changed their meaning too, so do not copy them one to one.

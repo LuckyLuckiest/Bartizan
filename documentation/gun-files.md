@@ -61,7 +61,7 @@ Every line you do not write comes from the class (`Rifle` here). `Ammo_Type: non
 | `Zoom` | 0 = this gun cannot aim | level | 0 | 5 | Class |
 | `Move_Speed` | Walking speed while holding it | percent of normal | 10 | 200 | Class |
 
-`Burst`, `Magazine`, `Pellets` and `Zoom` are whole numbers. A decimal is rounded.
+`Burst`, `Magazine` and `Pellets` are whole numbers. A decimal is rounded. `Zoom` may be a decimal; only its scope level is rounded.
 
 ### Stats.Spread (degrees off the crosshair)
 
@@ -95,6 +95,8 @@ Every line you do not write comes from the class (`Rifle` here). `Ammo_Type: non
 | `Pause` | Wait until the next pull | weapon ticks | 1 | 1200 | Class |
 
 An easy computer player waits longer than `Pause`. A hard one waits shorter, but not under 5 ticks (or `Pause`, if that is less).
+
+Computer players shoot with the `Standing` spread. A gun of the class `Sniper` makes them aim, so they use the `Aiming` spread.
 
 ### Shoot
 
@@ -211,6 +213,26 @@ In a vehicle only the aiming counts.
 **Recoil** moves the view after every shot: `Up` degrees up, and a random bit left or right, at most `Side`.
 Sneaking makes it 30 percent smaller.
 
+## What the item shows
+
+The item has six bars and a magazine line. A bar has 20 marks: green marks are the score, out of 100. Each score is kept
+between 0 and 100, and a bar always shows at least one green mark.
+
+| Bar | Score |
+|---|---|
+| Damage | 100 × √(Damage × Pellets ÷ 20). The square root keeps small bullets readable |
+| Fire rate | 100 × Fire_Rate ÷ 1200. A burst counts with its pause of two rounds: × Rounds ÷ (Rounds + 2) |
+| Range | 100 × Range ÷ 120 |
+| Accuracy | 100 ÷ (1 + degrees × the spread multiplier of the gun). The degrees are `Aiming` for a gun that aims, else `Standing` |
+| Control | 100 − 10 × Recoil × the larger of 2 and Fire_Rate ÷ 60 |
+| Mobility | 100 − 2.5 × (100 − Move_Speed) |
+
+The words of every line are the texts under `Gun_Item` in `message_en.yml`. A text set to `""` is hidden: `Aimed: ""`
+hides the `(aimed)` after Accuracy.
+
+**See the numbers in the game:** `/bartizan weapon info <gun>` prints the numbers of a gun. `/bartizan reload` shows
+problems in the gun files in chat.
+
 ## A wrong number
 
 A wrong number never breaks a gun. The console says which file, which line and what is used instead.
@@ -239,6 +261,6 @@ file looked when it was delivered. So the plugin knows if you changed it. Line e
 | You changed it, Bartizan has nothing new | Nothing |
 | You deleted it | It stays deleted. To get it back, delete its line in `delivered.txt` and restart |
 | It has the old layout (before 0.7.6) | It is renamed to `name-old.yml` (or `name-old (1).yml`) and the new file takes its place |
-| The whole `weapon/` folder is empty | All files come back |
+| You deleted every file in `weapon/` | All the shipped files come back at the next start |
 
 `name-old.yml` and `name.yml.new` are not loaded. Your own gun files are never touched, except that no one updates them.
