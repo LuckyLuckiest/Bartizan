@@ -59,78 +59,49 @@ Shoot:
       Sprinting: deny         # no shooting while sprinting
    Projectile:
       Gravity: 0.08           # how much it drops
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.3
-         Pitch: 2.2
-      Custom_Sound:
+
+# Only what differs from sounds.yml (Base, then Rifle). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Bang:
+         Pitch: 1.35
+      Weight:
+         Sound: ENTITY_IRON_GOLEM_HURT
+         Volume: 0.4
+         Pitch: 1.8
+      Pack:
          Sound: sound.gta.steyr_aug_shoot
-         Volume: 1
          Pitch: 1.5
-      Empty_Default_Sound:
-         Sound: ENTITY_BLAZE_BURN
-         Volume: 1
-         Pitch: 1
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag11
-         Volume: 1
-         Pitch: 1
-      Flyby_Range: 3.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 0.6
-         Pitch: 2.0
-      Flyby_Custom_Sound:
+   Middle:
+      Body:
+         Pitch: 1.2
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
          Volume: 0.8
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: BLOCK_STONE_HIT
-         Volume: 1.0
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag11
+   Reload_Start:
+      Mag_Out:
          Pitch: 1.5
-      Impact_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+      Pack:
+         Sound: sound.gta.steyr_aug_reload_start
+   Reload_Insert:
+      Mag_In:
+         Sound: ITEM_CROSSBOW_LOADING_END
+         Pitch: 1.4
+      Pack:
+         Sound: sound.gta.steyr_aug_reload_mid
+   Reload_End:
+      Pack:
+         Sound: sound.gta.steyr_aug_reload_end
+   Aim_In:
+      Pack:
+         Sound: sound.gta.scope
 
 Ammunition:
    Ammo_Type: "5,56"
-
-Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: ENTITY_WITHER_DEATH
-         Volume: 1
-         Pitch: 1
-      Default_Sound_After:
-         Sound: ENTITY_WITHER_DEATH
-         Volume: 1
-         Pitch: 1
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.steyr_aug_reload_start
-            Volume: 1
-            Pitch: 1
-         Mid:
-            Sound: sound.gta.steyr_aug_reload_mid
-            Volume: 1
-            Pitch: 1
-         End:
-            Sound: sound.gta.steyr_aug_reload_end
-            Volume: 1
-            Pitch: 1
-
-Scope:
-   Sound:
-      Default_Sound:
-         Sound: ITEM_SPYGLASS_USE
-         Volume: 1
-         Pitch: 0.8
-      Custom_Sound:
-         Sound: sound.gta.scope
-         Volume: 1
-         Pitch: 1
 
 Modifiers:
    Break_Blocks:

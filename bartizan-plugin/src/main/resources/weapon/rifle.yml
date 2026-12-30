@@ -59,91 +59,35 @@ Shoot:
       - single
    Circumstance:
       Sprinting: deny         # no shooting while sprinting
-   Sound:
-      # The default sound that would be used when there is no custom sound available
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.3
-         Pitch: 2.2
-      # Overrides the default shoot sound if available
-      Custom_Sound:
+
+# Only what differs from sounds.yml (Base, then Rifle). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Pack:
          Sound: sound.gta.bullet_generic_shoot
-         Volume: 1.4
          Pitch: 1.2
-      # When the weapon magazine is empty, it would use the sound set
-      Empty_Default_Sound:
-         Sound: ENTITY_BLAZE_BURN
-         Volume: 1
-         Pitch: 1
-      # Overrides the default empty sound if available
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag1
-         Volume: 1.2
-         Pitch: 1
-      # How close (in blocks) a bullet must pass for the flyby whoosh to play
-      Flyby_Range: 3.0
-      # Flyby sound heard by players the bullet passes near
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 0.6
-         Pitch: 2.0
-      # Overrides the default flyby sound if available
-      Flyby_Custom_Sound:
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
          Volume: 0.8
-         Pitch: 1.0
-      # Impact sound when the bullet strikes a target
-      Impact_Default_Sound:
-         Sound: BLOCK_STONE_HIT
-         Volume: 1.0
-         Pitch: 1.5
-      # Overrides the default impact sound if available
-      Impact_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag1
+   Reload_Start:
+      Pack:
+         Sound: sound.gta.m4_reload_start
+   Reload_Insert:
+      Pack:
+         Sound: sound.gta.m4_reload_mid
+   Reload_End:
+      Pack:
+         Sound: sound.gta.m4_reload_end
+   Aim_In:
+      Pack:
+         Sound: sound.gta.m4_scope
 
 Ammunition:
    Ammo_Type: "5,56"
-
-Reload:
-   Sound:
-      # Default sounds only use mc supported sounds, and they can be overlapped with custom sounds
-      Default_Sound_Before:
-         Sound: ENTITY_WITHER_DEATH
-         Volume: 1
-         Pitch: 1
-      Default_Sound_After:
-         Sound: ENTITY_WITHER_DEATH
-         Volume: 1
-         Pitch: 1
-      # The custom sound played when reloading a gun
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.m4_reload_start
-            Volume: 1
-            Pitch: 1
-         Mid:
-            Sound: sound.gta.m4_reload_mid
-            Volume: 1
-            Pitch: 1
-         End:
-            Sound: sound.gta.m4_reload_end
-            Volume: 1
-            Pitch: 1
-
-Scope:
-   Sound:
-      # The default sound that would be used if the custom sound was not found
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1
-         Pitch: 3
-      # The custom sound played when using scope
-      Custom_Sound:
-         Sound: sound.gta.m4_scope
-         Volume: 1
-         Pitch: 1
 
 Modifiers:
    Break_Blocks:

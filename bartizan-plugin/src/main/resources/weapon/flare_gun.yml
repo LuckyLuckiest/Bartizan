@@ -65,34 +65,43 @@ Shoot:
       Explosion:
          Damage: 0            # a flare burns, it does not blow up
          Radius: 3.0
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_FIREWORK_ROCKET_LAUNCH
-         # a signal: every full point carries the sound 16 blocks further
-         Volume: 6.0
+
+# Only what differs from sounds.yml (Base, then Launcher).
+Sound:
+   Heard_Blocks: 96
+   Shot:
+      Bang:
          Pitch: 1.4
-      Empty_Default_Sound:
-         Sound: BLOCK_NOTE_BLOCK_HAT
-         Volume: 1.0
-         Pitch: 0.6
-      Impact_Default_Sound:
-         Sound: ENTITY_FIREWORK_ROCKET_TWINKLE
-         Volume: 1.0
-         Pitch: 1.0
+      Weight:
+         Sound: ENTITY_BLAZE_SHOOT
+         Volume: 0.5
+         Pitch: 1.6
+   Middle:
+      Body:
+         Pitch: 1.2
+   Far:
+      Thump:
+         Sound: none
+   Reload_Start:
+      Mag_Out:
+         Sound: BLOCK_IRON_TRAPDOOR_OPEN
+         Volume: 0.7
+         Pitch: 1.2
+   Reload_Insert:
+      Mag_In:
+         Sound: ITEM_CROSSBOW_LOADING_MIDDLE
+         Volume: 0.8
+         Pitch: 0.8
+   Reload_End:
+      Bolt_Forward:
+         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
+         Volume: 0.8
+         Pitch: 1.2
 
 Ammunition:
    Ammo_Type: "flare"
 
 Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_IRON_TRAPDOOR_OPEN
-         Volume: 1.0
-         Pitch: 1.0
-      Default_Sound_After:
-         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
-         Volume: 1.0
-         Pitch: 1.0
    Action_Bar:
       Reloading: "&6Loading flare..."
       Opening: "&6Opening..."

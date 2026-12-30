@@ -57,46 +57,49 @@ Shoot:
       - single
    Circumstance:
       Sprinting: deny         # no shooting while sprinting
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.2
-         Pitch: 1.0
-      Empty_Default_Sound:
-         Sound: BLOCK_NOTE_BLOCK_HAT
-         Volume: 1.0
-         Pitch: 0.6
-      Flyby_Range: 3.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 1.0
-         Pitch: 0.9
-      Impact_Default_Sound:
-         Sound: BLOCK_ANVIL_LAND
-         Volume: 1.0
-         Pitch: 1.5
+
+# Only what differs from sounds.yml (Base, then Sniper).
+Sound:
+   Shot:
+      Bang:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST
+         Pitch: 1.7
+      Weight:
+         Volume: 0.5
+         Pitch: 1.9
+   Action:
+      Bolt_Back:
+         Volume: 0.7
+         Pitch: 1.8
+         After: 8
+      Bolt_Forward:
+         Volume: 0.6
+         Pitch: 2.0
+         After: 12
+   Middle:
+      Body:
+         Pitch: 1.2
+   Far:
+      Thump:
+         Pitch: 0.8
+   Reload_Start:
+      Mag_Out:
+         Pitch: 1.6
+   Reload_Insert:
+      Mag_In:
+         Volume: 0.8
+         Pitch: 1.4
+   Reload_End:
+      Bolt_Back:
+         Pitch: 1.7
+      Bolt_Forward:
+         Pitch: 1.9
 
 Ammunition:
    Ammo_Type: "7,62"
 
-Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_IRON_TRAPDOOR_OPEN
-         Volume: 1.0
-         Pitch: 0.9
-      Default_Sound_After:
-         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
-         Volume: 1.0
-         Pitch: 0.9
-
 Scope:
    Type: spyglass             # one fixed zoom, needs the material SPYGLASS
-   Sound:
-      Default_Sound:
-         Sound: ITEM_SPYGLASS_USE
-         Volume: 1
-         Pitch: 1.0
 
 Modifiers:
    Penetration: 3-3-0.1       # blocks - bodies - share of damage lost each time

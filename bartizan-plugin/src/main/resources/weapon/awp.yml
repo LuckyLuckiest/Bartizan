@@ -58,82 +58,41 @@ Shoot:
    Projectile:
       Speed: 8                # how fast it flies
       Gravity: 0.08           # how much it drops
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.5
-         Pitch: 0.8
-      Custom_Sound:
+
+# Only what differs from sounds.yml (Base, then Sniper). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Pack:
          Sound: sound.gta.awp_shoot
-         Volume: 10
          Pitch: 0.9
-      Empty_Default_Sound:
-         Sound: BLOCK_NOTE_BLOCK_HAT
-         Volume: 1.0
-         Pitch: 0.6
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag5
-         Volume: 1.0
-         Pitch: 1.0
-      Flyby_Range: 4.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 1.0
-         Pitch: 0.8
-      Flyby_Custom_Sound:
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
          Volume: 0.8
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: BLOCK_ANVIL_LAND
-         Volume: 1.0
-         Pitch: 1.4
-      Impact_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag5
+   Reload_Start:
+      Pack:
+         Sound: sound.gta.sniper_reload_start
+   Reload_Insert:
+      Pack:
+         Sound: sound.gta.sniper_reload_mid
+   Reload_End:
+      Pack:
+         Sound: sound.gta.sniper_reload_end
+   Aim_In:
+      Pack:
+         Sound: sound.gta.scope
 
 Ammunition:
    Ammo_Type: "50_bmg"
-
-Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_IRON_TRAPDOOR_OPEN
-         Volume: 1.0
-         Pitch: 0.8
-      Default_Sound_After:
-         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
-         Volume: 1.0
-         Pitch: 0.8
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.sniper_reload_start
-            Volume: 1
-            Pitch: 1
-         Mid:
-            Sound: sound.gta.sniper_reload_mid
-            Volume: 1
-            Pitch: 1
-         End:
-            Sound: sound.gta.sniper_reload_end
-            Volume: 1
-            Pitch: 1
 
 Scope:
    Zoom_Stacking:             # another press zooms closer
       Maximum_Stacks: 3
       Increase_Per_Stack: 1
    Shoot_Delay_After_Scope: 4 # ticks
-   Sound:
-      Default_Sound:
-         Sound: ITEM_SPYGLASS_USE
-         Volume: 1
-         Pitch: 0.8
-      Custom_Sound:
-         Sound: sound.gta.scope
-         Volume: 3
-         Pitch: 1
 
 Modifiers:
    Penetration: 5-5-0.1       # blocks - bodies - share of damage lost each time

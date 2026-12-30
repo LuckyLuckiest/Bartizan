@@ -53,67 +53,34 @@ Shoot:
       - auto
    Circumstance:
       Sprinting: deny         # no shooting while sprinting
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.3
-         Pitch: 2.2
-      Custom_Sound:
+
+# Only what differs from sounds.yml (Base, then Machine_Gun). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Pack:
          Sound: sound.gta.minigun_shoot
-         Volume: 1
          Pitch: 1.2
-      Empty_Default_Sound:
-         Sound: ENTITY_BLAZE_BURN
-         Volume: 1
-         Pitch: 1
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag3
-         Volume: 1
-         Pitch: 1
-      Flyby_Range: 3.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 0.6
-         Pitch: 2.0
-      Flyby_Custom_Sound:
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
          Volume: 0.8
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: BLOCK_STONE_HIT
-         Volume: 1.0
-         Pitch: 1.8
-      Impact_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag3
+   Reload_Start:
+      Pack:
+         Sound: sound.gta.reload_start
+   Reload_Insert:
+      Pack:
+         Sound: sound.gta.reload_mid
+   Reload_End:
+      Pack:
+         Sound: sound.gta.reload_end
 
 Ammunition:
    Ammo_Type: "5,56"
 
 Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_ANVIL_USE
-         Volume: 1.0
-         Pitch: 0.6
-      Default_Sound_After:
-         Sound: BLOCK_ANVIL_LAND
-         Volume: 1.0
-         Pitch: 0.6
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.reload_start
-            Volume: 2
-            Pitch: 1
-         Mid:
-            Sound: sound.gta.reload_mid
-            Volume: 2
-            Pitch: 1
-         End:
-            Sound: sound.gta.reload_end
-            Volume: 2
-            Pitch: 1
    Action_Bar:
       Reloading: "&cSwapping drum..."
       Opening: "&cSpinning up..."
