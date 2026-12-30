@@ -1,70 +1,66 @@
-# +-----------------+ #
-# |  Golden AK-47   | #
-# +-----------------+ #
+# Golden AK-47. All numbers of this gun are in this file.
+# Change a number, save, then type /bartizan reload.
+# /bartizan weapon info golden_ak47 shows all numbers and the time to kill.
+# A line you delete gets the normal value of its class.
+Class: Rifle                  # Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher
 
 Information:
-   Name: "&6Golden AK-47&r"
-   Category: gun
+   Name: "&6Golden AK-47"
    Material: COPPER_PICKAXE
-   Durability:
-      Base: 100
-      Change:
-         On_Shot: 0
    Lore:
-      - "&eA gilded 7.62 rifle that screams 'try me'.&r"
-      - "&7Heavy hitter. Iconic kick.&r"
-   Drop_Hologram: true
-   Custom_Model_Data: 0
+      - "&7A gilded 7.62 rifle that screams 'try me'."
+      - "&7Heavy hitter. Iconic kick."
+
+Stats:
+   # --- Damage ---
+   Damage: 3.5                # one bullet in the body; a player has 20
+   Damage_Far: 2              # the same bullet at the end of the range
+   Full_Damage_To: 20         # blocks; after this the damage falls in a straight line
+   Range: 50                  # blocks; the bullet ends here
+   Head: 2.5                  # damage times this in the head
+   Legs: 0.8                  # damage times this in legs and feet
+   Armor_Piercing: 0.45       # 0 = armour protects fully, 1 = armour does nothing
+   # --- Shooting ---
+   Fire_Rate: 600             # rounds a minute; 1200 is the most
+   Burst: 3                   # rounds for one click in burst mode
+   Magazine: 30               # rounds; one piece of ammunition fills it
+   Reload_Time: 4.0           # seconds
+   Reload_One_By_One: false   # true: one round at a time, Reload_Time is for one round
+   # --- Handling ---
+   Aim_Time: 0.3              # seconds to raise the gun: after drawing it, and until it aims exactly
+   Zoom: 2                    # 0 to 5; 0 = this gun cannot aim
+   Move_Speed: 92             # percent of normal walking
+   # --- Spread, in degrees off the crosshair. 1 degree is 1 block at 57 blocks ---
+   Spread:
+      Standing: 1.8
+      Sneaking: 1.4
+      Aiming: 0.4
+      Walking: 1.4            # comes on top while walking, twice while sprinting
+      Jumping: 4.0            # comes on top in the air
+      Per_Shot: 0.2           # every shot adds this ...
+      Maximum: 2.0            # ... up to this ...
+      Recovery: 0.45          # ... and after so many seconds without a shot it is gone
+   # --- Recoil, in degrees the view moves with every shot ---
+   Recoil:
+      Up: 0.8
+      Side: 0.35              # at most this far left or right
+      Push: 0.07              # how hard the shot pushes the shooter back
+      Power_Up: 0.0003        # ... and up
+
+Npc:                          # only for police and other computer players
+   Rounds: 2                  # rounds for one pull of the trigger
+   Pause: 5                   # weapon ticks until the next pull
 
 Shoot:
-   Selective_Fire: auto
-   Allowed_Modes:
-      - single
-      - burst
+   Selective_Fire: auto       # the mode a new gun starts with
+   Allowed_Modes:             # change it with sneak + swap hands
       - auto
-
+      - burst
+      - single
+   Circumstance:
+      Sprinting: deny         # no shooting while sprinting
    Projectile:
-      Speed: 5
-      Type: BULLET
-      Damage:
-         Base: 9
-         Explosion_Damage: 0
-         Fire_Ticks: 0
-         Head: 7
-         Critical_Hit:
-            Chance: 5
-            Amount: 5
-      Consumed_Amount: 1
-      Per_Shot: 3
-      Cooldown: 2
-      Distance: 50
-      Particle: true
-      Gravity: 0.1
-
-   Weapon_Consumed:
-      Consume_On_Shot: 0
-      Time: -1
-
-   Spread:
-      Starting_Spread: 0.06
-      Time: 5
-      Change:
-         Base: 0.012
-         Bounds:
-            Reset_On_Bound: false
-            Min: 0.06
-            Max: 0.24
-
-   Recoil:
-      Amount: 0.08
-      Push: 0.07
-      Power_Up: 0.0003
-      Pattern:
-         - 3;1.5
-         - 0.5;0
-         - -0.5;0
-         - 1;0
-
+      Speed: 5                # how fast it flies
    Sound:
       Default_Sound:
          Sound: ENTITY_GENERIC_EXPLODE
@@ -101,14 +97,9 @@ Shoot:
          Pitch: 1.0
 
 Ammunition:
-   Capacity: 30
    Ammo_Type: "7,62"
-   Consume: 1
-   Restore: 30
 
 Reload:
-   Cooldown: 4
-
    Sound:
       Default_Sound_Before:
          Sound: BLOCK_IRON_DOOR_OPEN
@@ -131,16 +122,11 @@ Reload:
             Sound: sound.gta.ak47_reload_end
             Volume: 1
             Pitch: 1
-
    Action_Bar:
-      Reloading: "&6Reloading...&r"
-      Opening: "&6Opening...&r"
-
-   Type: instant
+      Reloading: "&6Reloading..."
+      Opening: "&6Opening..."
 
 Scope:
-   Level: 2
-
    Sound:
       Default_Sound:
          Sound: ITEM_SPYGLASS_USE
@@ -152,13 +138,11 @@ Scope:
          Pitch: 1
 
 Modifiers:
-   Flat_Damage: 1.0
    Break_Blocks:
       - GLASS-2
       - ICE-4
-   Penetration: 3-3-0.2
-   Tracer: FFD700-true-1.0
-   Armor_Piercing: 0.5
+   Penetration: 3-3-0.2       # blocks - bodies - share of damage lost each time
+   Tracer: FFD700-true-1.0    # color - glowing - size
 
 Death_Messages:
    - "&c%victim% was lit up by %killer%'s &6%item%&c."

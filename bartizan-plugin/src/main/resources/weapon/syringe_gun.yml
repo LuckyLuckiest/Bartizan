@@ -79,10 +79,8 @@ Shoot:
          Action_Bar: "&2☣ %victim% &7infected · Lv %level%"       # shown to the shooter on a landed hit
          Message_Spread: "&2☣ %victim% &7caught it from &2%carrier%" # chat line to the shooter on a contagion spread
    Recoil:
-      Amount: 0.0
-      Push: 0.04
-      Power_Up: 0.0
-      Pattern: []
+      Push: 0.04              # how hard the shot pushes the shooter back
+
    # Charge_Feedback: shared with beam weapons (gate HC). Tracer_Color additionally defaults Modifiers.Tracer when
    # the weapon declares no explicit tracer of its own, so the released shot draws a coloured line.
    Charge_Feedback:

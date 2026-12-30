@@ -14,6 +14,10 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.api.weapon.modifiers.action.ArmorPiercingModifier;
+import org.luckyraven.bartizan.api.weapon.stats.GunDamage;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
+import org.luckyraven.bartizan.api.weapon.stats.GunStats;
 import org.luckyraven.keystone.util.ParticleUtil;
 import org.luckyraven.bartizan.api.combat.CombatEligibility;
 import org.luckyraven.bartizan.effect.EffectContext;
@@ -490,7 +494,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 
 	/**
 	 * The one damage of a bullet hit on anything that is not living: a non-living entity (a minecart car) and a
-	 * {@link WeaponRayTargetHitEvent} both take it. The current damage plus a gun's {@code Damage.Dropoff} for the
+	 * {@link WeaponRayTargetHitEvent} both take it. The current damage of a gun falls with the
 	 * straight distance from the shot's origin to the impact (the measure {@link #handleEntityImpact} gives a living
 	 * target, whatever leg of the ray the hit is on), then the flat damage, floored at zero. Armour, wearables,
 	 * critical hits and hit zones do not apply. A weapon that is not a {@link GunWeapon} has no drop.
@@ -498,8 +502,8 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	private static double nonLivingDamage(RaytraceContext ctx, Location impactPt) {
 		double damage = ctx.getState().getCurrentDamage();
 		if (ctx.getRequest().getWeapon() instanceof GunWeapon gun) {
-			damage += DamageMath.dropoff(gun.getDamageData().getDropoff(),
-			                             ctx.getRequest().getOrigin().distance(impactPt));
+			damage *= GunDamage.distanceFactor(ctx.getRequest().getStats(), gun.getDamageData(),
+			                                   ctx.getRequest().getOrigin().distance(impactPt));
 		}
 		return Math.max(0.0, ModifierHandler.applyFlatDamage(damage, ctx.getRequest().getWeapon()));
 	}
@@ -564,7 +568,6 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		Weapon       weapon  = ctx.getRequest().getWeapon();
 		LivingEntity shooter = ctx.getRequest().getShooter();
 
-		// Computed once up front (gate HF, §1) and reused both for Dropoff and the EffectContext below.
 		double distance = ctx.getRequest().getOrigin().distance(impactPt);
 
 		// --- Compute damage (gun-specific extras only when applicable) ---
@@ -574,31 +577,30 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		double   damage      = ctx.getState().getCurrentDamage();
 
 		if (hit instanceof LivingEntity living) {
+			// the order of the design: distance, part of the body, armour, wearables, the server-wide percent
 			if (weapon instanceof GunWeapon gun) {
-				DamageData dd = gun.getDamageData();
-				criticalHit = random.nextDouble() < dd.getCriticalHitChance() / 100D;
-				if (criticalHit) {
-					damage += wearableService.reduceCritBonus(dd.getCriticalHitDamage(), living);
-				}
-				damage += DamageMath.dropoff(dd.getDropoff(), distance);
-			}
-			damage = ModifierHandler.calculateArmorPiercingDamage(damage, living, weapon);
-			damage = wearableService.applyWearableReduction(damage, living, weapon instanceof GunWeapon);
-			damage = ModifierHandler.applyFlatDamage(damage, weapon);
-
-			// Hit zones (gate HF, §2) replace the old isHeadPosition check — guns only, MeleeAction/BeamAction
-			// keep their own head-only semantics via HitZone directly.
-			if (weapon instanceof GunWeapon gun) {
+				GunStats   stats   = ctx.getRequest().getStats();
 				DamageData dd      = gun.getDamageData();
 				HitZone    hitZone = HitZone.of(impactPt.toVector(), living, ctx.getCurrentDir());
 				zone    = hitZone.zone();
 				backHit = hitZone.back();
 
-				damage += zoneDelta(dd, zone);
-				if (backHit) {
-					damage += dd.getBackDamage();
-				}
+				damage *= GunDamage.distanceFactor(stats, dd, distance) * GunDamage.zoneFactor(stats, dd, zone);
 
+				criticalHit = random.nextDouble() < dd.getCriticalHitChance() / 100D;
+				if (criticalHit) damage += wearableService.reduceCritBonus(dd.getCriticalHitDamage(), living);
+
+				double piercing = stats.get(GunStat.ARMOR_PIERCING);
+				if (piercing > 0) {
+					damage = ModifierHandler.calculateArmorPiercingDamage(damage, living, new ArmorPiercingModifier(piercing));
+				}
+			} else {
+				damage = ModifierHandler.calculateArmorPiercingDamage(damage, living, weapon);
+			}
+			damage = wearableService.applyWearableReduction(damage, living, weapon instanceof GunWeapon);
+			damage = ModifierHandler.applyFlatDamage(damage, weapon);
+
+			if (weapon instanceof GunWeapon) {
 				// Global Damage_Modifiers (gate HF, §5).
 				damage *= DamageMath.percentMultiplier(damageModifierPercent(living));
 			}
@@ -606,7 +608,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 			damage = nonLivingDamage(ctx, impactPt);
 		}
 
-		// Additive negative deltas (dropoff, zone, wearable reduction) can sum below zero; a negative damage
+		// Subtractions (wearable reduction) can go below zero; a negative damage
 		// value reaches living.damage() as damageBlocked (health doesn't drop), silently no-opping the hit.
 		damage = Math.max(0.0, damage);
 
@@ -768,16 +770,6 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 */
 	static boolean isNpc(Entity entity) {
 		return NpcSupport.isNpc(entity);
-	}
-
-	private static double zoneDelta(DamageData dd, BodyZone zone) {
-		return switch (zone) {
-			case HEAD -> dd.getHeadDamage();
-			case BODY -> dd.getBodyDamage();
-			case ARMS -> dd.getArmsDamage();
-			case LEGS -> dd.getLegsDamage();
-			case FEET -> dd.getFeetDamage();
-		};
 	}
 
 	/**
@@ -1007,7 +999,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		// visible even when no TracerModifier is configured.
 		if (weapon instanceof GunWeapon gun) {
 			Particle.DustOptions defaultOptions = new Particle.DustOptions(Color.GRAY, 0.5F);
-			drawTracerLine(ctx, segments, defaultOptions, gun.getProjectileData().getDistance());
+			drawTracerLine(ctx, segments, defaultOptions, (int) gun.getStats().get(GunStat.RANGE));
 		}
 
 		// Configured colored tracer (opt-in via TracerModifier).

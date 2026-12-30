@@ -7,12 +7,18 @@ import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
-import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
+import org.luckyraven.bartizan.api.weapon.stats.GunStats;
 import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.luckyraven.bartizan.weapon.WeaponManager;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.mockito.ArgumentCaptor;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -24,167 +30,76 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins bartizan.md §1.6(8)'s NPC firing cadence, ported verbatim from
- * {@code cops-n-crooks/npc/NpcCombatDelegate.java}: SINGLE and BURST trigger exactly once per player call and stay
- * busy for the full scaled cooldown window; AUTO is hold-to-fire, re-triggering itself every
- * {@code max(cooldown, 5)} ticks (feedback_selective_fire_semantics). Also covers {@code tick()}: {@code isBusy()}
- * must go false again after exactly the right number of {@code tick()} calls — the check that catches an NPC that
- * fires once and then never again.
- *
- * <p><b>Bukkit-free by design</b> (bartizan.md B20 watch-out): {@link NpcWeaponControllerImpl} keeps the
- * Bukkit-touching side effects (the actual {@code WeaponShootEvent}/{@code WeaponRaytracer}/{@code SoundEffect}
- * call in {@code fireSingleRound}, and the {@code SequenceTimer} scheduling in {@code performBurstFire}) behind two
- * small package-private hooks, {@code fireRound(GunWeapon)} and {@code scheduleBurst(GunWeapon, int, int)}. This
- * test subclasses the controller and stubs both hooks, so only the pure cadence arithmetic (attack-cooldown scaling,
- * the busy/trigger-once gate, {@code tick()} decrementing) is exercised — no live Bukkit server, no real timer.
- *
- * <p>Never asserts on {@code aimErrorDegrees} — bartizan.md §1.6(8) establishes it has no effect on this path today
- * (it feeds only the vanilla bow/crossbow facing helpers, never {@code fireSingleRound}).
+ * When a computer player fires: {@code Npc.Rounds} for one pull of the trigger, each as soon as the fire clock of the gun
+ * allows it, then {@code Npc.Pause}. The controller keeps its two Bukkit-touching side effects behind package-private
+ * hooks ({@code fireRound} and {@code scheduleBurst}), so this runs without a server and without a real timer.
  */
 class NpcWeaponCadenceTest {
 
 	private static final double NO_RATE_SCALING = 1.0;
 
 	@Test
-	void single_firesOnceAndStaysBusyForScaledCooldown() {
-		int perShot  = 3;
-		int cooldown = 4;
-		GunWeapon gun = mockGun(SelectiveFire.SINGLE, perShot, cooldown);
-		RecordingController controller = newController(gun, NO_RATE_SCALING);
-		LivingEntity target = mock(LivingEntity.class);
+	void oneRound_firesOnceAndWaitsThePause() {
+		RecordingController controller = newController(mockGun(1, 12), NO_RATE_SCALING);
+		LivingEntity        target     = mock(LivingEntity.class);
 
-		// One trigger per shot.
-		assertTrue(controller.tryFire(target), "first tryFire should fire");
-		assertEquals(1, controller.fireRoundCalls, "exactly one round fired for one SINGLE trigger");
-		assertTrue(controller.isBusy(), "busy immediately after firing");
+		assertTrue(controller.tryFire(target));
+		assertFalse(controller.tryFire(target), "a second pull within the pause must return false");
+		assertEquals(1, controller.fireRoundCalls);
 
-		// A second tryFire in the same window must NOT fire again.
-		assertFalse(controller.tryFire(target), "a second tryFire within the busy window must return false");
-		assertEquals(1, controller.fireRoundCalls, "still only one round fired — no extra trigger");
-
-		// Busy for max(perShot * cooldown, 5) = max(12, 5) = 12 ticks.
-		int expectedBusyTicks = Math.max(perShot * cooldown, 5);
-		for (int i = 0; i < expectedBusyTicks - 1; i++) {
-			controller.tick();
-			assertTrue(controller.isBusy(), "still busy after tick #" + (i + 1) + " of " + expectedBusyTicks);
-		}
-		controller.tick();
-		assertFalse(controller.isBusy(), "no longer busy after the full " + expectedBusyTicks + "-tick window");
-
-		// And now a fresh trigger fires again.
+		assertEquals(12, busyTicks(controller), "Npc.Pause of the gun file");
 		assertTrue(controller.tryFire(target));
 		assertEquals(2, controller.fireRoundCalls);
 	}
 
 	@Test
-	void single_withFireRateMultiplier_scalesAndFloorsTheCooldown() {
-		int    perShot            = 1;
-		int    cooldown           = 7;
-		double fireRateMultiplier = 0.5;
-		GunWeapon gun = mockGun(SelectiveFire.SINGLE, perShot, cooldown);
-		RecordingController controller = newController(gun, fireRateMultiplier);
-		LivingEntity target = mock(LivingEntity.class);
-
-		assertTrue(controller.tryFire(target), "first tryFire should fire");
-		assertEquals(1, controller.fireRoundCalls, "exactly one round fired for one SINGLE trigger");
-		assertTrue(controller.isBusy(), "busy immediately after firing");
-
-		// NpcWeaponControllerImpl.scaleCooldown: max(round(baseCooldown * fireRateMultiplier), 5), where
-		// baseCooldown here is max(perShot * cooldown, 5) = max(7, 5) = 7 (unchanged). scaled = round(7 * 0.5) =
-		// round(3.5) = 4 (Math.round rounds half up) — BELOW the 5-tick floor, so the floor is the constraint
-		// that actually decides the final busy window (5, not 4). Chosen deliberately so dropping the
-		// `max(scaled, 5)` floor breaks this assertion (the window would be 4 ticks, not 5). A rounding-only
-		// regression (e.g. `(int)` truncation instead of `Math.round`) is not independently distinguishable from
-		// this same value — truncate(3.5) = 3 also floors to 5 — the floor was picked as the property this case
-		// pins because losing the 5-tick minimum is the more severe regression (an NPC firing faster than any
-		// configured weapon should allow).
-		int expectedBusyTicks = Math.max((int) Math.round(perShot * cooldown * fireRateMultiplier), 5);
-		assertEquals(5, expectedBusyTicks, "sanity: this case is only useful while the floor is the binding constraint");
-
-		for (int i = 0; i < expectedBusyTicks - 1; i++) {
-			controller.tick();
-			assertTrue(controller.isBusy(), "still busy after tick #" + (i + 1) + " of " + expectedBusyTicks);
-		}
-		controller.tick();
-		assertFalse(controller.isBusy(), "no longer busy after the full " + expectedBusyTicks + "-tick window");
+	void pause_growsForAnEasyNpc_andHasAFloor() {
+		assertEquals(18, pauseOf(12, 1.5), "an easy cop waits longer");
+		assertEquals(6, pauseOf(12, 0.5));
+		assertEquals(5, pauseOf(7, 0.5), "never shorter than 5");
+		assertEquals(3, pauseOf(3, 0.5), "unless the file itself says so");
 	}
 
 	@Test
-	void burst_oneTriggerSchedulesPerShotRoundsAndStaysBusyForTotalTicks() {
-		int perShot  = 3;
-		int cooldown = 4;
-		GunWeapon gun = mockGun(SelectiveFire.BURST, perShot, cooldown);
-		LivingEntity shooter = liveShooterAt(-90f);
-		RecordingController controller = newController(shooter, gun);
-		LivingEntity target = liveTarget(new AtomicReference<>(eyeAt(10, 0)));
+	void severalRounds_oneScheduleWhateverTheModeIs() {
+		for (SelectiveFire mode : SelectiveFire.values()) {
+			GunWeapon gun = mockGun(3, 16);
+			when(gun.getCurrentSelectiveFire()).thenReturn(mode);
+			RecordingController controller = newController(liveShooterAt(-90f), gun);
+			LivingEntity        target     = liveTarget(new AtomicReference<>(eyeAt(10, 0)));
 
-		// One trigger per burst — schedules perShot rounds exactly once.
-		assertTrue(controller.tryFire(target), "first tryFire should schedule the burst");
-		assertEquals(1, controller.scheduleBurstCalls, "exactly one burst scheduled for one BURST trigger");
-		assertEquals(perShot, controller.lastBurstPerShot, "the scheduled burst must cover perShot rounds");
-		assertEquals(cooldown, controller.lastBurstCooldown, "the scheduled burst must use the weapon's cooldown");
+			assertTrue(controller.tryFire(target));
+			assertFalse(controller.tryFire(target));
+			assertEquals(1, controller.scheduleBurstCalls, "one pull of the trigger");
+			assertEquals(3, controller.lastBurstRounds);
+			assertEquals(16, busyTicks(controller));
 
-		// A second tryFire in the same window must NOT schedule another burst.
-		assertFalse(controller.tryFire(target), "a second tryFire within the busy window must return false");
-		assertEquals(1, controller.scheduleBurstCalls, "still only one burst scheduled — no extra trigger");
-
-		// Busy for perShot * cooldown + cooldown = 3*4 + 4 = 16 ticks.
-		int expectedBusyTicks = perShot * cooldown + cooldown;
-		for (int i = 0; i < expectedBusyTicks - 1; i++) {
-			controller.tick();
-			assertTrue(controller.isBusy(), "still busy after tick #" + (i + 1) + " of " + expectedBusyTicks);
+			assertFalse(controller.tryFire(target), "the pause is over, but the first burst still runs");
+			controller.burstRounds = 0;
+			assertTrue(controller.tryFire(target));
 		}
-		controller.tick();
-		assertFalse(controller.isBusy(), "no longer busy after the full " + expectedBusyTicks + "-tick window");
 	}
 
 	@Test
-	void auto_isHoldToFire_firingOncePerScaledCooldown() {
-		int cooldown = 4;
-		GunWeapon gun = mockGun(SelectiveFire.AUTO, 1, cooldown);
-		RecordingController controller = newController(gun, NO_RATE_SCALING);
-		LivingEntity target = mock(LivingEntity.class);
+	void rounds_followTheFireClockOfTheGun() {
+		// 600 rounds a minute = every second tick
+		GunWeapon           gun        = mockGun(3, 16);
+		RecordingController controller = burst(gun, liveShooterAt(-90f));
 
-		int expectedInterval = Math.max(cooldown, 5); // 5
-		int totalTicks        = expectedInterval * 3;  // three full cycles
-		int firedCount         = 0;
-
-		// tryFire is called on EVERY tick (hold-to-fire), not just once — this is what distinguishes AUTO from
-		// SINGLE/BURST's one-trigger-per-call semantics.
-		for (int i = 0; i < totalTicks; i++) {
-			if (controller.tryFire(target)) {
-				firedCount++;
-			}
-			controller.tick();
+		List<Integer> shots = new ArrayList<>();
+		boolean       more  = true;
+		for (int tick = 0; more && tick < 20; tick++) {
+			int before = controller.fireRoundCalls;
+			more = controller.burstTick(gun);
+			if (controller.fireRoundCalls > before) shots.add(tick);
+			ServerTick.advance(1);
 		}
 
-		assertEquals(3, firedCount, "AUTO must fire exactly once per " + expectedInterval + "-tick window");
-		assertEquals(3, controller.fireRoundCalls);
-	}
-
-	@Test
-	void tick_neverGoesBusyForeverAfterASingleShot() {
-		GunWeapon gun = mockGun(SelectiveFire.SINGLE, 1, 6);
-		RecordingController controller = newController(gun, NO_RATE_SCALING);
-		LivingEntity target = mock(LivingEntity.class);
-
-		assertTrue(controller.tryFire(target));
-		assertTrue(controller.isBusy());
-
-		// max(1 * 6, 5) = 6 ticks to clear.
-		for (int i = 0; i < 6; i++) {
-			controller.tick();
-		}
-		assertFalse(controller.isBusy(), "a controller that fired once must not stay busy forever");
-
-		// The NPC must be able to fire again — this is the regression the review's B3 finding named: a cop that
-		// fires once and never again.
-		assertTrue(controller.tryFire(target), "must be able to fire again once the cooldown has cleared");
+		assertEquals(List.of(0, 2, 4), shots, "three rounds, then the burst is over");
 	}
 
 	@Test
@@ -197,7 +112,7 @@ class NpcWeaponCadenceTest {
 		// scheduleBurst entirely: no live Bukkit scheduler in this test (bartizan.md B20 watch-out).
 		JavaPlugin   plugin  = mock(JavaPlugin.class);
 		LivingEntity shooter = mock(LivingEntity.class);
-		GunWeapon    gun     = mockGun(SelectiveFire.BURST, 3, 4);
+		GunWeapon    gun     = mockGun(3, 16);
 		RecordingController controller =
 				new RecordingController(plugin, shooter, gun, NO_RATE_SCALING, 15.0, mock(EffectRunner.class));
 
@@ -210,35 +125,25 @@ class NpcWeaponCadenceTest {
 	}
 
 	@Test
-	void burstRound_deadShooter_stopsTheBurstWithoutFiring() {
+	void burstTick_deadShooter_endsTheBurstWithoutFiring() {
 		// BZ-NU-04: the guard itself, not just isShooterGone() - deleting it from the scheduled round must fail here
-		LivingEntity shooter = mock(LivingEntity.class);
-		GunWeapon    gun     = mockGun(SelectiveFire.BURST, 3, 4);
-		RecordingController controller =
-				new RecordingController(mock(JavaPlugin.class), shooter, gun, NO_RATE_SCALING, 15.0,
-				                        mock(EffectRunner.class));
-		SequenceTimer timer = mock(SequenceTimer.class);
+		LivingEntity        shooter    = liveShooterAt(-90f);
+		GunWeapon           gun        = mockGun(3, 16);
+		RecordingController controller = burst(gun, shooter);
 
 		when(shooter.isValid()).thenReturn(false);
-		controller.burstRound(gun, timer);
 
-		verify(timer).stop();
+		assertFalse(controller.burstTick(gun));
 		assertEquals(0, controller.fireRoundCalls, "a dead/destroyed NPC must not fire the rest of its burst");
-
-		stubFacing(shooter, -90f);
-		when(shooter.isValid()).thenReturn(true);
-		assertTrue(controller.tryFire(liveTarget(new AtomicReference<>(eyeAt(10, 0)))));
-		controller.burstRound(gun, mock(SequenceTimer.class));
-
-		assertEquals(1, controller.fireRoundCalls, "a live shooter keeps firing its burst");
+		verify(shooter, never()).setRotation(anyFloat(), anyFloat());
 	}
 
 	// ── 0.6.0: server-tick cadence, isReloading, burst re-aim ───────────────────────────────────────────────────
 
 	@Test
 	void tickElapsed_subtractsServerTicks() {
-		// SINGLE, perShot 3 x cooldown 4 = 12 server ticks busy.
-		RecordingController controller = newController(mockGun(SelectiveFire.SINGLE, 3, 4), NO_RATE_SCALING);
+		// a pause of 12 server ticks
+		RecordingController controller = newController(mockGun(1, 12), NO_RATE_SCALING);
 		assertTrue(controller.tryFire(mock(LivingEntity.class)));
 
 		controller.tick(10);
@@ -254,9 +159,9 @@ class NpcWeaponCadenceTest {
 		// migration.md §16: Keystone passes aiTickRate / fireRateScale server ticks per AI tick, so a scale equal to
 		// the AI tick rate hands tick(int) exactly 1 - the same one-per-AI-tick decrement 0.5.x's tick() made.
 		int aiTickRate = 10;
-		RecordingController legacy   = newController(mockGun(SelectiveFire.SINGLE, 1, 20), NO_RATE_SCALING);
-		RecordingController parity   = newController(mockGun(SelectiveFire.SINGLE, 1, 20), NO_RATE_SCALING);
-		RecordingController unscaled = newController(mockGun(SelectiveFire.SINGLE, 1, 20), NO_RATE_SCALING);
+		RecordingController legacy   = newController(mockGun(1, 20), NO_RATE_SCALING);
+		RecordingController parity   = newController(mockGun(1, 20), NO_RATE_SCALING);
+		RecordingController unscaled = newController(mockGun(1, 20), NO_RATE_SCALING);
 		LivingEntity target = mock(LivingEntity.class);
 		assertTrue(legacy.tryFire(target));
 		assertTrue(parity.tryFire(target));
@@ -274,7 +179,7 @@ class NpcWeaponCadenceTest {
 
 	@Test
 	void tickNoArg_stillOnePerCall() {
-		RecordingController controller = newController(mockGun(SelectiveFire.SINGLE, 1, 6), NO_RATE_SCALING);
+		RecordingController controller = newController(mockGun(1, 6), NO_RATE_SCALING);
 		assertTrue(controller.tryFire(mock(LivingEntity.class)));
 
 		for (int i = 0; i < 5; i++) controller.tick();
@@ -285,7 +190,7 @@ class NpcWeaponCadenceTest {
 
 	@Test
 	void isReloading_mirrorsWeapon() {
-		GunWeapon           gun        = mockGun(SelectiveFire.SINGLE, 1, 6);
+		GunWeapon           gun        = mockGun(1, 6);
 		RecordingController controller = newController(gun, NO_RATE_SCALING);
 
 		assertFalse(controller.isReloading());
@@ -294,10 +199,10 @@ class NpcWeaponCadenceTest {
 	}
 
 	@Test
-	void burstRound_reaimsAtStoredTargetWithSameOffset() {
+	void burstTick_reaimsAtStoredTargetWithSameOffset() {
 		LivingEntity shooter = mock(LivingEntity.class);
 		when(shooter.isValid()).thenReturn(true);
-		GunWeapon           gun        = mockGun(SelectiveFire.BURST, 3, 4);
+		GunWeapon           gun        = mockGun(3, 16);
 		RecordingController controller = newController(shooter, gun);
 
 		// Keystone's faceTarget left the shooter 10 degrees off a target due east (yaw -90): that is the aim error.
@@ -308,8 +213,7 @@ class NpcWeaponCadenceTest {
 
 		// The target strafes 4 blocks sideways (and a little down) between rounds.
 		targetEye.set(new Location(null, 10, 0.6, 4));
-		SequenceTimer timer = mock(SequenceTimer.class);
-		controller.burstRound(gun, timer);
+		boolean more = controller.burstTick(gun);
 
 		Vector   newIdeal = new Vector(10, -1, 4).normalize();
 		Location expected = new Location(null, 0, 0, 0).setDirection(newIdeal.clone().add(offset).normalize());
@@ -323,45 +227,26 @@ class NpcWeaponCadenceTest {
 				new Location(null, 0, 0, 0, yaw.getValue(), pitch.getValue()).getDirection().angle(newIdeal));
 		assertEquals(10, missDegrees, 1.5, "the aim error is kept, neither corrected nor grown");
 		assertEquals(1, controller.fireRoundCalls);
-		verify(timer, never()).stop();
+		assertTrue(more);
 	}
 
 	@Test
-	void burstRound_targetDead_stopsTimerWithoutFiring() {
+	void burstTick_targetDead_endsTheBurstWithoutFiring() {
 		LivingEntity shooter = mock(LivingEntity.class);
 		when(shooter.isValid()).thenReturn(true);
 		stubFacing(shooter, -90f);
-		GunWeapon           gun        = mockGun(SelectiveFire.BURST, 3, 4);
+		GunWeapon           gun        = mockGun(3, 16);
 		RecordingController controller = newController(shooter, gun);
 		LivingEntity        target     = liveTarget(new AtomicReference<>(eyeAt(10, 0)));
 		assertTrue(controller.tryFire(target));
 
 		when(target.isDead()).thenReturn(true);
 		when(target.isValid()).thenReturn(false);
-		SequenceTimer timer = mock(SequenceTimer.class);
-		controller.burstRound(gun, timer);
+		boolean more = controller.burstTick(gun);
 
-		verify(timer).stop();
+		assertFalse(more);
 		verify(shooter, never()).setRotation(anyFloat(), anyFloat());
 		assertEquals(0, controller.fireRoundCalls, "no round at a dead target");
-	}
-
-	@Test
-	void burstRound_shooterGone_stillStopsFirst() {
-		LivingEntity shooter = mock(LivingEntity.class);
-		when(shooter.isValid()).thenReturn(true);
-		stubFacing(shooter, -90f);
-		GunWeapon           gun        = mockGun(SelectiveFire.BURST, 3, 4);
-		RecordingController controller = newController(shooter, gun);
-		assertTrue(controller.tryFire(liveTarget(new AtomicReference<>(eyeAt(10, 0)))));
-
-		when(shooter.isValid()).thenReturn(false);
-		SequenceTimer timer = mock(SequenceTimer.class);
-		controller.burstRound(gun, timer);
-
-		verify(timer, times(1)).stop();
-		verify(shooter, never()).setRotation(anyFloat(), anyFloat());
-		assertEquals(0, controller.fireRoundCalls);
 	}
 
 	// ── 0.6.0: live shooter (Citizens swaps the NPC's entity after spawn) ─────────────────────────────────────
@@ -372,16 +257,15 @@ class NpcWeaponCadenceTest {
 		LivingEntity first = liveShooterAt(-90f);
 		LivingEntity second = liveShooterAt(-90f);
 		AtomicReference<LivingEntity> current = new AtomicReference<>(first);
-		GunWeapon           gun        = mockGun(SelectiveFire.BURST, 3, 4);
+		GunWeapon           gun        = mockGun(3, 16);
 		RecordingController controller = newController(current::get, gun);
 		assertTrue(controller.tryFire(liveTarget(new AtomicReference<>(eyeAt(10, 0)))));
 
 		when(first.isValid()).thenReturn(false);
 		current.set(second);
-		SequenceTimer timer = mock(SequenceTimer.class);
-		controller.burstRound(gun, timer);
+		boolean more = controller.burstTick(gun);
 
-		verify(timer, never()).stop();
+		assertTrue(more);
 		verify(second).setRotation(anyFloat(), anyFloat());
 		verify(first, never()).setRotation(anyFloat(), anyFloat());
 		assertEquals(1, controller.fireRoundCalls, "the replacement entity keeps firing the burst");
@@ -390,7 +274,7 @@ class NpcWeaponCadenceTest {
 	@Test
 	void supplierShooter_nullOrDeadOrInvalid_skipsFiringWithoutThrowing() {
 		AtomicReference<LivingEntity> current = new AtomicReference<>();
-		GunWeapon           gun        = mockGun(SelectiveFire.SINGLE, 1, 6);
+		GunWeapon           gun        = mockGun(1, 6);
 		RecordingController controller = newController(current::get, gun);
 		LivingEntity        target     = liveTarget(new AtomicReference<>(eyeAt(10, 0)));
 
@@ -422,7 +306,7 @@ class NpcWeaponCadenceTest {
 		LivingEntity first = liveShooterAt(-90f);
 		LivingEntity second = liveShooterAt(-90f);
 		AtomicReference<LivingEntity> current = new AtomicReference<>(first);
-		RecordingController controller = newController(current::get, mockGun(SelectiveFire.SINGLE, 1, 6));
+		RecordingController controller = newController(current::get, mockGun(1, 6));
 
 		current.set(second);
 		controller.refreshHeldItem();
@@ -434,7 +318,7 @@ class NpcWeaponCadenceTest {
 	@Test
 	void factory_supplierOverload_bindsTheLiveShooter() {
 		WeaponManager weapons = mock(WeaponManager.class);
-		GunWeapon     gun     = mockGun(SelectiveFire.SINGLE, 1, 6);
+		GunWeapon     gun     = mockGun(1, 6);
 		when(weapons.createTransientWeapon("rifle")).thenReturn(gun);
 		AtomicReference<LivingEntity> current = new AtomicReference<>();
 
@@ -492,25 +376,40 @@ class NpcWeaponCadenceTest {
 		return target;
 	}
 
-	private static GunWeapon mockGun(SelectiveFire mode, int perShot, int cooldown) {
+	/** A gun with 600 rounds a minute and this {@code Npc} block. */
+	private static GunWeapon mockGun(int rounds, int pause) {
 		GunWeapon gun = mock(GunWeapon.class);
-		ProjectileData data = ProjectileData.builder()
-				.perShot(perShot)
-				.cooldown(cooldown)
-				.speed(1)
-				.damage(1)
-				.consumed(1)
-				.distance(10)
-				.particle(false)
-				.build();
 
-		when(gun.getCurrentSelectiveFire()).thenReturn(mode);
-		when(gun.getProjectileData()).thenReturn(data);
-		when(gun.isBroken()).thenReturn(false);
-		when(gun.isMagazineEmpty()).thenReturn(false);
-		when(gun.isReloading()).thenReturn(false);
+		when(gun.getUuid()).thenReturn(UUID.randomUUID());
+		when(gun.getCurrentSelectiveFire()).thenReturn(SelectiveFire.AUTO);
+		when(gun.getNpcTrigger()).thenReturn(new GunWeapon.NpcTrigger(rounds, pause));
+		when(gun.getStats()).thenReturn(GunStats.of(Map.of(GunStat.FIRE_RATE, 600.0)));
 
 		return gun;
+	}
+
+	/** Takes ticks off until the controller may fire again, and lets the server tick along. */
+	private static int busyTicks(RecordingController controller) {
+		int ticks = 0;
+		while (controller.isBusy()) {
+			controller.tick();
+			ServerTick.advance(1);
+			ticks++;
+		}
+		return ticks;
+	}
+
+	private static int pauseOf(int pause, double fireRateMultiplier) {
+		RecordingController controller = newController(mockGun(1, pause), fireRateMultiplier);
+		assertTrue(controller.tryFire(mock(LivingEntity.class)));
+		return busyTicks(controller);
+	}
+
+	/** A controller whose trigger was just pulled at a target straight ahead. */
+	private static RecordingController burst(GunWeapon gun, LivingEntity shooter) {
+		RecordingController controller = newController(shooter, gun);
+		assertTrue(controller.tryFire(liveTarget(new AtomicReference<>(eyeAt(10, 0)))));
+		return controller;
 	}
 
 	/**
@@ -521,8 +420,7 @@ class NpcWeaponCadenceTest {
 
 		int fireRoundCalls;
 		int scheduleBurstCalls;
-		int lastBurstPerShot = -1;
-		int lastBurstCooldown = -1;
+		int lastBurstRounds = -1;
 
 		RecordingController(JavaPlugin plugin, LivingEntity shooter, GunWeapon weapon, double fireRateMultiplier,
 		                    double aimErrorDegrees, EffectRunner effectRunner) {
@@ -541,10 +439,10 @@ class NpcWeaponCadenceTest {
 		}
 
 		@Override
-		void scheduleBurst(GunWeapon gun, int perShot, int cooldown) {
+		void scheduleBurst(GunWeapon gun, int rounds) {
+			burstRounds = rounds;
 			scheduleBurstCalls++;
-			lastBurstPerShot  = perShot;
-			lastBurstCooldown = cooldown;
+			lastBurstRounds = rounds;
 		}
 	}
 

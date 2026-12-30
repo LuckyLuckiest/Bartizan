@@ -89,10 +89,9 @@ Shoot:
          # [Scorch_Blocks] crack (never break) the terminal block the beam hits.
          Scorch_Blocks: true
    Recoil:
-      Amount: 1.5
-      Push: 0.2
-      Power_Up: 0.0
-      Pattern: []
+      Up: 1.5                 # degrees the view goes up with every shot
+      Push: 0.2               # how hard the shot pushes the shooter back
+
    Sound:
       Default_Sound:
          Sound: ENTITY_GUARDIAN_ATTACK

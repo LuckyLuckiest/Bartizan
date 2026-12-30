@@ -1,5 +1,9 @@
 package org.luckyraven.bartizan;
 
+import org.luckyraven.bartizan.util.TrackingRange;
+import org.luckyraven.bartizan.file.BartizanMessages;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.bukkit.Bukkit;
 import lombok.CustomLog;
 import lombok.Getter;
 import org.bstats.bukkit.Metrics;
@@ -42,12 +46,34 @@ public final class Bartizan extends JavaPlugin {
 		try {
 			this.context = new BartizanContext(this);
 			context.bootstrap();
+			// only a hint: it must never turn the plugin off
+			try {
+				warnAboutTrackingRange();
+			} catch (Throwable t) {
+				log.debug("No tracking range hint: {}", t.toString());
+			}
 
 			bStats();
 		} catch (Throwable t) {
 			log.error("Bartizan failed to enable", t);
 			getServer().getPluginManager().disablePlugin(this);
 		}
+	}
+
+	private void warnAboutTrackingRange() {
+		WeaponAddon addon = context.get(WeaponAddon.class);
+		if (addon == null) return;
+
+		int seen = TrackingRange.seen(Bukkit.spigot().getConfig().getConfigurationSection("world-settings"));
+		var guns = addon.getWeaponKeys()
+		                .stream()
+		                .map(addon::getWeapon)
+		                .filter(GunWeapon.class::isInstance)
+		                .map(GunWeapon.class::cast)
+		                .toList();
+
+		String line = TrackingRange.line(seen, guns, BartizanMessages.TRACKING_RANGE.toString());
+		if (line != null) log.warn(line);
 	}
 
 	@Override

@@ -1,70 +1,57 @@
-# +-----------------+ #
-# |  Pump Shotgun   | #
-# +-----------------+ #
+# Pump Shotgun. All numbers of this gun are in this file.
+# Change a number, save, then type /bartizan reload.
+# /bartizan weapon info shotgun shows all numbers and the time to kill.
+# A line you delete gets the normal value of its class.
+Class: Shotgun                # Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher
 
 Information:
-   Name: "&7Pump Shotgun&r"
-   Category: gun
+   Name: "&7Pump Shotgun"
    Material: IRON_AXE
-   Durability:
-      Base: 100
-      Change:
-         On_Shot: 0
    Lore:
-      - "&7Pump-action 12-gauge.&r"
-      - "&7Devastating up close, useless at range.&r"
-   Drop_Hologram: true
+      - "&7Pump-action 12-gauge."
+      - "&7Devastating up close, useless at range."
+
+Stats:
+   # --- Damage ---
+   Damage: 3                  # one pellet in the body; a player has 20
+   Pellets: 8                 # for one shot
+   Damage_Far: 1              # the same pellet at the end of the range
+   Full_Damage_To: 6          # blocks; after this the damage falls in a straight line
+   Range: 18                  # blocks; the bullet ends here
+   Head: 1.5                  # damage times this in the head
+   Legs: 0.8                  # damage times this in legs and feet
+   Armor_Piercing: 0.1        # 0 = armour protects fully, 1 = armour does nothing
+   # --- Shooting ---
+   Fire_Rate: 70              # rounds a minute; 1200 is the most
+   Magazine: 8                # rounds; one piece of ammunition is one round
+   Reload_Time: 0.6           # seconds for one round
+   Reload_One_By_One: true    # true: one round at a time, Reload_Time is for one round
+   # --- Handling ---
+   Aim_Time: 0.2              # seconds to raise the gun: after drawing it, and until it aims exactly
+   Zoom: 1                    # 0 to 5; 0 = this gun cannot aim
+   Move_Speed: 94             # percent of normal walking
+   # --- Spread, in degrees off the crosshair. 1 degree is 1 block at 57 blocks ---
+   Spread:
+      Standing: 4.0
+      Sneaking: 3.0
+      Aiming: 3.2
+      Walking: 0.5            # comes on top while walking, twice while sprinting
+      Jumping: 4.0            # comes on top in the air
+   # --- Recoil, in degrees the view moves with every shot ---
+   Recoil:
+      Up: 4.0
+      Side: 0.8               # at most this far left or right
+      Push: 0.15              # how hard the shot pushes the shooter back
+      Power_Up: 0.0006        # ... and up
+
+Npc:                          # only for police and other computer players
+   Rounds: 1                  # rounds for one pull of the trigger
+   Pause: 11                  # weapon ticks until the next pull
 
 Shoot:
-   Selective_Fire: single
-   Allowed_Modes:
+   Selective_Fire: single     # the mode a new gun starts with
+   Allowed_Modes:             # change it with sneak + swap hands
       - single
-
-   Projectile:
-      Speed: 4
-      Type: SPREAD
-      # Pellets fired per trigger pull for a SPREAD weapon. Defaults to 8 for SPREAD (1 for every other type) when
-      # omitted - spelled out here since this is the default anyway.
-      Pellets: 8
-      Damage:
-         Base: 3
-         Explosion_Damage: 0
-         Fire_Ticks: 0
-         Head: 2
-         Critical_Hit:
-            Chance: 2
-            Amount: 2
-      Consumed_Amount: 1
-      Per_Shot: 2
-      Cooldown: 3
-      Distance: 18
-      Particle: true
-      Gravity: 0.2
-
-   Weapon_Consumed:
-      Consume_On_Shot: 0
-      Time: -1
-
-   Spread:
-      Starting_Spread: 0.25
-      Time: 5
-      Change:
-         Base: 0.0
-         Bounds:
-            Reset_On_Bound: true
-            Min: 0.25
-            Max: 0.25
-
-   Recoil:
-      Amount: 0.18
-      Push: 0.15
-      Power_Up: 0.0006
-      Pattern:
-         - 2.5;1
-         - 0;0
-         - 0.5;1
-         - 1;1
-
    Sound:
       Default_Sound:
          Sound: ENTITY_GENERIC_EXPLODE
@@ -101,19 +88,11 @@ Shoot:
          Pitch: 1.0
 
 Ammunition:
-   Capacity: 8
-   Ammo_Type: slugs
-   Consume: 1
-   Restore: 2
+   Ammo_Type: "slugs"
 
 Reload:
-   Cooldown: 1
-
-   # Auto_Reload_When_Empty: firing on an empty magazine starts a reload automatically instead of just clicking.
    Auto_Reload_When_Empty: true
-   # Shoot_Delay_After_Reload: ticks after a completed reload during which firing is refused (racking the pump).
-   Shoot_Delay_After_Reload: 6
-
+   Shoot_Delay_After_Reload: 6 # ticks
    Sound:
       Default_Sound_Before:
          Sound: BLOCK_WOODEN_TRAPDOOR_OPEN
@@ -136,25 +115,13 @@ Reload:
             Sound: sound.gta.double_barreled_shotgun_reload_end
             Volume: 1
             Pitch: 1
-
    Action_Bar:
-      Reloading: "&cChambering shells...&r"
-      Opening: "&cOpening...&r"
-
-   Type: one
-
-Scope:
-   Level: 1
+      Reloading: "&cChambering shells..."
 
 Modifiers:
    Break_Blocks:
       - GLASS-3
-   Flat_Damage: 0.0
-   Armor_Piercing: 0.1
 
-# weapons-roadmap.md gate HD: no Action_Bar/Boss_Bar here, just the vanilla item-cooldown overlay (the diagonal
-# sweep on the hotbar icon) for the whole reload duration. The overlay is keyed by item Material, not by weapon -
-# two weapons sharing a Material show each other's reload overlay on the hotbar (firing is unaffected).
 HUD:
    Reload_Item_Cooldown: true
 

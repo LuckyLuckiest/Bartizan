@@ -12,6 +12,7 @@ import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.hud.HudService;
 import org.luckyraven.bartizan.listener.WeaponInteract;
+import org.luckyraven.bartizan.raytrace.ShooterStance;
 import org.luckyraven.bartizan.weapon.WeaponManager;
 import org.luckyraven.bartizan.wearable.WearableEffectsService;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
@@ -52,6 +53,7 @@ public class WeaponQuitCleanupListener implements Listener {
 
 		hudService.remove(player.getUniqueId());
 		wearableEffectsService.remove(player.getUniqueId());
+		ShooterStance.forget(player.getUniqueId());
 
 		// main hand, falling back to the off hand - a weapon stowed off-hand while quitting must still be
 		// un-scoped/reload-stopped below.

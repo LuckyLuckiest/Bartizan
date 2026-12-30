@@ -58,7 +58,7 @@ public final class WeaponPlaceholders {
 
 	private static String ammoMax(Weapon weapon) {
 		AmmunitionData data = weapon.getAmmunitionData();
-		return data != null ? String.valueOf(data.getMaxMagCapacity()) : "∞";
+		return data != null ? String.valueOf(weapon.getMagazineSize()) : "∞";
 	}
 
 	private static String selectiveFire(Weapon weapon) {

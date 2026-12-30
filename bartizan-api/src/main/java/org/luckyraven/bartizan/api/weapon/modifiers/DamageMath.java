@@ -1,8 +1,6 @@
 package org.luckyraven.bartizan.api.weapon.modifiers;
 
-import org.luckyraven.bartizan.api.weapon.dto.DropoffStep;
 
-import java.util.List;
 
 /**
  * Pure damage-math helpers for gate {@code HF} (damage parity). Kept free of Bukkit types so they stay unit-testable
@@ -11,28 +9,6 @@ import java.util.List;
 public final class DamageMath {
 
 	private DamageMath() {
-	}
-
-	/**
-	 * Resolves the {@code Damage.Dropoff} delta for a shot travelling {@code distance} blocks: the entry with the
-	 * largest {@link DropoffStep#distance()} that is still {@code <=} {@code distance} applies its
-	 * {@link DropoffStep#delta()}. Zero when {@code steps} is empty or {@code distance} is below every configured
-	 * step's distance.
-	 */
-	public static double dropoff(List<DropoffStep> steps, double distance) {
-		if (steps == null || steps.isEmpty()) return 0.0;
-
-		double bestDistance = Double.NEGATIVE_INFINITY;
-		double delta        = 0.0;
-
-		for (DropoffStep step : steps) {
-			if (step.distance() <= distance && step.distance() > bestDistance) {
-				bestDistance = step.distance();
-				delta        = step.delta();
-			}
-		}
-
-		return delta;
 	}
 
 	/**

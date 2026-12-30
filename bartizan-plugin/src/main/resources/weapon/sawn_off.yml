@@ -1,66 +1,56 @@
-# +-----------------------+ #
-# |   Sawn-Off Shotgun    | #
-# +-----------------------+ #
+# Sawn-Off Shotgun. All numbers of this gun are in this file.
+# Change a number, save, then type /bartizan reload.
+# /bartizan weapon info sawn_off shows all numbers and the time to kill.
+# A line you delete gets the normal value of its class.
+Class: Shotgun                # Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher
 
 Information:
-   Name: "&8Sawn-Off Shotgun&r"
-   Category: gun
+   Name: "&8Sawn-Off Shotgun"
    Material: DIAMOND_AXE
-   Durability:
-      Base: 100
-      Change:
-         On_Shot: 0
    Lore:
-      - "&7Two barrels. Two chances. Pray for the first.&r"
-      - "&7Catastrophic spread. Catastrophic damage.&r"
-   Drop_Hologram: true
+      - "&7Two barrels. Two chances. Pray for the first."
+
+Stats:
+   # --- Damage ---
+   Damage: 3                  # one pellet in the body; a player has 20
+   Pellets: 10                # for one shot
+   Damage_Far: 1              # the same pellet at the end of the range
+   Full_Damage_To: 3          # blocks; after this the damage falls in a straight line
+   Range: 12                  # blocks; the bullet ends here
+   Head: 1.25                 # damage times this in the head
+   Legs: 0.8                  # damage times this in legs and feet
+   Armor_Piercing: 0.15       # 0 = armour protects fully, 1 = armour does nothing
+   # --- Shooting ---
+   Fire_Rate: 240             # rounds a minute; 1200 is the most
+   Magazine: 2                # rounds; one piece of ammunition fills it
+   Reload_Time: 3.0           # seconds
+   Reload_One_By_One: false   # true: one round at a time, Reload_Time is for one round
+   # --- Handling ---
+   Aim_Time: 0.15             # seconds to raise the gun: after drawing it, and until it aims exactly
+   Zoom: 1                    # 0 to 5; 0 = this gun cannot aim
+   Move_Speed: 98             # percent of normal walking
+   # --- Spread, in degrees off the crosshair. 1 degree is 1 block at 57 blocks ---
+   Spread:
+      Standing: 7.0
+      Sneaking: 5.3
+      Aiming: 6.0
+      Walking: 0.3            # comes on top while walking, twice while sprinting
+      Jumping: 4.0            # comes on top in the air
+   # --- Recoil, in degrees the view moves with every shot ---
+   Recoil:
+      Up: 6.0
+      Side: 1.5               # at most this far left or right
+      Push: 0.2               # how hard the shot pushes the shooter back
+      Power_Up: 0.0008        # ... and up
+
+Npc:                          # only for police and other computer players
+   Rounds: 1                  # rounds for one pull of the trigger
+   Pause: 16                  # weapon ticks until the next pull
 
 Shoot:
-   Selective_Fire: single
-   Allowed_Modes:
+   Selective_Fire: single     # the mode a new gun starts with
+   Allowed_Modes:             # change it with sneak + swap hands
       - single
-
-   Projectile:
-      Speed: 4
-      Type: SPREAD
-
-      Damage:
-         Base: 4
-         Explosion_Damage: 0
-         Fire_Ticks: 0
-         Head: 3
-         Critical_Hit:
-            Chance: 3
-            Amount: 3
-      Consumed_Amount: 1
-      Per_Shot: 12
-      Cooldown: 0.3
-      Distance: 12
-      Particle: true
-      Gravity: 0.2
-
-   Weapon_Consumed:
-      Consume_On_Shot: 0
-      Time: -1
-
-   Spread:
-      Starting_Spread: 0.4
-      Time: 5
-      Change:
-         Base: 0.0
-         Bounds:
-            Reset_On_Bound: true
-            Min: 0.4
-            Max: 0.4
-
-   Recoil:
-      Amount: 0.22
-      Push: 0.2
-      Power_Up: 0.0008
-      Pattern:
-         - 6;1
-         - 6;-1
-
    Sound:
       Default_Sound:
          Sound: ENTITY_GENERIC_EXPLODE
@@ -97,14 +87,9 @@ Shoot:
          Pitch: 1.0
 
 Ammunition:
-   Capacity: 2
-   Ammo_Type: slugs
-   Consume: 1
-   Restore: 2
+   Ammo_Type: "slugs"
 
 Reload:
-   Cooldown: 3
-
    Sound:
       Default_Sound_Before:
          Sound: BLOCK_WOODEN_DOOR_OPEN
@@ -127,19 +112,8 @@ Reload:
             Sound: sound.gta.double_barreled_shotgun_reload_end
             Volume: 1
             Pitch: 1
-
    Action_Bar:
-      Reloading: "&cBreaking action...&r"
-      Opening: "&cOpening...&r"
-
-   Type: instant
-
-Scope:
-   Level: 1
-
-Modifiers:
-   Flat_Damage: 1.0
-   Armor_Piercing: 0.15
+      Reloading: "&cBreaking action..."
 
 Death_Messages:
    - "&c%victim% was disintegrated by %killer%'s %item%."

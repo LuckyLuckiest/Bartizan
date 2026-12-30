@@ -17,6 +17,7 @@ import org.luckyraven.bartizan.api.weapon.reload.ReloadType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 
@@ -63,13 +64,9 @@ public class AmmunitionSectionParser {
 		int          consume        = ammo.get("Consume").asInt().min(0).orDefault(1);
 		int          restore        = ammo.get("Restore").asInt().min(1).orDefault(capacity);
 
-		int              cooldown              = 0;
-		ReloadType       reloadType            = ReloadType.getType("instant");
-		int              reloadAmount          = 1;
-		boolean          unloadAmmoOnReload    = false;
-		int              shootDelayAfterReload = 0;
-		boolean          autoReloadWhenEmpty   = false;
-		ReloadStagesData stages                = ReloadStagesData.defaults();
+		int        cooldown     = 0;
+		ReloadType reloadType   = ReloadType.getType("instant");
+		int        reloadAmount = 1;
 
 		MappingNode reloadSection = root.get("Reload").asMapping().orNull();
 		if (reloadSection != null) {
@@ -112,21 +109,12 @@ public class AmmunitionSectionParser {
 			}
 			reloadAmount = typeAmount;
 
-			unloadAmmoOnReload    = reload.get("Unload_Ammo_On_Reload").asBool().orDefault(false);
-			shootDelayAfterReload = reload.get("Shoot_Delay_After_Reload").asInt().min(0).orDefault(0);
-			autoReloadWhenEmpty   = reload.get("Auto_Reload_When_Empty").asBool().orDefault(false);
-			stages                = parseStages(reload, report);
 		}
 
-		ReloadData reloadData = ReloadData.builder()
-				.cooldown(cooldown)
-				.type(reloadType)
-				.amount(reloadAmount)
-				.unloadAmmoOnReload(unloadAmmoOnReload)
-				.shootDelayAfterReload(shootDelayAfterReload)
-				.autoReloadWhenEmpty(autoReloadWhenEmpty)
-				.stages(stages)
-				.build();
+		ReloadData reloadData = behaviour(root, report).cooldown(cooldown)
+		                                                        .type(reloadType)
+		                                                        .amount(reloadAmount)
+		                                                        .build();
 
 		boolean hasSingle = ammoTypeString != null && !ammoTypeString.isEmpty();
 		boolean hasList   = !typesList.isEmpty();
@@ -159,6 +147,54 @@ public class AmmunitionSectionParser {
 		if (resolved.contains(null)) return null;
 
 		return new ParsedAmmo(reloadData, new AmmunitionData(resolved, capacity, consume, restore));
+	}
+
+	/**
+	 * The same for a gun, whose magazine and reload time are numbers of its {@code Stats}. A gun without
+	 * {@code Ammo_Type} has endless rounds; an unknown type is an error that stops the gun.
+	 */
+	public ParsedAmmo parseGun(NodeReader root, ConfigReport report, int magazine, double seconds, boolean oneByOne) {
+		ReloadData reload = behaviour(root, report)
+				.cooldown(seconds)
+				.type(oneByOne ? ReloadType.ONE : ReloadType.INSTANT)
+				.amount(1)
+				.build();
+
+		MappingNode ammoSection = root.get("Ammunition").asMapping().orEmpty();
+		NodeReader  ammo        = NodeReader.of(ammoSection, report);
+
+		String       single  = ammo.get("Ammo_Type").asString().orNull();
+		List<String> types   = ammo.get("Types").asList().ofStrings().orEmpty();
+		int          consume = ammo.get("Consume").asInt().min(1).orDefault(1);
+
+		List<Ammunition> resolved = new ArrayList<>();
+		if (single != null && !types.isEmpty()) {
+			report.add(Severity.ERROR, ammoSection.location(), "Ammunition",
+			           "Ammo_Type and Types cannot both be set", "ammo.both_ammo_type_and_types");
+		} else if (!types.isEmpty()) {
+			for (ConfigNode item : ((SequenceNode) ammoSection.get("Types")).items()) {
+				if (item instanceof ScalarNode scalar) resolved.add(resolveAmmo(scalar, report, scalar.value()));
+			}
+		} else if (single == null || single.isEmpty()) {
+			report.add(Severity.WARNING, ammoSection.location(), "Ammunition.Ammo_Type",
+			           "no ammunition is named, so this gun has endless rounds. Write \"none\" if you want that.",
+			           "ammo.missing_type");
+		} else if (!single.equalsIgnoreCase("none")) {
+			resolved.add(resolveAmmo(ammoSection.get("Ammo_Type"), report, single));
+		}
+		resolved.removeIf(Objects::isNull);
+
+		return new ParsedAmmo(reload, new AmmunitionData(resolved, magazine, consume, oneByOne ? 1 : magazine));
+	}
+
+	/** What a reload does besides filling the magazine. All of it is optional. */
+	private static ReloadData.ReloadDataBuilder behaviour(NodeReader root, ConfigReport report) {
+		NodeReader reload = NodeReader.of(root.get("Reload").asMapping().orEmpty(), report);
+		return ReloadData.builder()
+		                 .unloadAmmoOnReload(reload.get("Unload_Ammo_On_Reload").asBool().orDefault(false))
+		                 .shootDelayAfterReload(reload.get("Shoot_Delay_After_Reload").asInt().min(0).orDefault(0))
+		                 .autoReloadWhenEmpty(reload.get("Auto_Reload_When_Empty").asBool().orDefault(false))
+		                 .stages(parseStages(reload, report));
 	}
 
 	/**

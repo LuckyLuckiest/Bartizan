@@ -27,10 +27,8 @@ Throw:
    Max_Bounces: 0
    Sticky: true
    Recoil:
-      Amount: 0.0
-      Push: 0.05
-      Power_Up: 0.0
-      Pattern: []
+      Push: 0.05              # how hard the shot pushes the shooter back
+
    Sound:
       Default_Sound:
          Sound: ENTITY_SNOWBALL_THROW

@@ -32,6 +32,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.BoundingBox;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
+import org.luckyraven.bartizan.api.weapon.reload.ReloadType;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.luckyraven.keystone.bean.autowire.AutowireTarget;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
 import org.luckyraven.keystone.npc.NpcSupport;
@@ -181,6 +184,8 @@ public class WeaponInteract implements Listener {
 	 * check in {@link #handleChargeHold} sees RMB released, or {@link #cancelCharge} ends it.
 	 */
 	private final Map<UUID, ChargeController>            charges;
+	/** The server tick of the last click on the trigger of each gun, held or not (see {@link #isNewPress}). */
+	private final Map<UUID, Long>                        lastFireClick;
 	private final Map<UUID, FullAutoTask>                autoTasks;
 	private final Map<UUID, RepeatingTimer>              activeTasks;
 	private final Map<UUID, Long>                        meleeCooldowns;
@@ -234,6 +239,7 @@ public class WeaponInteract implements Listener {
 		this.pressHoldState     = new ConcurrentHashMap<>();
 		this.leftClickShots     = new ConcurrentHashMap<>();
 		this.charges            = new ConcurrentHashMap<>();
+		this.lastFireClick      = new ConcurrentHashMap<>();
 		this.autoTasks          = new ConcurrentHashMap<>();
 		this.activeTasks        = new ConcurrentHashMap<>();
 		this.meleeCooldowns     = new ConcurrentHashMap<>();
@@ -350,7 +356,8 @@ public class WeaponInteract implements Listener {
 		// ON_DENY on the press that triggered it, so the circumstance check runs BEFORE this early return. When
 		// Reloading is unconfigured (or every configured circumstance is satisfied), firstDenied is null and the
 		// early return stays exactly as silent as before.
-		if (gunWeapon.isReloading()) {
+		boolean newPress = fireClick && isNewPress(gunWeapon);
+		if (gunWeapon.isReloading() && !(newPress && stopsForShot(player, gunWeapon))) {
 			if (fireClick) {
 				HandlingData.Circumstance denied = CircumstanceRules.firstDenied(player, gunWeapon);
 				if (denied != null) fireDeny(gunWeapon, player, denied.key());
@@ -465,9 +472,7 @@ public class WeaponInteract implements Listener {
 			return;
 		}
 
-		if (gunWeapon.isReloading()) {
-			return;
-		}
+		if (gunWeapon.isReloading() && !(isNewPress(gunWeapon) && stopsForShot(player, gunWeapon))) return;
 
 		// ignore the actions since this event is for right click interactions with entity
 
@@ -738,11 +743,10 @@ public class WeaponInteract implements Listener {
 	 * A weapon left the main hand: cleanup + ON_HOLSTER.
 	 */
 	private void holster(Player player, Weapon previousWeapon) {
-		// unscoped and reset recoil for any weapon type. bypass=false: only a scope/reload SLOWNESS this plugin applied
+		// unscoped for any weapon type. bypass=false: only a scope/reload SLOWNESS this plugin applied
 		// (scope() sets scoped=true) is removed - never a flashbang's or another plugin's SLOWNESS on an unscoped
 		// weapon, which a single F press would otherwise strip since BZ-EV-15 routed F through here
 		previousWeapon.unScope(player, false);
-		previousWeapon.getRecoil().resetRecoilPattern();
 
 		clearWeaponState(player, previousWeapon);
 
@@ -785,6 +789,7 @@ public class WeaponInteract implements Listener {
 		equipDelayUntil.remove(weaponUuid);
 		pressHoldState.remove(weaponUuid);
 		leftClickShots.remove(weaponUuid);
+		lastFireClick.remove(weaponUuid);
 
 		// drop the melee dedup timestamp. meleeCooldowns stays: it is the Melee.Cooldown gate itself, and clearing
 		// it here let a hotbar or F swap skip the cooldown (BZ-EV-01 review); a stale entry only gates the same
@@ -1085,6 +1090,22 @@ public class WeaponInteract implements Listener {
 		                weaponUuid.getLeastSignificantBits() ^ playerUuid.getLeastSignificantBits());
 	}
 
+	/** Whether the trigger was up before this click. A held button sends a click every few ticks. */
+	private boolean isNewPress(GunWeapon weapon) {
+		Long last = lastFireClick.put(weapon.getUuid(), ServerTick.now());
+		return last == null || ServerTick.now() - last > PRESS_RELEASE_TICKS;
+	}
+
+	/** A gun that loads round by round stops for a shot as soon as one round is in it, but only if it really can shoot. */
+	private static boolean stopsForShot(Player player, GunWeapon weapon) {
+		ReloadData reload = weapon.getReloadData();
+		if (reload == null || reload.getType() == ReloadType.INSTANT) return false;
+		if (!GunFireDispatcher.isReady(weapon) || CircumstanceRules.firstDenied(player, weapon) != null) return false;
+
+		weapon.stopReloading();
+		return true;
+	}
+
 	private boolean isLeftClickTrigger(Weapon weapon) {
 		HandlingData handling = weapon.getHandlingData();
 		return handling != null && handling.getTrigger() == HandlingData.Trigger.LEFT_CLICK;
@@ -1137,19 +1158,23 @@ public class WeaponInteract implements Listener {
 	}
 
 	/**
-	 * {@link #engagePressHoldWatchdog(UUID, long)} for a gun. A left_click one gets the fire-rate lock only: its clicks
-	 * are no repeats of a held button, and counting them as such let quick clicking fire just once (BZ-EV-38).
+	 * {@link #engagePressHoldWatchdog(UUID, long)} for a gun: remembers the held trigger, so one press is one shot. A
+	 * left_click gun gets the lock only: its clicks are no repeats of a held button, and counting them as such let quick
+	 * clicking fire just once (BZ-EV-38). The same for a player whose button the server cannot see; only a refused press
+	 * ({@code lockTicks > 0}) is remembered for them, else a held button repeats the refusal all the time.
 	 */
 	private void engageGunGate(GunWeapon weapon, Player player, long lockTicks, boolean useStarts) {
-		UUID weaponUuid = weapon.getUuid();
+		UUID   weaponUuid = weapon.getUuid();
+		Player exactUser  = exactUser(weapon, player);
 
 		if (isLeftClickTrigger(weapon)) {
-			GunFireDispatcher.lock(weaponUuid, lockTicks);
+			if (lockTicks > 0) GunFireDispatcher.lock(weaponUuid, lockTicks);
 			leftClickShots.put(weaponUuid, new LeftClickShot());
 			return;
 		}
+		if (exactUser == null && lockTicks == 0) return;
 
-		engagePressHoldWatchdog(weaponUuid, lockTicks, exactUser(weapon, player), useStarts);
+		engagePressHoldWatchdog(weaponUuid, lockTicks, exactUser, useStarts);
 	}
 
 	/**
@@ -1159,7 +1184,7 @@ public class WeaponInteract implements Listener {
 	 */
 	private void engagePressHoldWatchdog(UUID weaponUuid, long lockTicks, @Nullable Player exactUser,
 	                                     boolean useStarts) {
-		GunFireDispatcher.lock(weaponUuid, lockTicks);
+		if (lockTicks > 0) GunFireDispatcher.lock(weaponUuid, lockTicks);
 
 		WeaponData                  hold = new WeaponData(useStarts);
 		AtomicReference<WeaponData> ref  = new AtomicReference<>(hold);
@@ -1201,10 +1226,11 @@ public class WeaponInteract implements Listener {
 	 * trigger pull is still "held". It only clears its entry once the held-RMB packet stream has stopped (the
 	 * {@link #PRESS_RELEASE_TICKS} idle window), at which point the trigger is re-armed for the next genuine press.
 	 *
-	 * <p>The cooldown gate ({@link GunFireDispatcher#isLocked}/{@link GunFireDispatcher#lock}) is preserved as an
-	 * orthogonal rate limiter that prevents firing faster than the weapon's natural fire rate even when the player
-	 * release-and-re-presses RMB rapidly — shared with {@code WeaponSelectiveFireChangeListener}'s scoped F fire
-	 * (weapons-roadmap.md gate {@code HP} review) so mashing either input is rate-limited identically.
+	 * <p>That only works where the server sees the button go up. For every other player - an old version, ViaVersion,
+	 * Bedrock - a held button and quick clicks look the same, so there every click packet is a click. Quick clicking then
+	 * reaches the real speed of the gun, and a held button fires a single-shot gun again and again (owner, 2026-12-29).
+	 *
+	 * <p>How fast a gun may fire is the business of the fire clock alone ({@link GunFireDispatcher#tryFire}).
 	 */
 	private void shootOtherModes(GunWeapon weapon, Player player, boolean useStarts) {
 		UUID weaponUuid = weapon.getUuid();
@@ -1220,17 +1246,11 @@ public class WeaponInteract implements Listener {
 			return;
 		}
 
-		long lockTicks = GunFireDispatcher.lockTicksFor(weapon);
+		// Too soon for this gun. Not remembered as a held trigger, so the next click counts again.
+		if (!GunFireDispatcher.tryFire(weapon, 1)) return;
 
-		engageGunGate(weapon, player, lockTicks, useStarts);
-
-		// fire one shot (SINGLE) or one burst sequence (BURST). The inner SequenceTimer in shoot()
-		// already spaces individual burst rounds by projectileCooldown.
+		engageGunGate(weapon, player, 0, useStarts);
 		shoot(player, weapon);
-
-		// recoil is reset when the lock window expires so the next press starts on a fresh pattern
-		new CountdownTimer(plugin, 0L, 0L, lockTicks, null, null,
-		                   timer -> weapon.getRecoil().resetRecoilPattern()).start(false);
 	}
 
 	/**
@@ -1260,20 +1280,17 @@ public class WeaponInteract implements Listener {
 			continuousFire.put(weaponUuid, new AtomicReference<>(hold));
 			if (useStarts) pendingUse = hold;
 
-			// Every way the burst ends - release, reload, circumstance, swap/quit - runs through here, so the next
-			// press always starts on a fresh recoil pattern and never mid-hold.
+			// every way the burst ends - release, reload, circumstance, swap/quit - runs through here
 			var autoTask = new FullAutoTask(plugin, weaponService, weapon, raytracer, player, item,
 			                                () -> hold.stillHeld(exactUser, TRIGGER_REPEAT_TICKS), () -> {
 				autoTasks.remove(weaponUuid);
 				continuousFire.remove(weaponUuid);
-				weapon.getRecoil().resetRecoilPattern();
 			}, effectRunner);
 
 			autoTasks.put(weaponUuid, autoTask);
 
 			// Schedule first (so a cancel() from inside run() has a task id to cancel), then fire the first round
-			// synchronously: index 0 of the cadence table is always a shot, and the scheduled ticks continue from
-			// index 1 on the next tick.
+			// synchronously.
 			autoTask.start(false);
 			autoTask.fireFirstRound();
 		} else {

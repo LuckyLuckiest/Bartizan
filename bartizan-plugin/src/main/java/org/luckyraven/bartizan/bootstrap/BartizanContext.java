@@ -4,6 +4,7 @@ import lombok.CustomLog;
 import lombok.Getter;
 import org.bukkit.command.PluginCommand;
 import org.luckyraven.bartizan.Bartizan;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.luckyraven.keystone.bean.BeanFactory;
 import org.luckyraven.keystone.bean.BeanLifecycle;
 import org.luckyraven.keystone.bean.Phase;
@@ -102,6 +103,7 @@ public final class BartizanContext {
 
 		runListenerPhase();
 		runCommandPhase();
+		ServerTick.start(bartizan);
 	}
 
 	private void runListenerPhase() {

@@ -1,112 +1,72 @@
-# +-----------------+ #
-# | Rocket Launcher | #
-# +-----------------+ #
+# Rocket Launcher. All numbers of this gun are in this file.
+# Change a number, save, then type /bartizan reload.
+# /bartizan weapon info rocket_launcher shows all numbers and the time to kill.
+# A line you delete gets the normal value of its class.
+Class: Launcher               # Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher
 
 Information:
-   Name: "&cRocket Launcher&r"
-   Category: gun
+   Name: "&cRocket Launcher"
    Material: NETHERITE_AXE
-   Durability:
-      Base: 100
-      Change:
-         On_Shot: 0
    Lore:
-      - "&7Shoulder-fired guided rocket.&r"
-      - "&7Perfect for crowds. And cars.&r"
-   Drop_Hologram: true
+      - "&7Shoulder-fired rocket. One at a time."
+      - "&7Perfect for crowds. And cars."
+
+Stats:
+   # --- Damage ---
+   Damage: 100                # one bullet in the body; a player has 20
+   Damage_Far: 100            # the same bullet at the end of the range
+   Full_Damage_To: 80         # blocks; after this the damage falls in a straight line
+   Range: 80                  # blocks; the bullet ends here
+   Head: 1.0                  # damage times this in the head
+   Legs: 1.0                  # damage times this in legs and feet
+   Armor_Piercing: 1.0        # 0 = armour protects fully, 1 = armour does nothing
+   # --- Shooting ---
+   Fire_Rate: 15              # rounds a minute; 1200 is the most
+   Magazine: 1                # rounds; one piece of ammunition fills it
+   Reload_Time: 4.0           # seconds
+   Reload_One_By_One: false   # true: one round at a time, Reload_Time is for one round
+   # --- Handling ---
+   Aim_Time: 0.6              # seconds to raise the gun: after drawing it, and until it aims exactly
+   Zoom: 1                    # 0 to 5; 0 = this gun cannot aim
+   Move_Speed: 80             # percent of normal walking
+   # --- Spread, in degrees off the crosshair. 1 degree is 1 block at 57 blocks ---
+   Spread:
+      Standing: 2.0
+      Sneaking: 1.5
+      Aiming: 0.3
+      Walking: 2.0            # comes on top while walking, twice while sprinting
+      Jumping: 4.0            # comes on top in the air
+   # --- Recoil, in degrees the view moves with every shot ---
+   Recoil:
+      Up: 6.0
+      Side: 1.0               # at most this far left or right
+      Push: 0.25              # how hard the shot pushes the shooter back
+      Power_Up: 0.001         # ... and up
+
+Npc:                          # only for police and other computer players
+   Rounds: 1                  # rounds for one pull of the trigger
+   Pause: 10                  # weapon ticks until the next pull
 
 Shoot:
-   Selective_Fire: single
-   Allowed_Modes:
+   Selective_Fire: single     # the mode a new gun starts with
+   Allowed_Modes:             # change it with sneak + swap hands
       - single
-
+   Circumstance:
+      Sprinting: deny         # no shooting while sprinting
    Projectile:
-      Speed: 3
-      Type: ROCKET
-      Damage:
-         Base: 100
-         Explosion_Damage: 50
-         Explosion_Radius: 6.0
-         Fire_Ticks: 40
-         Head: 0
-         Critical_Hit:
-            Chance: 0
-            Amount: 0
-         # Owner_Immunity: keeps the shooter safe from their own rocket blast. Explicit here since the
-         # default is false (grenades self-damage by default; this rocket opts out of that).
-         Owner_Immunity: true
-      Explosion:
-         # Radius/Damage/Fire_Ticks/Owner_Immunity/Ignore_Teams/Knockback fall back to the legacy Damage: keys
-         # above when omitted here - this block only opts into the new shape/exposure/cluster/airstrike/
-         # detonation controls (gate HI-a).
-         Shape: sphere
-         # Exposure: line_of_sight = who stands behind a wall is safe. distance = the blast goes through walls.
-         Exposure: line_of_sight
-         # Knockback: speed away from the blast in the middle of it, less further out
-         Knockback: 2.5
-         # Block_Damage: blocks break and come back by themselves. Never: chests, signs and everything else that holds
-         # something, doors, beds, tall plants, and blocks as hard as obsidian. Claims and regions are asked first.
-         Block_Damage: true
-         Block_Radius: 3.0          # blocks around the blast, 0 = the whole Explosion_Radius
-         Block_Restore_Ticks: 600   # until they are back, 0 = Block_Regeneration.Restore_Delay_Ticks in settings.yml
-         # Airstrike:
-         #    Count: 3
-         #    Height: 15
-         #    Radius: 6
-         #    Delay_Ticks: 20
-         # Detonation:
-         #    Delay_After_Impact: 10   # freeze the rocket at impact for 10 ticks before it actually goes off
-      Consumed_Amount: 1
-      Per_Shot: 1
-      Cooldown: 10
-      Distance: 80
-      # [Visual] the cosmetic entity the stepped-flight task drives every tick. Type: fireball is also the
-      # default for ROCKET when Visual: is left out entirely — spelled out here for clarity.
       Visual:
          Type: fireball
-      # [Drag] fractional per-tick speed loss applied after Gravity — 0.0 (default) means the rocket never
-      # slows down in flight.
-      Drag: 0.0
-      # [Particle] draws the weapon's Modifiers.Tracer (or a default gray dust line when none is configured)
-      # along each tick's travelled segment, so the rocket leaves a visible trail behind it.
-      Particle: true
-      # [Bouncy] uncomment to let the rocket survive a block hit instead of exploding on first contact.
-      # Default is the multiplier used for any block not listed below (0.0 = no bounce); every other key is a
-      # material or block-group name (see BlockGroupResolver) with its own multiplier.
-      # Bouncy:
-      #    Default: 0.0
-      #    GLASS: 0.4
-      # [Extinguish_In_Water] uncomment so the rocket fizzles out (no explosion) the instant it touches water,
-      # instead of continuing to fly through it.
-      # Extinguish_In_Water: true
-      # [Alive_Ticks] uncomment to override the flight's lifetime — otherwise it's computed from Speed/Distance.
-      # Alive_Ticks: 200
-      # [Trail] uncomment to spawn an extra particle at the rocket's position every tick, on top of the
-      # Particle: tracer line above.
-      # Trail: SMOKE_LARGE
-
-   Weapon_Consumed:
-      Consume_On_Shot: 0
-      Time: -1
-
-   Spread:
-      Starting_Spread: 0.0
-      Time: 1
-      Change:
-         Base: 0.0
-         Bounds:
-            Reset_On_Bound: true
-            Min: 0.0
-            Max: 0.0
-
-   Recoil:
-      Amount: 0.3
-      Push: 0.25
-      Power_Up: 0.001
-      Pattern:
-         - 6;0
-         - 0;0
-
+      Fire_Ticks: 40          # 2 seconds of burning
+      Owner_Immunity: true    # the shooter is safe from the own rocket
+      Explosion:
+         Damage: 50           # in the middle; it falls to the edge
+         Radius: 6.0          # blocks
+         Shape: sphere
+         Exposure: line_of_sight  # walls protect
+         Knockback: 2.5
+         Block_Damage: true   # blocks break ...
+         Block_Radius: 3.0
+         Block_Restore_Ticks: 600 # ... and come back after 30 seconds
    Sound:
       Default_Sound:
          Sound: ENTITY_FIREWORK_ROCKET_LAUNCH
@@ -127,14 +87,9 @@ Shoot:
          Pitch: 1.0
 
 Ammunition:
-   Capacity: 6
-   Ammo_Type: rocket
-   Consume: 1
-   Restore: 2
+   Ammo_Type: "rocket"
 
 Reload:
-   Cooldown: 2
-
    Sound:
       Default_Sound_Before:
          Sound: BLOCK_IRON_TRAPDOOR_OPEN
@@ -144,15 +99,8 @@ Reload:
          Sound: BLOCK_IRON_TRAPDOOR_CLOSE
          Volume: 1.0
          Pitch: 0.7
-
    Action_Bar:
-      Reloading: "&cLoading rocket...&r"
-      Opening: "&cOpening...&r"
-
-   Type: num-2
-
-Scope:
-   Level: 1
+      Reloading: "&cLoading rocket..."
 
 Effects:
    On_Explode:
@@ -161,10 +109,6 @@ Effects:
         Volume: 6.0             # heard 96 blocks away
         Pitch: 1.0
         At: impact
-
-Modifiers:
-   Flat_Damage: 0.0
-   Armor_Piercing: 1.0
 
 Death_Messages:
    - "&c%victim% was obliterated by %killer%'s %item%."

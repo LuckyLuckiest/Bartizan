@@ -9,18 +9,18 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
-import org.luckyraven.bartizan.api.weapon.dto.SpreadData;
 import org.luckyraven.bartizan.api.weapon.dto.VisualData;
 import org.luckyraven.bartizan.api.weapon.ProjectileState;
 import org.luckyraven.bartizan.api.weapon.ProjectileType;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
+import org.luckyraven.bartizan.api.weapon.stats.GunStats;
 import org.luckyraven.bartizan.effect.EffectRunner;
 
 /**
@@ -74,22 +74,22 @@ public final class WeaponShooting {
 		int      pelletCount      = projectileData.getPellets();
 		Vector   aimDir           = shooter.getEyeLocation().getDirection();
 		Location origin           = shooter.getEyeLocation();
-		double   distance         = projectileData.getDistance();
-		double   baseDamage       = projectileData.getDamage();
-		double   spreadMultiplier = spreadMultiplier(shooter, weapon);
+		GunStats stats            = weapon.getStats();
+		double   degrees          = spreadDegrees(shooter, weapon, stats);
 
 		boolean hitEntity = false;
 
 		for (int i = 0; i < pelletCount; i++) {
-			Vector pelletDir = weapon.getSpread().applySpread(aimDir.clone(), spreadMultiplier).normalize();
+			Vector pelletDir = weapon.getSpread().spread(aimDir, degrees);
 
 			RaytraceRequest request = RaytraceRequest.builder()
 			                                         .shooter(shooter)
 			                                         .weapon(weapon)
 			                                         .origin(origin.clone())
 			                                         .direction(pelletDir)
-			                                         .maxDistance(distance)
-			                                         .baseDamage(baseDamage)
+			                                         .maxDistance(stats.get(GunStat.RANGE))
+			                                         .baseDamage(stats.get(GunStat.DAMAGE))
+			                                         .stats(stats)
 			                                         // as the beams: each pane and person passed costs one, and the
 			                                         // default 8 ended an AWP shot (5 panes, 5 people) early (BZ-RT-30)
 			                                         .maxIterations(64)
@@ -104,29 +104,10 @@ public final class WeaponShooting {
 		return hitEntity;
 	}
 
-	/**
-	 * {@code Spread.Modify_Spread_When}: sums the percent deltas for every currently-active condition
-	 * (zooming/sneaking/sprinting/midair/swimming) and converts to the multiplier
-	 * {@link org.luckyraven.bartizan.api.weapon.spread.SpreadManager#applySpread(Vector, double)} expects, floored
-	 * at 0 so a large negative sum can't invert the spread direction.
-	 */
-	private static double spreadMultiplier(LivingEntity shooter, GunWeapon weapon) {
-		SpreadData data = weapon.getSpreadData();
-		if (data == null) return 1.0;
-
-		double deltaPercent = 0.0;
-
-		if (weapon.getScopeData() != null && weapon.getScopeData().isScoped()) {
-			deltaPercent += data.getZoomingModifier();
-		}
-		if (shooter instanceof Player player) {
-			if (player.isSneaking()) deltaPercent += data.getSneakingModifier();
-			if (player.isSprinting()) deltaPercent += data.getSprintingModifier();
-		}
-		if (!shooter.isOnGround()) deltaPercent += data.getInMidairModifier();
-		if (shooter.isSwimming()) deltaPercent += data.getSwimmingModifier();
-
-		return Math.max(0.0, 1 + deltaPercent / 100.0);
+	/** How wide the circle of this shot is. Asked once for each shot, it also counts the shot. */
+	private static double spreadDegrees(LivingEntity shooter, GunWeapon weapon, GunStats stats) {
+		return weapon.getSpread().nextShot(ShooterStance.of(shooter, weapon), stats.get(GunStat.SPREAD),
+		                                   stats.ticksPerShot() / 20);
 	}
 
 	private static void fireSlow(JavaPlugin plugin, WeaponRaytracer raytracer, LivingEntity shooter, GunWeapon weapon,
@@ -134,15 +115,17 @@ public final class WeaponShooting {
 		Location eye       = shooter.getEyeLocation();
 		Vector   aimDir    = eye.getDirection();
 		Location start     = WeaponMuzzle.compute(shooter, aimDir, weapon);
-		Vector   spreadDir = weapon.getSpread().applySpread(aimDir, spreadMultiplier(shooter, weapon)).normalize();
+		GunStats stats     = weapon.getStats();
+		Vector   spreadDir = weapon.getSpread().spread(aimDir, spreadDegrees(shooter, weapon, stats));
 
 		RaytraceRequest request = RaytraceRequest.builder()
 		                                         .shooter(shooter)
 		                                         .weapon(weapon)
 		                                         .origin(eye)
 		                                         .direction(spreadDir)
-		                                         .maxDistance(projectileData.getDistance())
-		                                         .baseDamage(projectileData.getDamage())
+		                                         .maxDistance(stats.get(GunStat.RANGE))
+		                                         .baseDamage(stats.get(GunStat.DAMAGE))
+		                                         .stats(stats)
 		                                         .build();
 
 		// BZ-RT-32: from the muzzle towards the aimed point, not parallel to the view. Too near for that, it starts at
@@ -169,7 +152,7 @@ public final class WeaponShooting {
 		// Projectile.Alive_Ticks (gate HI part b) overrides this historical computed lifetime when configured
 		// (> 0); <= 0 means "unset".
 		double speedPerTick    = Math.max(0.1, projectileData.getSpeed());
-		int    computedMaxTicks = (int) Math.ceil(projectileData.getDistance() / speedPerTick) * 2 + 20;
+		int    computedMaxTicks = (int) Math.ceil(stats.get(GunStat.RANGE) / speedPerTick) * 2 + 20;
 		int    aliveTicks       = projectileData.getAliveTicks() > 0 ? projectileData.getAliveTicks() : computedMaxTicks;
 
 		// Radius and damage are two distinct config values: Explosion_Radius sizes the blast, Explosion_Damage is

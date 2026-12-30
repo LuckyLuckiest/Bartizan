@@ -20,6 +20,13 @@ public class ScopeData implements Cloneable {
 	private int      shootDelayAfterScope;
 	// Runtime state - which Zoom_Stacking stage is currently applied, 0 when unscoped.
 	private int      currentStack;
+	// When the player started to aim, for Stats.Aim_Time.
+	private long     scopedAtMillis;
+
+	public void setScoped(boolean scoped) {
+		if (scoped && !this.scoped) scopedAtMillis = System.currentTimeMillis();
+		this.scoped = scoped;
+	}
 
 	@Override
 	public ScopeData clone() {
@@ -49,7 +56,7 @@ public class ScopeData implements Cloneable {
 	 */
 	public boolean advanceZoomStack() {
 		if (!scoped) {
-			scoped       = true;
+			setScoped(true);
 			currentStack = 0;
 			return true;
 		}

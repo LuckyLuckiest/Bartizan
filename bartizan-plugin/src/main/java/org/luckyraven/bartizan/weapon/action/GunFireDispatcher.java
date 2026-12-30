@@ -2,13 +2,13 @@ package org.luckyraven.bartizan.weapon.action;
 
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.luckyraven.keystone.timer.CountdownTimer;
-import org.luckyraven.keystone.timer.SequenceTimer;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
-import org.luckyraven.bartizan.api.weapon.SelectiveFire;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.weapon.WeaponService;
+import org.luckyraven.keystone.timer.Timer;
 
 import java.util.Map;
 import java.util.Set;
@@ -24,21 +24,16 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GunFireDispatcher {
 
-	/**
-	 * Floor on the fire-rate lock window, in ticks - mirrors {@code WeaponInteract#MIN_PRESS_LOCK_TICKS}.
-	 */
-	private static final long MIN_PRESS_LOCK_TICKS = 4L;
 	private static final long MILLIS_PER_TICK = 50L;
 
 	/**
-	 * Shared {@code Projectile.Cooldown} fire-rate gate for SINGLE/BURST, keyed by weapon UUID (weapons-roadmap.md
-	 * gate {@code HP} review): {@code WeaponInteract}'s RMB click (via {@link #isLocked}/{@link #lock}, replacing
-	 * that class's own copy of this map) and {@code WeaponSelectiveFireChangeListener}'s scoped {@code F} fire both
-	 * check and set this same map, so mashing either input can't outrun the weapon's configured cooldown.
-	 * {@code WeaponInteract}'s held-trigger release watchdog ({@code pressHoldState}) is a separate, orthogonal
-	 * concern that still lives there.
+	 * The fire clock of every gun: the server tick of its next shot, with decimals, so 700 rounds a minute really are
+	 * 700 (BZ-CF-21). It belongs to the gun, not to the hand: another slot and back does not clear it (BZ-FA-16).
 	 */
-	private static final Map<UUID, Long> pressLockUntilTick = new ConcurrentHashMap<>();
+	private static final Map<UUID, Double> nextShot = new ConcurrentHashMap<>();
+
+	/** Weapons that must wait for a whole number of ticks: thrown ones, the flamethrower, and a refused press. */
+	private static final Map<UUID, Long> pressLockUntilMillis = new ConcurrentHashMap<>();
 
 	/**
 	 * Weapons with a pending {@code Weapon_Consumed.Time} countdown (BZ-EV-06): the first shot starts it, later shots
@@ -48,6 +43,8 @@ public final class GunFireDispatcher {
 	 */
 	private static final Set<UUID> consumeCountdowns = ConcurrentHashMap.newKeySet();
 
+	private static final int EMPTY_CLICK_TICKS = 4;
+
 	private GunFireDispatcher() {
 	}
 
@@ -56,7 +53,7 @@ public final class GunFireDispatcher {
 	 * 		elapsed yet.
 	 */
 	public static boolean isLocked(UUID weaponUuid) {
-		Long lockedUntil = pressLockUntilTick.get(weaponUuid);
+		Long lockedUntil = pressLockUntilMillis.get(weaponUuid);
 		return lockedUntil != null && System.currentTimeMillis() < lockedUntil;
 	}
 
@@ -68,49 +65,82 @@ public final class GunFireDispatcher {
 	 */
 	public static void lock(UUID weaponUuid, long lockTicks) {
 		long now = System.currentTimeMillis();
-		pressLockUntilTick.values().removeIf(lockedUntil -> lockedUntil <= now);
-		pressLockUntilTick.put(weaponUuid, now + lockTicks * MILLIS_PER_TICK);
+		pressLockUntilMillis.values().removeIf(lockedUntil -> lockedUntil <= now);
+		pressLockUntilMillis.put(weaponUuid, now + lockTicks * MILLIS_PER_TICK);
 	}
 
 	/**
 	 * Clears {@code weaponUuid}'s fire-rate deadline. Not for a weapon swap, which must not shorten the wait
-	 * (BZ-FA-16): only the tests use it, to skip the wall-clock wait.
+	 * (BZ-FA-16): only the tests use it, to skip the wait.
 	 */
 	public static void unlock(UUID weaponUuid) {
-		pressLockUntilTick.remove(weaponUuid);
+		nextShot.remove(weaponUuid);
+		pressLockUntilMillis.remove(weaponUuid);
 	}
 
 	/**
-	 * {@code Projectile.Cooldown}-derived fire-rate window, in ticks, floored at {@link #MIN_PRESS_LOCK_TICKS} -
-	 * the one formula every {@link #shoot} caller uses to compute how long to {@link #lock} the weapon for. Only a
-	 * BURST fires {@code Per_Shot} rounds per press, so only a BURST locks for all of them (BZ-EV-07).
+	 * Asks the fire clock for one pull of the trigger, and books it when the answer is yes. A burst books all its rounds
+	 * and a wait of two more shots.
+	 *
+	 * @param early ticks a pull may come too soon. 1 for a click, so that lag does not swallow it: the clock keeps the
+	 * 		debt, so nobody shoots faster than the gun.
 	 */
-	public static long lockTicksFor(GunWeapon weapon) {
-		var  projectileData = weapon.getProjectileData();
-		long rounds         = weapon.getCurrentSelectiveFire() == SelectiveFire.BURST ? projectileData.getPerShot() : 1;
-		return Math.max(rounds * projectileData.getCooldown(), MIN_PRESS_LOCK_TICKS);
-	}
-
-	public static void shoot(JavaPlugin plugin, WeaponService weaponService, GunWeapon weapon,
-	                         WeaponRaytracer raytracer, EffectRunner effectRunner, Player player) {
-		shootInterval(plugin, weaponService, weapon, raytracer, effectRunner, player);
-
-		if (weapon.getCurrentSelectiveFire() != SelectiveFire.BURST) return;
-
-		// BURST: the remaining rounds of the sequence, each spaced by the projectile cooldown.
-		int perShot  = weapon.getProjectileData().getPerShot();
-		int cooldown = weapon.getProjectileData().getCooldown();
-
-		if (perShot <= 1) return;
-
-		SequenceTimer sequenceTimer = new SequenceTimer(plugin, 1L, 1L);
-
-		for (int i = 1; i < perShot; ++i) {
-			sequenceTimer.addIntervalTaskPair(cooldown,
-					time -> shootInterval(plugin, weaponService, weapon, raytracer, effectRunner, player));
+	public static boolean tryFire(GunWeapon weapon, int early) {
+		if (weapon.isShootLocked()) return false;
+		if (weapon.isMagazineEmpty() || weapon.isBroken()) {
+			// nothing leaves the gun, so there is no shot to wait for: only the empty click must not come every tick
+			if (isLocked(weapon.getUuid())) return false;
+			lock(weapon.getUuid(), EMPTY_CLICK_TICKS);
+			return true;
 		}
 
-		sequenceTimer.start(false);
+		int rounds = weapon.roundsPerPull();
+		return tryFire(weapon.getUuid(), ServerTick.now(), weapon.getStats().ticksPerShot() * (rounds > 1 ? rounds + 2 : 1),
+		               early);
+	}
+
+	/** Whether {@link #tryFire} would let a click shoot now. Books nothing. */
+	public static boolean isReady(GunWeapon weapon) {
+		return !weapon.isShootLocked() && !weapon.isMagazineEmpty() &&
+		       ServerTick.now() + 1 >= nextShot.getOrDefault(weapon.getUuid(), 0.0);
+	}
+
+	/** The same for one single round, whatever the mode is: computer players count their own rounds. */
+	public static boolean tryFireRound(GunWeapon weapon) {
+		return tryFire(weapon.getUuid(), ServerTick.now(), weapon.getStats().ticksPerShot(), 0);
+	}
+
+	static boolean tryFire(UUID weaponUuid, long tick, double cost, int early) {
+		double next = nextShot.getOrDefault(weaponUuid, 0.0);
+		if (tick + early < next) return false;
+
+		// a gun that waited longer than it had to starts fresh, else it keeps the part of a tick it is late by
+		nextShot.values().removeIf(due -> tick - due >= 1);
+		nextShot.put(weaponUuid, (tick - next < 1 ? next : tick) + cost);
+		return true;
+	}
+
+	/** One pull of the trigger, after {@link #tryFire} said yes: a round, and in burst mode the ones that follow. */
+	public static void shoot(JavaPlugin plugin, WeaponService weaponService, GunWeapon weapon,
+	                         WeaponRaytracer raytracer, EffectRunner effectRunner, Player player) {
+		int rounds = weapon.roundsPerPull();
+
+		shootInterval(plugin, weaponService, weapon, raytracer, effectRunner, player);
+		if (rounds <= 1) return;
+
+		double ticksPerShot = weapon.getStats().ticksPerShot();
+		new Timer(plugin, 1L, 1L) {
+			private int fired = 1;
+			private int ticks;
+
+			@Override
+			public void run() {
+				if (++ticks < fired * ticksPerShot) return;
+
+				shootInterval(plugin, weaponService, weapon, raytracer, effectRunner, player);
+				if (++fired >= rounds) stop();
+			}
+		}.start(false);
 	}
 
 	private static void shootInterval(JavaPlugin plugin, WeaponService weaponService, GunWeapon weapon,

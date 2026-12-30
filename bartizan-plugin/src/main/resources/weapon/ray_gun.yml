@@ -65,10 +65,8 @@ Shoot:
          # [Scorch_Blocks] the ray gun never cracks its terminal block, unlike the Arc Lance.
          Scorch_Blocks: false
    Recoil:
-      Amount: 0.0
-      Push: 0.06
-      Power_Up: 0.0
-      Pattern: []
+      Push: 0.06              # how hard the shot pushes the shooter back
+
    Sound:
       Default_Sound:
          Sound: ENTITY_ELDER_GUARDIAN_CURSE

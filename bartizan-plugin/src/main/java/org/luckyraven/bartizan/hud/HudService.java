@@ -151,9 +151,9 @@ public class HudService implements BeanLifecycle {
 		if (weapon.isReloading()) return weapon.reloadProgress();
 
 		AmmunitionData ammunitionData = weapon.getAmmunitionData();
-		if (ammunitionData == null || ammunitionData.getMaxMagCapacity() <= 0) return 1.0;
+		if (weapon.getMagazineSize() <= 0) return 1.0;
 
-		return clamp01(weapon.getCurrentMagCapacity() / (double) ammunitionData.getMaxMagCapacity());
+		return clamp01(weapon.getCurrentMagCapacity() / (double) weapon.getMagazineSize());
 	}
 
 	private void removeBossBar(UUID playerId) {

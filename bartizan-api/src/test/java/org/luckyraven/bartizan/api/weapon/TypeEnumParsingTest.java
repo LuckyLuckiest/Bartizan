@@ -113,7 +113,7 @@ class TypeEnumParsingTest {
 
 	private static GunWeapon gunWeaponWithNumAmount(int amount) {
 		ProjectileData projectile = ProjectileData.builder()
-				.speed(3.0).type(ProjectileType.BULLET).damage(5.0).consumed(1).perShot(1).cooldown(4)
+				.speed(3.0).type(ProjectileType.BULLET).damage(5.0).consumed(1).perShot(1).fireRate(300)
 				.distance(60).particle(false).gravity(0.0).build();
 		Ammunition ammo = new Ammunition("test_ammo", "&7test_ammo", Material.COAL, 0, List.of());
 		AmmunitionData ammoData = new AmmunitionData(ammo, 10, 1, 10);

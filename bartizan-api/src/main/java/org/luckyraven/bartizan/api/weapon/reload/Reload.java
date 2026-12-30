@@ -96,7 +96,7 @@ public abstract class Reload implements Cloneable {
 
 		if (player != null && weapon.getReloadActionBarData() != null) {
 			ActionBarManager.send(plugin, player, weapon.getReloadActionBarData().getReloading(),
-			                      reloadData.getCooldown());
+			                      durationTicks());
 		}
 
 		// start executing the reload process
@@ -114,6 +114,11 @@ public abstract class Reload implements Cloneable {
 		} catch (CloneNotSupportedException exception) {
 			throw new PluginException(exception);
 		}
+	}
+
+	/** Server ticks for the whole reload, or for one round of it. */
+	protected long durationTicks() {
+		return Math.round(weapon.getReloadSeconds() * 20);
 	}
 
 	public boolean isReloading() {

@@ -27,8 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Covers {@code WeaponAddon.applyScope}'s gate-{@code HH} additions: {@code Night_Vision}, {@code Zoom_Stacking},
- * {@code Shoot_Delay_After_Scope}, the {@code Zoom_Amount} alias for {@code Level}, and the {@code ConfigReport}
- * warning when both {@code Level} and {@code Zoom_Amount} are configured (Level still wins at runtime).
+ * {@code Shoot_Delay_After_Scope} and {@code Type}.
  */
 class ScopeConfigTest {
 
@@ -70,59 +69,6 @@ class ScopeConfigTest {
 		assertEquals(3, scopeData.getZoomStacks());
 		assertEquals(2, scopeData.getZoomPerStack());
 		assertEquals(5, scopeData.getShootDelayAfterScope());
-	}
-
-	@Test
-	@DisplayName("Zoom_Amount alone sets Level (WeaponMechanics-style alias)")
-	void zoomAmount_alone_setsLevel() throws Exception {
-		Weapon weapon = registerAndGet("zoom_amount.yml", """
-				Information:
-				   Name: "&7Test Knife&r"
-				   Category: melee
-				   Material: IRON_HOE
-
-				Attack:
-				   Damage: 5.0
-				   Range: 2.5
-
-				Scope:
-				   Zoom_Amount: 3
-				""");
-
-		assertEquals(3, weapon.getScopeData().getLevel());
-	}
-
-	@Test
-	@DisplayName("Level and Zoom_Amount both configured -> warning, Level wins")
-	void levelAndZoomAmount_bothConfigured_warnsAndLevelWins() throws Exception {
-		JavaPlugin  plugin      = PluginMocks.plugin(tempDir);
-		WeaponAddon weaponAddon = new WeaponAddon(null);
-
-		File weaponFile = writeWeaponFile("level_and_zoom_amount.yml", """
-				Information:
-				   Name: "&7Test Knife&r"
-				   Category: melee
-				   Material: IRON_HOE
-
-				Attack:
-				   Damage: 5.0
-				   Range: 2.5
-
-				Scope:
-				   Level: 2
-				   Zoom_Amount: 5
-				""");
-
-		ConfigReport report = weaponAddon.registerWeapon(new AmmunitionManager(), new FileHandler(plugin, weaponFile));
-
-		Weapon weapon = weaponAddon.getWeapon("level_and_zoom_amount");
-		assertNotNull(weapon);
-		assertEquals(2, weapon.getScopeData().getLevel(), "Level must win over Zoom_Amount");
-		assertTrue(report.issues().stream().anyMatch(
-				issue -> issue.severity() == Severity.WARNING
-				         && issue.code().equals("scope.level_and_zoom_amount")));
-		assertTrue(report.issues().stream().noneMatch(issue -> issue.code().equals("config.unknown_key")),
-		          "Zoom_Amount must be read even though Level wins - it must never look unknown");
 	}
 
 	@Test
@@ -177,9 +123,9 @@ class ScopeConfigTest {
 		WeaponAddon.spyglassSupported = () -> false;
 
 		RegisterResult result = registerWithReport("old_server_spyglass.yml", """
+				Class: Sniper
 				Information:
 				   Name: "&7Scout&r"
-				   Category: gun
 				   Material: SPYGLASS
 				   Durability:
 				      Base: 100
@@ -191,15 +137,11 @@ class ScopeConfigTest {
 				      - single
 				   Projectile:
 				      Speed: 8
-				      Type: BULLET
-				      Damage:
-				         Base: 10
 				   Weapon_Consumed:
 				      Consume_On_Shot: 0
 
 				Scope:
 				   Type: spyglass
-				   Level: 0
 				""");
 
 		assertEquals(ScopeType.SLOWNESS, result.weapon().getScopeData().getType());
@@ -215,9 +157,9 @@ class ScopeConfigTest {
 		WeaponAddon.spyglassSupported = () -> true;
 
 		RegisterResult result = registerWithReport("wrong_material_spyglass.yml", """
+				Class: Sniper
 				Information:
 				   Name: "&7Scout&r"
-				   Category: gun
 				   Material: IRON_HOE
 				   Durability:
 				      Base: 100
@@ -229,15 +171,11 @@ class ScopeConfigTest {
 				      - single
 				   Projectile:
 				      Speed: 8
-				      Type: BULLET
-				      Damage:
-				         Base: 10
 				   Weapon_Consumed:
 				      Consume_On_Shot: 0
 
 				Scope:
 				   Type: spyglass
-				   Level: 0
 				""");
 
 		assertEquals(ScopeType.SLOWNESS, result.weapon().getScopeData().getType());
@@ -252,9 +190,9 @@ class ScopeConfigTest {
 		WeaponAddon.spyglassSupported = () -> true;
 
 		RegisterResult result = registerWithReport("right_click_spyglass.yml", """
+				Class: Sniper
 				Information:
 				   Name: "&7Scout&r"
-				   Category: gun
 				   Material: SPYGLASS
 				   Durability:
 				      Base: 100
@@ -265,15 +203,11 @@ class ScopeConfigTest {
 				      - single
 				   Projectile:
 				      Speed: 8
-				      Type: BULLET
-				      Damage:
-				         Base: 10
 				   Weapon_Consumed:
 				      Consume_On_Shot: 0
 
 				Scope:
 				   Type: spyglass
-				   Level: 0
 				""");
 
 		assertEquals(ScopeType.SPYGLASS, result.weapon().getScopeData().getType());
@@ -288,9 +222,9 @@ class ScopeConfigTest {
 		WeaponAddon.spyglassSupported = () -> true;
 
 		RegisterResult result = registerWithReport("zoom_stacking_spyglass.yml", """
+				Class: Sniper
 				Information:
 				   Name: "&7Scout&r"
-				   Category: gun
 				   Material: SPYGLASS
 				   Durability:
 				      Base: 100
@@ -302,15 +236,11 @@ class ScopeConfigTest {
 				      - single
 				   Projectile:
 				      Speed: 8
-				      Type: BULLET
-				      Damage:
-				         Base: 10
 				   Weapon_Consumed:
 				      Consume_On_Shot: 0
 
 				Scope:
 				   Type: spyglass
-				   Level: 0
 				   Zoom_Stacking:
 				      Maximum_Stacks: 3
 				      Increase_Per_Stack: 1

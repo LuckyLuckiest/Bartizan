@@ -178,7 +178,7 @@ class WeaponSelectiveFireChangeListenerTest {
 	 */
 	private static GunWeapon spyglassScopedGun(int maxMag) {
 		ProjectileData projectile = ProjectileData.builder()
-				.speed(3.0).damage(5.0).consumed(1).perShot(1).cooldown(4).distance(60).particle(false).gravity(0.0)
+				.speed(3.0).damage(5.0).consumed(1).perShot(1).fireRate(300).distance(60).particle(false).gravity(0.0)
 				.build();
 		ReloadData     reloadData     = ReloadData.builder().cooldown(20).type(ReloadType.getType("instant")).build();
 		AmmunitionData ammunitionData = new AmmunitionData(WeaponFixtures.ammo("50_bmg"), maxMag, 1, maxMag);

@@ -1,0 +1,358 @@
+# The seven gun classes. This file stays inside the jar: it is never copied to the server.
+# A gun file is laid over the block of its Class, key by key, and Common lies under every class.
+# So a line that is missing in a gun file, or a number that is wrong there, comes from here.
+
+Common:
+   Information:
+      Durability:
+         Base: 100
+         Change:
+            On_Shot: 0
+      Drop_Hologram: true
+   Stats:
+      Pellets: 1
+      Legs: 0.8
+      Burst: 3
+      Reload_One_By_One: false
+      Zoom: 1
+      Spread:
+         Jumping: 4.0
+         Per_Shot: 0
+         Maximum: 0
+         Recovery: 0
+   Shoot:
+      Trigger: right_click
+      Selective_Fire: single
+      Allowed_Modes:
+         - single
+      Projectile:
+         Type: BULLET
+         Speed: 4
+         Gravity: 0.1
+         Particle: true
+      Sound:
+         Default_Sound:
+            Sound: ENTITY_GENERIC_EXPLODE
+            Volume: 1.3
+            Pitch: 2.0
+         Empty_Default_Sound:
+            Sound: BLOCK_NOTE_BLOCK_HAT
+            Volume: 1.0
+            Pitch: 0.8
+         Flyby_Range: 3.0
+         Flyby_Default_Sound:
+            Sound: ENTITY_ARROW_SHOOT
+            Volume: 0.6
+            Pitch: 2.0
+         Impact_Default_Sound:
+            Sound: BLOCK_STONE_HIT
+            Volume: 1.0
+            Pitch: 1.5
+   Reload:
+      Sound:
+         Default_Sound_Before:
+            Sound: BLOCK_IRON_TRAPDOOR_OPEN
+            Volume: 1.0
+            Pitch: 1.0
+         Default_Sound_After:
+            Sound: BLOCK_IRON_TRAPDOOR_CLOSE
+            Volume: 1.0
+            Pitch: 1.0
+      Action_Bar:
+         Reloading: "&cReloading..."
+         Opening: "&cOpening..."
+   Scope:
+      Sound:
+         Default_Sound:
+            Sound: ITEM_SPYGLASS_USE
+            Volume: 1.0
+            Pitch: 1.0
+
+Pistol:
+   Stats:
+      Damage: 4.25
+      Damage_Far: 2
+      Full_Damage_To: 12
+      Range: 30
+      Head: 2.0
+      Legs: 0.8
+      Armor_Piercing: 0.1
+      Fire_Rate: 300
+      Magazine: 12
+      Reload_Time: 2.0
+      Reload_One_By_One: false
+      Aim_Time: 0.15
+      Zoom: 1
+      Move_Speed: 100
+      Spread:
+         Standing: 1.2
+         Sneaking: 0.9
+         Aiming: 0.6
+         Walking: 0.6
+         Jumping: 4.0
+         Per_Shot: 0.25
+         Maximum: 1.2
+         Recovery: 0.4
+      Recoil:
+         Up: 0.8
+         Side: 0.3
+         Push: 0.03
+         Power_Up: 0.0001
+   Npc:
+      Rounds: 1
+      Pause: 5
+   Shoot:
+      Projectile:
+         Gravity: 0.15
+
+Smg:
+   Stats:
+      Damage: 3
+      Damage_Far: 1.5
+      Full_Damage_To: 10
+      Range: 25
+      Head: 1.75
+      Legs: 0.8
+      Armor_Piercing: 0.1
+      Fire_Rate: 800
+      Burst: 3
+      Magazine: 30
+      Reload_Time: 3.0
+      Reload_One_By_One: false
+      Aim_Time: 0.2
+      Zoom: 1
+      Move_Speed: 98
+      Spread:
+         Standing: 1.2
+         Sneaking: 0.9
+         Aiming: 0.8
+         Walking: 0.3
+         Jumping: 4.0
+         Per_Shot: 0.08
+         Maximum: 1.2
+         Recovery: 0.35
+      Recoil:
+         Up: 0.25
+         Side: 0.15
+         Push: 0.04
+         Power_Up: 0.0002
+   Npc:
+      Rounds: 1
+      Pause: 5
+   Shoot:
+      Selective_Fire: auto
+      Allowed_Modes:
+         - auto
+         - burst
+         - single
+      Projectile:
+         Gravity: 0.12
+
+Rifle:
+   Stats:
+      Damage: 3
+      Damage_Far: 2
+      Full_Damage_To: 20
+      Range: 60
+      Head: 2.0
+      Legs: 0.8
+      Armor_Piercing: 0.4
+      Fire_Rate: 700
+      Burst: 3
+      Magazine: 30
+      Reload_Time: 4.0
+      Reload_One_By_One: false
+      Aim_Time: 0.25
+      Zoom: 2
+      Move_Speed: 94
+      Spread:
+         Standing: 1.5
+         Sneaking: 1.1
+         Aiming: 0.3
+         Walking: 1.2
+         Jumping: 4.0
+         Per_Shot: 0.12
+         Maximum: 1.4
+         Recovery: 0.4
+      Recoil:
+         Up: 0.35
+         Side: 0.15
+         Push: 0.05
+         Power_Up: 0.0002
+   Npc:
+      Rounds: 2
+      Pause: 5
+   Shoot:
+      Selective_Fire: auto
+      Allowed_Modes:
+         - auto
+         - burst
+         - single
+      Circumstance:
+         Sprinting: deny
+
+Sniper:
+   Stats:
+      Damage: 16
+      Damage_Far: 14
+      Full_Damage_To: 50
+      Range: 100
+      Head: 2.0
+      Legs: 0.8
+      Armor_Piercing: 0.5
+      Fire_Rate: 50
+      Magazine: 5
+      Reload_Time: 4.0
+      Reload_One_By_One: false
+      Aim_Time: 0.5
+      Zoom: 3
+      Move_Speed: 90
+      Spread:
+         Standing: 6.0
+         Sneaking: 4.5
+         Aiming: 0.04
+         Walking: 2.0
+         Jumping: 10.0
+         Per_Shot: 0
+         Maximum: 0
+         Recovery: 0
+      Recoil:
+         Up: 4.0
+         Side: 0.8
+         Push: 0.16
+         Power_Up: 0.001
+   Npc:
+      Rounds: 1
+      Pause: 3
+   Shoot:
+      Circumstance:
+         Sprinting: deny
+      Projectile:
+         Speed: 6
+         Gravity: 0.05
+
+Shotgun:
+   Stats:
+      Damage: 3
+      Pellets: 8
+      Damage_Far: 1
+      Full_Damage_To: 6
+      Range: 18
+      Head: 1.5
+      Legs: 0.8
+      Armor_Piercing: 0.1
+      Fire_Rate: 70
+      Magazine: 8
+      Reload_Time: 0.6
+      Reload_One_By_One: true
+      Aim_Time: 0.2
+      Zoom: 1
+      Move_Speed: 94
+      Spread:
+         Standing: 4.0
+         Sneaking: 3.0
+         Aiming: 3.2
+         Walking: 0.5
+         Jumping: 4.0
+         Per_Shot: 0
+         Maximum: 0
+         Recovery: 0
+      Recoil:
+         Up: 4.0
+         Side: 0.8
+         Push: 0.15
+         Power_Up: 0.0006
+   Npc:
+      Rounds: 1
+      Pause: 11
+   Shoot:
+      Projectile:
+         Type: SPREAD
+         Gravity: 0.2
+
+Machine_Gun:
+   Stats:
+      Damage: 2.2
+      Damage_Far: 1.5
+      Full_Damage_To: 15
+      Range: 40
+      Head: 1.5
+      Legs: 0.8
+      Armor_Piercing: 0.25
+      Fire_Rate: 900
+      Magazine: 100
+      Reload_Time: 6.0
+      Reload_One_By_One: false
+      Aim_Time: 0.6
+      Zoom: 1
+      Move_Speed: 75
+      Spread:
+         Standing: 3.0
+         Sneaking: 2.3
+         Aiming: 1.8
+         Walking: 1.5
+         Jumping: 4.0
+         Per_Shot: 0
+         Maximum: 0
+         Recovery: 0
+      Recoil:
+         Up: 0.12
+         Side: 0.12
+         Push: 0.06
+         Power_Up: 0.0003
+   Npc:
+      Rounds: 3
+      Pause: 5
+   Shoot:
+      Selective_Fire: auto
+      Allowed_Modes:
+         - auto
+      Circumstance:
+         Sprinting: deny
+      Projectile:
+         Speed: 5
+
+Launcher:
+   Stats:
+      Damage: 100
+      Damage_Far: 100
+      Full_Damage_To: 80
+      Range: 80
+      Head: 1.0
+      Legs: 1.0
+      Armor_Piercing: 1.0
+      Fire_Rate: 15
+      Magazine: 1
+      Reload_Time: 4.0
+      Reload_One_By_One: false
+      Aim_Time: 0.6
+      Zoom: 1
+      Move_Speed: 80
+      Spread:
+         Standing: 2.0
+         Sneaking: 1.5
+         Aiming: 0.3
+         Walking: 2.0
+         Jumping: 4.0
+         Per_Shot: 0
+         Maximum: 0
+         Recovery: 0
+      Recoil:
+         Up: 6.0
+         Side: 1.0
+         Push: 0.25
+         Power_Up: 0.001
+   Npc:
+      Rounds: 1
+      Pause: 10
+   Shoot:
+      Circumstance:
+         Sprinting: deny
+      Projectile:
+         Type: ROCKET
+         Speed: 3
+         Gravity: 0
+         Owner_Immunity: true
+         Explosion:
+            Damage: 50
+            Radius: 6.0

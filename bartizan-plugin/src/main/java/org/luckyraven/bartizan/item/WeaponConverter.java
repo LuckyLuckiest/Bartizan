@@ -2,6 +2,7 @@ package org.luckyraven.bartizan.item;
 
 import lombok.RequiredArgsConstructor;
 import org.bukkit.inventory.ItemStack;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.weapon.WeaponService;
 
@@ -29,6 +30,7 @@ public class WeaponConverter extends ItemAttributes {
 		ItemStack itemStack = newWeapon.buildItem();
 
 		applyAttributes(itemStack, attributes);
+		if (newWeapon instanceof GunWeapon gun) GunItemLines.writeLines(gun, itemStack);
 
 		return itemStack;
 	}

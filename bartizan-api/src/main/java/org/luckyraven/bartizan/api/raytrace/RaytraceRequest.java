@@ -6,8 +6,10 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.util.Vector;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
+import org.luckyraven.bartizan.api.weapon.stats.GunStats;
 
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -42,6 +44,9 @@ public class RaytraceRequest {
 	 * hears the fly-by sound once per shot, not once per pellet.
 	 */
 	private final boolean                             playFlyby;
+	/** The numbers of the gun for this one shot. {@code null} for a weapon that is no gun. */
+	@Nullable
+	private final GunStats                            stats;
 
 	private RaytraceRequest(Builder b) {
 		this.shooter         = b.shooter;
@@ -57,6 +62,7 @@ public class RaytraceRequest {
 		this.gravity         = b.gravity;
 		this.projectileSpeed = b.projectileSpeed;
 		this.playFlyby       = b.playFlyby;
+		this.stats           = b.stats == null && b.weapon instanceof GunWeapon gun ? gun.getStats() : b.stats;
 	}
 
 	public static Builder builder() {
@@ -78,6 +84,7 @@ public class RaytraceRequest {
 		private double                              gravity         = 0.0;
 		private double                              projectileSpeed = 1.0;
 		private boolean                             playFlyby       = true;
+		private GunStats                            stats;
 
 		public Builder shooter(LivingEntity shooter) {
 			this.shooter = shooter;
@@ -141,6 +148,12 @@ public class RaytraceRequest {
 
 		public Builder playFlyby(boolean playFlyby) {
 			this.playFlyby = playFlyby;
+			return this;
+		}
+
+		/** Only for a shot with other numbers than its gun has; without it those of the gun count. */
+		public Builder stats(GunStats stats) {
+			this.stats = stats;
 			return this;
 		}
 

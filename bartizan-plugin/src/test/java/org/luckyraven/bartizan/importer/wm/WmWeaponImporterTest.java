@@ -87,7 +87,7 @@ class WmWeaponImporterTest {
 					continue;
 				}
 
-				assertSpreadWeaponsHaveStartingSpread(title, imported.yaml());
+				assertGunLayout(title, imported.yaml());
 
 				String rendered = WmYamlEmitter.emit(imported.yaml());
 				assertFalse(rendered.contains("%reload_state%"),
@@ -145,6 +145,8 @@ class WmWeaponImporterTest {
 		System.out.println("== ConfigReport warnings (pending-gate keys etc.) ==");
 		allWarnings.forEach(System.out::println);
 
+		assertTrue(allWarnings.stream().noneMatch(line -> line.contains("Stats") || line.contains("unknown key")),
+		           String.join("\n", allWarnings));
 		assertTrue(allErrors.isEmpty(), "generated weapon YAML produced ConfigReport errors:\n"
 		                                 + String.join("\n", allErrors));
 		assertEquals(generatedFiles.size(), weaponAddon.getWeaponKeys().size(),
@@ -224,25 +226,15 @@ class WmWeaponImporterTest {
 		assertEquals("none", ammunition.get("Ammo_Type"));
 	}
 
-	/** Finding HM-2: a SPREAD weapon with zero pellets spread (no {@code Spread.Starting_Spread}) fires every
-	 * pellet down one ray - assert the importer always synthesizes one when WM's own shape didn't provide it. */
-	@SuppressWarnings("unchecked")
-	private void assertSpreadWeaponsHaveStartingSpread(String title, Map<String, Object> yaml) {
-		Object shootObj = yaml.get("Shoot");
-		if (!(shootObj instanceof Map<?, ?> shoot)) return;
+	/** A shotgun without a spread of its own takes the one of its class, so its pellets never travel one ray. */
+	private void assertGunLayout(String title, Map<String, Object> yaml) {
+		if (!(yaml.get("Stats") instanceof Map<?, ?> stats)) return;
 
-		Object projectileObj = shoot.get("Projectile");
-		if (!(projectileObj instanceof Map<?, ?> projectile)) return;
-		if (!"SPREAD".equals(projectile.get("Type"))) return;
-
-		Object spreadObj = shoot.get("Spread");
-		assertTrue(spreadObj instanceof Map<?, ?>, title + ": SPREAD weapon has no Shoot.Spread section at all");
-
-		Object starting = ((Map<?, ?>) spreadObj).get("Starting_Spread");
-		assertTrue(starting instanceof Number, title + ": SPREAD weapon's Shoot.Spread.Starting_Spread is missing");
-		assertTrue(((Number) starting).doubleValue() > 0,
-		           title + ": SPREAD weapon's Starting_Spread must be > 0, got " + starting);
+		assertTrue(yaml.keySet().iterator().next().equals("Class"), title + ": Class is the first line of a gun file");
+		if (stats.get("Pellets") != null) assertTrue(yaml.get("Class").equals("Shotgun")
+		                                             || yaml.get("Class").equals("Launcher"), title);
 	}
+
 
 	private File classpathDirectory(String resource) throws URISyntaxException {
 		URL url = Objects.requireNonNull(WmWeaponImporterTest.class.getClassLoader().getResource(resource),

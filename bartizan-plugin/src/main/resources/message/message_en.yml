@@ -13,6 +13,11 @@ Commands:
       Received: "You received &8(&7%amount%&8) &e%weapon% &7weapon."
       Gave: "&7Gave &8(&7%amount%&8) &e%weapon% &7to &b%player%&7."
       List_Header: "List of weapons"
+      Stat_Line: "&7%name%&8: &b%value%"
+      From_Class: " &8(from the class %class%)"
+      Time_To_Kill: "&7Kills in %hits% body hits, %time% s. Iron armour: %armour_hits% hits, %armour_time% s."
+      One_Hit: "&7Kills with 1 body hit."
+      One_Hit_Armour: "&7Kills with 1 body hit. Iron armour: %armour_hits% hits, %armour_time% s."
       Skin_Applied: "&7Applied skin &b%skin% &7to your held weapon."
    Ammo:
       Received: "You received &8(&7%amount%&8) &e%ammo% &7ammunition."
@@ -22,6 +27,11 @@ Commands:
       List_Header: "List of wearables"
    Import:
       Done: "&7Imported &b%weapons%&7 weapon(s) from WeaponMechanics: &b%mapped%&7 mapped, &e%approximated%&7 approximated, &c%dropped%&7 dropped. Report saved to &3%report%&7."
+   Reload:
+      More_Problems: "&7%count% more in the console"
+
+Console:
+   Tracking_Range: "Players are only visible up to %seen% blocks. Your %gun% reaches %reach%. Set entity-tracking-range players to %set% in spigot.yml."
 
 Errors:
    Prefix: "&4Error&7: "
@@ -41,6 +51,23 @@ Errors:
 
 Information:
    Prefix: "&8&l[&7Information&8&l]&7 "
+
+# The lines on a gun, under its own text. %bar% is the green and gray bar.
+# A line set to "" is not shown.
+Gun_Item:
+   Damage: "%bar%  &7Damage &f%damage%%hits%"
+   Pellets: "%damage% x %pellets%"          # %damage% of a shotgun
+   Hits: " &8(%hits% hits)"                 # body hits up close on a player without armour
+   One_Hit: " &8(1 hit)"
+   Fire_Rate: "%bar%  &7Fire rate &f%rate%"
+   Burst: "%rate%, bursts of %burst%"       # %rate% while the gun fires bursts
+   Range: "%bar%  &7Range &f%range% &8(full damage to %full%)"
+   Accuracy: "%bar%  &7Accuracy &f%accuracy%%aimed%"
+   Aimed: " &8(aimed)"                      # left out for a gun that cannot aim
+   Control: "%bar%  &7Control &f%control%"
+   Mobility: "%bar%  &7Mobility &f%mobility%"
+   Magazine: "&7Magazine &f%magazine%&7, reload &f%reload% s"
+   Magazine_One_By_One: "&7Magazine &f%magazine%&7, reload &f%reload% s a round"
 
 Death:
    Weapon:

@@ -60,10 +60,10 @@ public class NumberedReload extends Reload {
 		migrateAmmo(inventory);
 		resetStageTracking();
 
-		timer = new SequenceTimer(plugin);
+		timer = new SequenceTimer(plugin, 0L, 1L);
 
 		// calculate the number of inserts according to the mag capacity
-		int leftToInsert       = ammunitionData.getMaxMagCapacity() - getWeapon().getCurrentMagCapacity();
+		int leftToInsert       = getWeapon().getMagazineSize() - getWeapon().getCurrentMagCapacity();
 		int numberOfInsertions = leftToInsert / ammunitionData.getRestore();
 
 		Ammunition ammoToConsume = getAmmunition();
@@ -92,15 +92,14 @@ public class NumberedReload extends Reload {
 		clearResume();
 
 		int  stageCount = stageCountFor(numberOfInsertions);
-		long period     = timer.getPeriod();
+		long perRound   = durationTicks();
 
 		// start reloading the gun — the total duration (for Weapon#reloadProgress, gate HD) is known only now that
-		// numberOfInsertions has been clamped to what the player actually carries. Reload.Cooldown counts timer
-		// periods (one second each on the default SequenceTimer), and the trailing end pair below is one more
-		// period, so the tick duration the HUD bar and the item-cooldown overlay run on covers the whole sequence.
-		long elapsedTicksAlready = (long) previouslyCommitted * reloadData.getCooldown() * period;
+		// numberOfInsertions has been clamped to what the player actually carries. The
+		// trailing end pair below is one more tick, so the HUD bar and the item-cooldown overlay cover all of it.
+		long elapsedTicksAlready = previouslyCommitted * perRound;
 		long totalDurationTicks  = elapsedTicksAlready
-		                           + ((long) numberOfInsertions * reloadData.getCooldown() + 1) * period;
+		                           + numberOfInsertions * perRound + 1;
 
 		final boolean fResuming = resuming;
 		timer.addIntervalTaskPair(0, time -> {
@@ -116,7 +115,7 @@ public class NumberedReload extends Reload {
 
 		for (int i = 0; i < numberOfInsertions; ++i) {
 			final int stageIndex = i + 1;
-			timer.addIntervalTaskPair(reloadData.getCooldown(), time -> {
+			timer.addIntervalTaskPair(perRound, time -> {
 				if (!isReloading()) return;
 
 				// the first insertion enters its own stage here, at its own callback's start, instead of the

@@ -122,7 +122,7 @@ class WeaponPlaceholdersTest {
 				.damage(5.0)
 				.consumed(1)
 				.perShot(1)
-				.cooldown(4)
+				.fireRate(300)
 				.distance(60)
 				.particle(false)
 				.gravity(0.0)

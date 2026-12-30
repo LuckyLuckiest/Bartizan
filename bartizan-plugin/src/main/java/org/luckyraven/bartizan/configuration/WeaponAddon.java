@@ -9,6 +9,8 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
+import org.luckyraven.bartizan.configuration.parser.GunFile;
 import org.luckyraven.keystone.nms.NmsVersion;
 import org.luckyraven.keystone.util.Placeholder;
 import org.luckyraven.keystone.sound.SoundEffect;
@@ -16,6 +18,7 @@ import org.luckyraven.keystone.persistence.FileHandler;
 import org.luckyraven.keystone.persistence.config.ConfigIssue;
 import org.luckyraven.keystone.persistence.config.ConfigNode;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
+import org.luckyraven.keystone.persistence.config.SourceLocation;
 import org.luckyraven.keystone.persistence.config.FileHandlerReader;
 import org.luckyraven.keystone.persistence.config.MappingNode;
 import org.luckyraven.keystone.persistence.config.NodeReader;
@@ -26,6 +29,7 @@ import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
+import org.luckyraven.bartizan.item.GunItemLines;
 import org.luckyraven.bartizan.configuration.parser.*;
 import org.luckyraven.bartizan.api.weapon.dto.*;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
@@ -77,7 +81,12 @@ public class WeaponAddon {
 			InvalidConfigurationException {
 		String       fileName = fileHandler.getName().toLowerCase();
 		ConfigReport report   = new ConfigReport();
-		NodeReader   root     = FileHandlerReader.read(fileHandler, report);
+		NodeReader   file     = FileHandlerReader.read(fileHandler, report);
+
+		// a gun is laid over its class first, so everything below finds every line it needs
+		GunFile    gunFile = GunFile.read(file, fileName);
+		NodeReader root    = gunFile != null ? NodeReader.of(gunFile.merged(), report) : file;
+		if (gunFile != null) root.get("Class").asString().orNull();
 
 		// Config_Version has no real per-version handling implemented yet (BZ-CF-02) - an ordinary versioning habit
 		// for a config author must not make the whole file disappear from the catalogue with zero output. Warn and
@@ -106,20 +115,18 @@ public class WeaponAddon {
 		// message-less NullPointerException that escapes WeaponLoader's `catch (InvalidConfigurationException)`
 		// entirely (BZ-CF-11) - matches the explicit null check + clean exception two lines above for a missing
 		// Information: block, instead of displayName's deliberately non-throwing `.required().orNull()` read.
-		String categoryString = information.get("Category").asString().required().orNull();
+		String categoryString = gunFile != null ? "gun" : information.get("Category").asString().required().orNull();
 		if (categoryString == null) {
 			throw new InvalidConfigurationException("Information.Category not found for '" + fileName + "'");
 		}
 		WeaponType category = WeaponType.getType(categoryString);
-		// An unrecognised Category silently routed through WeaponType.getType's `default -> OTHER`, dispatching
-		// like a GUN with no diagnostic at all (BZ-CF-06).
-		if (category == WeaponType.OTHER && !categoryString.trim().equalsIgnoreCase("other")) {
-			ConfigNode categoryNode = information.get("Category").node();
-			report.add(Severity.WARNING,
-			           categoryNode != null ? categoryNode.location() : information.mapping().location(),
-			           "Information.Category",
-			           "weapon '" + fileName + "' has an unrecognised Category '" + categoryString +
-			           "' - treating as OTHER (dispatches like GUN)", "weapon.unknown_category");
+		if (gunFile == null && (category == WeaponType.GUN || category == WeaponType.OTHER)) {
+			// BZ-CF-06: a typing mistake in Category ends here too, instead of loading as some gun
+			boolean gun = categoryString.trim().equalsIgnoreCase("gun");
+			throw new InvalidConfigurationException(
+					fileName + ".yml | " + (gun ? "the line Class is missing. " + GunFile.classes()
+					                            : "there is no Category '" + categoryString + "'.") +
+					" This weapon was not loaded.");
 		}
 
 		String materialString = information.get("Material").asString().required().orNull();
@@ -129,7 +136,12 @@ public class WeaponAddon {
 		// XMaterial can match a name present (isPresent() true) while .get() still returns null, when the name is
 		// only valid on a newer MC version than this server implements (e.g. COPPER_PICKAXE, added 1.21.9) - the
 		// same fallback as an outright unrecognised name (BZ-CF-06) covers both (gi=86).
-		Material material = XMaterial.matchXMaterial(materialString).map(XMaterial::get).orElse(null);
+		Optional<XMaterial> known    = XMaterial.matchXMaterial(materialString);
+		Material            material = known.map(XMaterial::get).orElse(null);
+		if (gunFile != null && known.isEmpty()) {
+			throw new InvalidConfigurationException(fileName + ".yml at Information.Material | there is no material '" +
+			                                        materialString + "'. This gun was not loaded.");
+		}
 		if (material == null) {
 			material = XMaterial.FEATHER.get();
 			ConfigNode materialNode = information.get("Material").node();
@@ -173,7 +185,7 @@ public class WeaponAddon {
 		NodeReader  shoot        = shootSection != null ? NodeReader.of(shootSection, report) : null;
 
 		Weapon weapon = switch (category) {
-			case GUN, OTHER -> new GunWeaponParser(ammunitionManager).parse(root, shoot, report, base);
+			case GUN, OTHER -> new GunWeaponParser(ammunitionManager).parse(root, shoot, report, base, gunFile);
 			case THROWABLE -> new ThrowableWeaponParser(ammunitionManager).parse(root, shoot, report, base);
 			case MELEE -> new MeleeWeaponParser(ammunitionManager).parse(root, shoot, report, base);
 			case INCENDIARY -> new IncendiaryWeaponParser(ammunitionManager).parse(root, shoot, report, base);
@@ -189,6 +201,7 @@ public class WeaponAddon {
 		applyShootSounds(shoot, weapon, report);
 		applyReloadSoundsAndActionBar(root, weapon, report);
 		applyOptionalShootConfig(shoot, weapon, report);
+		if (weapon instanceof GunWeapon gun) applyGunHandling(gun);
 		applyScope(root, materialString, weapon, report);
 		ModifiersSectionParser.apply(root, weapon, report);
 		if (weapon instanceof BeamWeapon beamWeapon) {
@@ -203,7 +216,13 @@ public class WeaponAddon {
 		weapon.setPlaceholder(placeholder);
 		// exact trigger release (0.5.2): every build/rebuild of a gun item adds - or, with the switch off, strips -
 		// the 1.21.11+ use-state components
-		if (weapon instanceof GunWeapon) weapon.setItemFinisher(item -> TriggerRelease.applyItemState(weapon, item));
+		// and it is the one place that writes the bars on a gun
+		if (weapon instanceof GunWeapon) {
+			weapon.setItemFinisher((gun, item) -> {
+				TriggerRelease.applyItemState(gun, item);
+				GunItemLines.writeLines((GunWeapon) gun, item);
+			});
+		}
 
 		if (!report.isEmpty()) report.log(log);
 
@@ -216,12 +235,22 @@ public class WeaponAddon {
 			// never registered - release its BZ-EV-18 Material claim, or a later weapon on the same Material warns
 			// about a collision with a weapon that never loaded
 			reloadCooldownMaterials.remove(weapon.getMaterial(), weapon.getName());
-			String errors = fatalIssues.stream().map(ConfigIssue::render).collect(Collectors.joining("; "));
-			throw new InvalidConfigurationException("weapon '" + fileName + "' has configuration errors: " + errors);
+			// this text reaches the chat of /bartizan reload; the console has the full lines from the report above
+			throw new InvalidConfigurationException(
+					fatalIssues.stream().map(WeaponAddon::chatLine).collect(Collectors.joining("; ")));
 		}
 
 		weapons.put(fileName, weapon);
 		return report;
+	}
+
+	/** "rifle.yml line 18 at Stats.Damage | ...", without the column and the code of the console line. */
+	public static String chatLine(ConfigIssue issue) {
+		SourceLocation at    = issue.at();
+		String         where = at == null ? "" : at.file().getFileName() + " line " + at.line();
+		String         path  = issue.path() == null || issue.path().isEmpty() ? "" : " at " + issue.path();
+
+		return where + path + " | " + issue.message();
 	}
 
 	/**
@@ -321,74 +350,31 @@ public class WeaponAddon {
 					parseMuzzleOffset(muzzleOffset, "Scope", report)));
 		}
 
+		// a gun has its recoil and its spread under Stats, read by GunWeaponParser
+		if (weapon instanceof GunWeapon) return;
+
 		MappingNode recoilSection = shoot.get("Recoil").asMapping().orNull();
-		if (recoilSection != null) {
-			NodeReader recoil = NodeReader.of(recoilSection, report);
-			weapon.setRecoilData(new RecoilData());
-			weapon.getRecoilData().setAmount(recoil.get("Amount").asDouble().orDefault(0.0));
-			weapon.getRecoilData().setPushVelocity(recoil.get("Push").asDouble().orDefault(0.0));
-			weapon.getRecoilData().setPushPowerUp(recoil.get("Power_Up").asDouble().orDefault(0.0));
-			weapon.getRecoilData().setPattern(
-					recoil.get("Pattern").asList().ofStrings().orEmpty()
-							.stream().map(s -> s.split(";")).toList());
+		if (recoilSection == null) return;
 
-			MappingNode randomSection = recoil.get("Random").asMapping().orNull();
-			if (randomSection != null) {
-				NodeReader randomReader = NodeReader.of(randomSection, report);
-				weapon.getRecoilData().setRandom(new RecoilData.RecoilRandom(
-						randomReader.get("Mean_X").asDouble().orDefault(0.0),
-						randomReader.get("Mean_Y").asDouble().orDefault(0.0),
-						randomReader.get("Variance_X").asDouble().min(0).orDefault(0.0),
-						randomReader.get("Variance_Y").asDouble().min(0).orDefault(0.0)));
+		NodeReader recoil = NodeReader.of(recoilSection, report);
+		weapon.setRecoilData(new RecoilData(recoil.get("Up").asDouble().min(0).orDefault(0.0),
+		                                    recoil.get("Side").asDouble().min(0).orDefault(0.0),
+		                                    recoil.get("Push").asDouble().orDefault(0.0),
+		                                    recoil.get("Power_Up").asDouble().orDefault(0.0)));
+	}
 
-				if (!weapon.getRecoilData().getPattern().isEmpty()) {
-					report.add(Severity.WARNING, recoilSection.location(), recoilSection.path(),
-					           "Recoil.Random and Recoil.Pattern both configured - Random takes precedence",
-					           "recoil.random_and_pattern");
-				}
-			}
-		}
+	/** {@code Aim_Time} and {@code Move_Speed} work through what every weapon has: the draw delay and an attribute. */
+	private static void applyGunHandling(GunWeapon gun) {
+		HandlingData handling = gun.getHandlingData();
+		handling.setEquipDelay((int) Math.round(gun.getStats().get(GunStat.AIM_TIME) * 20));
 
-		MappingNode spreadSection = shoot.get("Spread").asMapping().orNull();
-		if (spreadSection == null) return;
+		// also when it is 0, so that the old speed goes off the guns players already have
+		double speed = gun.getStats().get(GunStat.MOVE_SPEED) / 100 - 1;
 
-		NodeReader spread = NodeReader.of(spreadSection, report);
-
-		weapon.setSpreadData(new SpreadData());
-		weapon.getSpreadData().setStart(spread.get("Starting_Spread").asDouble().orDefault(0.0));
-		weapon.getSpreadData().setResetTime(spread.get("Time").asInt().orDefault(0));
-
-		MappingNode modifySpreadSection = spread.get("Modify_Spread_When").asMapping().orNull();
-		if (modifySpreadSection != null) {
-			NodeReader modifySpread = NodeReader.of(modifySpreadSection, report);
-			weapon.getSpreadData().setZoomingModifier(modifySpread.get("Zooming").asDouble().orDefault(0.0));
-			weapon.getSpreadData().setSneakingModifier(modifySpread.get("Sneaking").asDouble().orDefault(0.0));
-			weapon.getSpreadData().setSprintingModifier(modifySpread.get("Sprinting").asDouble().orDefault(0.0));
-			weapon.getSpreadData().setInMidairModifier(modifySpread.get("In_Midair").asDouble().orDefault(0.0));
-			weapon.getSpreadData().setSwimmingModifier(modifySpread.get("Swimming").asDouble().orDefault(0.0));
-		}
-
-		MappingNode spreadChangeSection = spread.get("Change").asMapping().orNull();
-		if (spreadChangeSection == null) return;
-
-		NodeReader change = NodeReader.of(spreadChangeSection, report);
-		weapon.getSpreadData().setChangeBase(change.get("Base").asDouble().orDefault(0.0));
-
-		MappingNode boundSection = change.get("Bounds").asMapping().orNull();
-		if (boundSection == null) {
-			// BZ-WM-09: SpreadData's bounds now default to unbounded (no more silent collapse to 0), but a
-			// Change.Base with no matching Bounds block is still very likely an authoring oversight — the spread
-			// will now simply grow/shrink forever instead of being clamped anywhere. Worth flagging.
-			report.add(Severity.WARNING, change.mapping().location(), "Spread.Change.Bounds",
-			           "Spread.Change.Base is configured but Change.Bounds is not — spread will never be clamped",
-			           "spread.change_without_bounds");
-			return;
-		}
-
-		NodeReader bounds = NodeReader.of(boundSection, report);
-		weapon.getSpreadData().setResetOnBound(bounds.get("Reset_On_Bound").asBool().orDefault(false));
-		weapon.getSpreadData().setBoundMinimum(bounds.get("Min").asDouble().orDefault(0.0));
-		weapon.getSpreadData().setBoundMaximum(bounds.get("Max").asDouble().orDefault(0.0));
+		List<HandlingData.AttributeEntry> attributes = new ArrayList<>(handling.getAttributes());
+		attributes.add(new HandlingData.AttributeEntry(XAttribute.MOVEMENT_SPEED.get(),
+		                                               AttributeModifier.Operation.ADD_SCALAR, speed));
+		handling.setAttributes(attributes);
 	}
 
 	/**
@@ -402,7 +388,9 @@ public class WeaponAddon {
 	                           ConfigReport report) {
 		HandlingData handling = new HandlingData();
 
-		handling.setEquipDelay(information.get("Equip_Delay").asInt().min(0).orDefault(0));
+		if (!(weapon instanceof GunWeapon)) {
+			handling.setEquipDelay(information.get("Equip_Delay").asInt().min(0).orDefault(0));
+		}
 		handling.setDenyUseInCrafting(information.get("Deny_Use_In_Crafting").asBool().orDefault(true));
 		handling.setAttributes(parseAttributes(information, weapon.getName(), report));
 
@@ -599,6 +587,11 @@ public class WeaponAddon {
 		if (scopeSection == null) return;
 
 		NodeReader scope = NodeReader.of(scopeSection, report);
+		if (weapon instanceof GunWeapon gun && gun.getStats().get(GunStat.ZOOM) <= 0) {
+			// Zoom: 0 is a gun that cannot aim
+			scope.markAllKeysTouched();
+			return;
+		}
 
 		ScopeData scopeData = new ScopeData();
 		weapon.setScopeData(scopeData);
@@ -606,20 +599,8 @@ public class WeaponAddon {
 		ScopeType type = parseScopeType(scope, scopeSection, materialString, weapon, report);
 		scopeData.setType(type);
 
-		// Zoom_Amount is a WeaponMechanics-style alias for Level; when both are given, Level wins with a warning.
-		// Both keys are read unconditionally (NodeReader.has() alone does not mark a key as touched, and a
-		// short-circuited get() would otherwise leave Zoom_Amount looking unread when Level also wins), so
-		// configuring both never raises a spurious config.unknown_key on top of the intended warning below.
-		int     levelValue      = scope.get("Level").asInt().orDefault(0);
-		int     zoomAmountValue = scope.get("Zoom_Amount").asInt().orDefault(0);
-		boolean hasLevel        = scope.has("Level");
-		boolean hasZoomAmount   = scope.has("Zoom_Amount");
-		if (hasLevel && hasZoomAmount) {
-			report.add(Severity.WARNING, scopeSection.location(), scopeSection.path(),
-			           "Scope.Level and Scope.Zoom_Amount both configured - Level takes precedence",
-			           "scope.level_and_zoom_amount");
-		}
-		scopeData.setLevel(hasLevel ? levelValue : zoomAmountValue);
+		scopeData.setLevel(weapon instanceof GunWeapon gun ? (int) Math.round(gun.getStats().get(GunStat.ZOOM))
+		                                                   : scope.get("Level").asInt().orDefault(0));
 
 		scopeData.setNightVision(scope.get("Night_Vision").asBool().orDefault(false));
 		scopeData.setShootDelayAfterScope(scope.get("Shoot_Delay_After_Scope").asInt().min(0).orDefault(0));

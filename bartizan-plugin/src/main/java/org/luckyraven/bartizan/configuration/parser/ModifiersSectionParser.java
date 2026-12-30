@@ -3,6 +3,7 @@ package org.luckyraven.bartizan.configuration.parser;
 import lombok.CustomLog;
 import org.bukkit.Color;
 import org.bukkit.Material;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
 import org.luckyraven.keystone.persistence.config.MappingNode;
 import org.luckyraven.keystone.persistence.config.NodeReader;
@@ -213,6 +214,9 @@ public final class ModifiersSectionParser {
 	}
 
 	private static void applyArmorPiercing(NodeReader modifiers, Weapon weapon, ConfigReport report) {
+		// a gun has it under Stats. Not read here, so the old line is reported as unknown
+		if (weapon instanceof GunWeapon) return;
+
 		String armorPiercingString = modifiers.get("Armor_Piercing").asString().orNull();
 		if (armorPiercingString == null) return;
 

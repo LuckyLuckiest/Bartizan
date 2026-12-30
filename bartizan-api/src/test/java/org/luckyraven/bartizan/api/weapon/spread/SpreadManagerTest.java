@@ -1,180 +1,120 @@
 package org.luckyraven.bartizan.api.weapon.spread;
 
 import org.bukkit.util.Vector;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.luckyraven.bartizan.api.weapon.dto.SpreadData;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.weapon.dto.SpreadData;
+import org.luckyraven.bartizan.api.weapon.spread.SpreadManager.Stance;
 
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Pins {@link SpreadManager}'s spread accumulation, bounds clamping and reset behaviour (weapons.md W20 — Recoil
- * and spread).
- *
- * <p>Pins the BZ-WM-02 fix: {@code SpreadData.resetTime} is authored in YAML as {@code Time:} ticks (e.g.
- * {@code Time: 5}), and {@link SpreadManager#applySpread} must convert it to a millisecond window (ticks * 50)
- * before comparing it against {@code System.currentTimeMillis()} deltas — not compare the raw tick count directly
- * against a millisecond delta, which would reset spread on effectively every real shot.
- */
-@DisplayName("SpreadManager — spread accumulation, bounds, and the ticks-vs-milliseconds reset conversion")
+/** The circle a bullet can land in: where it starts, what makes it wider, and how it cools down. */
+@DisplayName("SpreadManager — the circle in degrees")
 class SpreadManagerTest {
 
-	private static SpreadData spreadData(double start, int resetTimeTicks, double changeBase, boolean resetOnBound,
-	                                     double min, double max) {
-		SpreadData data = new SpreadData();
-		data.setStart(start);
-		data.setResetTime(resetTimeTicks);
-		data.setChangeBase(changeBase);
-		data.setResetOnBound(resetOnBound);
-		data.setBoundMinimum(min);
-		data.setBoundMaximum(max);
-		return data;
+	/** Standing 3, sneaking 2, aiming 0.4, walking 1, jumping 6, each shot 0.25 up to 2, recovery 0.4 s. */
+	private static final SpreadData RIFLE = new SpreadData(3, 2, 0.4, 1, 6, 0.25, 2, 0.4);
+
+	private long          now = 1_000_000;
+	private GunWeapon     weapon;
+	private SpreadManager manager;
+
+	@BeforeEach
+	void setUp() {
+		weapon = WeaponFixtures.gunWeapon(30, 1);
+		weapon.setSpreadData(RIFLE.clone());
+		manager = new SpreadManager(weapon, new Random(42), () -> now);
 	}
 
 	@Test
-	@DisplayName("applySpread with no SpreadData configured returns the original vector unchanged")
-	void applySpread_noSpreadData_returnsOriginal() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		SpreadManager manager = new SpreadManager(weapon);
-		Vector original = new Vector(1, 0, 0);
+	@DisplayName("no spread in the file: the bullet goes exactly where the crosshair is")
+	void noSpread_exact() {
+		weapon.setSpreadData(null);
 
-		assertSame(original, manager.applySpread(original));
+		assertEquals(0, next(Stance.STANDING));
+		assertEquals(new Vector(1, 0, 0), manager.spread(new Vector(1, 0, 0), 0));
 	}
 
 	@Test
-	@DisplayName("currentSpread starts at SpreadData.start")
-	void currentSpread_startsAtConfiguredStart() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		weapon.setSpreadData(spreadData(0.05, 5, 0.02, false, 0.0, 0.5));
-		SpreadManager manager = new SpreadManager(weapon);
-
-		assertEquals(0.05, manager.getCurrentSpread());
+	@DisplayName("standing, sneaking, aiming, half raised")
+	void stances() {
+		assertEquals(3, first(Stance.STANDING), 1e-9);
+		assertEquals(2, first(new Stance(0, true, false, false, false)), 1e-9);
+		assertEquals(0.4, first(new Stance(1, false, false, false, false)), 1e-9);
+		assertEquals(0.4, first(new Stance(1, true, false, false, false)), 1e-9);
+		assertEquals(1.7, first(new Stance(0.5, false, false, false, false)), 1e-9, "a quick look is not exact yet");
 	}
 
 	@Test
-	@DisplayName("BZ-WM-02: resetTime authored as 'Time: 5' ticks (250ms) keeps accumulating well inside that window")
-	void applySpread_resetTimeInTicks_staysWithinTickWindow() throws InterruptedException {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		// Time: 5 in YAML means "5 ticks" (250ms at 20 TPS) of no-fire before resetting.
-		weapon.setSpreadData(spreadData(0.0, 5, 0.10, false, 0.0, 1.0));
-		SpreadManager manager = new SpreadManager(weapon);
-
-		manager.applySpread(new Vector(0, 0, 1)); // first shot: 0.0 -> updateSpread -> 0.10
-		assertEquals(0.10, manager.getCurrentSpread(), 0.0001);
-
-		// Sleep 50ms: comfortably inside the 250ms (5-tick) reset window, so spread must keep accumulating
-		// instead of resetting back to Starting_Spread.
-		Thread.sleep(50);
-
-		manager.applySpread(new Vector(0, 0, 1));
-		assertEquals(0.20, manager.getCurrentSpread(), 0.0001,
-		             "spread must accumulate to 0.20 within the 5-tick (250ms) window, not reset to 0.10");
+	@DisplayName("walking, sprinting and jumping come on top; in the air only jumping counts")
+	void movement() {
+		assertEquals(4, first(new Stance(0, false, true, false, false)), 1e-9);
+		assertEquals(5, first(new Stance(0, false, true, true, false)), 1e-9);
+		assertEquals(9, first(new Stance(0, false, true, true, true)), 1e-9);
 	}
 
 	@Test
-	@DisplayName("updateSpread clamps at Bounds.Max without resetting when Reset_On_Bound is false")
-	void applySpread_clampsAtMaxWithoutReset() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		// A very large resetTime keeps the reset window from elapsing within this test, so the bounds-clamping
-		// logic is exercised in isolation.
-		weapon.setSpreadData(spreadData(0.0, Integer.MAX_VALUE, 1.0, false, 0.0, 0.5));
-		SpreadManager manager = new SpreadManager(weapon);
+	@DisplayName("holding the trigger makes it wider up to the maximum, 0.4 s without a shot cools it down")
+	void heat() {
+		assertEquals(3.0, next(Stance.STANDING), 1e-9, "the first shot is as exact as the file says");
+		for (int shot = 2; shot <= 9; shot++) {
+			now += 100;
+			assertEquals(3 + 0.25 * (shot - 1), next(Stance.STANDING), 1e-9);
+		}
+		now += 100;
+		assertEquals(5.0, next(Stance.STANDING), 1e-9, "never more than Maximum on top");
 
-		manager.applySpread(new Vector(0, 0, 1)); // 0.0 + 1.0 >= 0.5 -> clamp to boundMaximum
-		assertEquals(0.5, manager.getCurrentSpread());
-
-		manager.applySpread(new Vector(0, 0, 1)); // stays clamped
-		assertEquals(0.5, manager.getCurrentSpread());
+		now += 300; // 100 ms of it is the normal time between two shots, 200 ms cool it down by half
+		assertEquals(4.0, next(Stance.STANDING), 1e-9);
+		now += 5000;
+		assertEquals(3.0, next(Stance.STANDING), 1e-9);
 	}
 
 	@Test
-	@DisplayName("updateSpread resets to Starting_Spread at the bound when Reset_On_Bound is true")
-	void applySpread_resetOnBound_resetsToStart() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		weapon.setSpreadData(spreadData(0.05, Integer.MAX_VALUE, 1.0, true, 0.0, 0.5));
-		SpreadManager manager = new SpreadManager(weapon);
+	@DisplayName("a slow gun does not cool down between its own shots, and one tick more is no pause")
+	void ownFireRate_isNoPause() {
+		manager.nextShot(Stance.STANDING, 1, 1.0);
+		now += 1050;
 
-		manager.applySpread(new Vector(0, 0, 1)); // 0.05 + 1.0 >= 0.5 -> Reset_On_Bound -> back to Starting_Spread
-
-		assertEquals(0.05, manager.getCurrentSpread());
+		assertEquals(3.25, manager.nextShot(Stance.STANDING, 1, 1.0), 1e-9);
 	}
 
 	@Test
-	@DisplayName("applySpread(vector, multiplier) scales the effective spread without disturbing currentSpread's own accumulation")
-	void applySpread_withMultiplier_scalesEffectiveSpreadOnly() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		// Large bound + reset window so only the multiplier scaling is under test, not clamping/reset.
-		weapon.setSpreadData(spreadData(0.10, Integer.MAX_VALUE, 0.0, false, 0.0, 10.0));
-		SpreadManager manager = new SpreadManager(weapon);
-
-		// multiplier 0.0 collapses the random offset to zero -> direction passes through unchanged (after
-		// normalize, still the unit vector it started as).
-		Vector zeroed = manager.applySpread(new Vector(0, 0, 1), 0.0);
-		assertEquals(new Vector(0, 0, 1), zeroed);
-
-		// currentSpread itself is untouched by the multiplier - still 0.10 (changeBase is 0.0 here).
-		assertEquals(0.10, manager.getCurrentSpread(), 0.0001);
+	@DisplayName("the SPREAD number of the gun is a factor on everything")
+	void factor() {
+		assertEquals(4.5, manager.nextShot(Stance.STANDING, 1.5, 0.1), 1e-9);
 	}
 
 	@Test
-	@DisplayName("applySpread(vector) with no multiplier argument is equivalent to multiplier 1.0")
-	void applySpread_noMultiplierArg_matchesMultiplierOne() {
-		// A non-zero starting spread, so the random offset actually matters here - with currentSpread == 0 the
-		// multiplier is multiplied against zero either way and the assertion would hold no matter what the
-		// no-arg overload actually delegated to. Two managers seeded identically so their Random draws the same
-		// sequence, one exercised through the no-arg overload and the other through the explicit multiplier.
-		SpreadData data = spreadData(0.2, Integer.MAX_VALUE, 0.0, false, 0.0, 10.0);
-
-		GunWeapon noArgWeapon = WeaponFixtures.gunWeapon(30, 1);
-		noArgWeapon.setSpreadData(data);
-		SpreadManager noArgManager = new SpreadManager(noArgWeapon, new Random(42));
-
-		GunWeapon explicitWeapon = WeaponFixtures.gunWeapon(30, 1);
-		explicitWeapon.setSpreadData(data);
-		SpreadManager explicitManager = new SpreadManager(explicitWeapon, new Random(42));
-
-		assertEquals(noArgManager.applySpread(new Vector(0, 0, 1)),
-		             explicitManager.applySpread(new Vector(0, 0, 1), 1.0));
+	@DisplayName("every bullet stays inside the circle, in all directions, more often near the middle")
+	void circle() {
+		for (Vector aim : new Vector[]{new Vector(0, 0, 1), new Vector(0, 1, 0), new Vector(1, -3, 2)}) {
+			int near = 0;
+			for (int i = 0; i < 2000; i++) {
+				Vector bullet = manager.spread(aim, 5);
+				double off    = Math.toDegrees(bullet.angle(aim));
+				assertEquals(1, bullet.length(), 1e-9);
+				assertTrue(off <= 5.001, "off by " + off);
+				if (off <= 2.5) near++;
+			}
+			assertTrue(near > 900 && near < 1100, "half of them in the inner half: " + near);
+		}
 	}
 
-	@Test
-	@DisplayName("BZ-WM-09: a freshly-constructed SpreadData (Bounds unconfigured) does not clamp spread to 0")
-	void freshSpreadData_unconfiguredBounds_doesNotCollapseToZero() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		SpreadData data  = new SpreadData();
-		data.setStart(0.05);
-		data.setResetTime(Integer.MAX_VALUE);
-		data.setChangeBase(0.02);
-		// Bounds deliberately left unconfigured, as when a weapon YAML sets Spread.Change.Base with no nested
-		// Bounds block — boundMinimum/boundMaximum must default to "unbounded", not the old 0.0.
-		weapon.setSpreadData(data);
-		SpreadManager manager = new SpreadManager(weapon);
-
-		manager.applySpread(new Vector(0, 0, 1));
-
-		assertEquals(0.07, manager.getCurrentSpread(), 0.0001,
-		             "spread must accumulate normally (0.05 + 0.02), not clamp to the old default of 0");
+	private double next(Stance stance) {
+		return manager.nextShot(stance, 1, 0.1);
 	}
 
-	@Test
-	@DisplayName("resetSpread manually restores Starting_Spread")
-	void resetSpread_restoresStart() {
-		GunWeapon weapon = WeaponFixtures.gunWeapon(30, 1);
-		weapon.setSpreadData(spreadData(0.02, Integer.MAX_VALUE, 1.0, false, 0.0, 5.0));
-		SpreadManager manager = new SpreadManager(weapon);
-
-		manager.applySpread(new Vector(0, 0, 1));
-		assertTrue(manager.getCurrentSpread() > 0.02);
-
-		manager.resetSpread();
-
-		assertEquals(0.02, manager.getCurrentSpread());
+	/** The first shot after a long pause. */
+	private double first(Stance stance) {
+		now += 60_000;
+		return next(stance);
 	}
 
 }
