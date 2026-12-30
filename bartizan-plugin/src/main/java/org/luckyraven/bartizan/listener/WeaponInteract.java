@@ -126,6 +126,12 @@ public class WeaponInteract implements Listener {
 	 */
 	private static final long MELEE_DEDUP_WINDOW_MS = 150L;
 
+	/**
+	 * How long a left_click gun's arm must have rested since its last shot before the button counts as released (see
+	 * {@link #isLeftStillDown}): more than one tick, so that a held button survives a tick of network jitter.
+	 */
+	private static final long LEFT_RELEASE_MS = 75L;
+
 	private final JavaPlugin         plugin;
 	private final WeaponService      weaponService;
 	private final WeaponRaytracer    raytracer;
@@ -158,6 +164,11 @@ public class WeaponInteract implements Listener {
 	 * "one shot per press" across the lifetime of a single hold.
 	 */
 	private final Map<UUID, AtomicReference<WeaponData>> pressHoldState;
+	/**
+	 * The last shot of each left_click gun, which takes the place of {@link #pressHoldState} for them (BZ-EV-38, see
+	 * {@link #isLeftStillDown}).
+	 */
+	private final Map<UUID, LeftClickShot>               leftClickShots;
 	/**
 	 * Per-weapon release callbacks invoked by the charge hold's per-tick release check ({@link #handleChargeHold})
 	 * when it detects RMB has been released. Used by charge-then-release weapons (biological, beam) to fire once the
@@ -211,6 +222,7 @@ public class WeaponInteract implements Listener {
 		this.continuousFire     = new ConcurrentHashMap<>();
 		this.equipDelayUntil    = new ConcurrentHashMap<>();
 		this.pressHoldState     = new ConcurrentHashMap<>();
+		this.leftClickShots     = new ConcurrentHashMap<>();
 		this.releaseCallbacks   = new ConcurrentHashMap<>();
 		this.autoTasks          = new ConcurrentHashMap<>();
 		this.activeTasks        = new ConcurrentHashMap<>();
@@ -344,6 +356,9 @@ public class WeaponInteract implements Listener {
 		event.setUseInteractedBlock(Event.Result.DENY);
 		event.setUseItemInHand(exactUse ? Event.Result.ALLOW : Event.Result.DENY);
 
+		boolean leftOnBlock = gunLeftTrigger && event.getAction() == Action.LEFT_CLICK_BLOCK;
+		if (gunLeftTrigger && isLeftStillDown(gunWeapon.getUuid(), leftOnBlock)) return;
+
 		SelectiveFire selectiveFire = gunWeapon.getCurrentSelectiveFire();
 
 
@@ -354,6 +369,9 @@ public class WeaponInteract implements Listener {
 			// handle the BURST and SINGLE modes
 			shootOtherModes(gunWeapon, player, useStarts);
 		}
+
+		LeftClickShot leftShot = leftClickShots.get(gunWeapon.getUuid());
+		if (leftOnBlock && leftShot != null) leftShot.onBlock = true;
 
 		// The press can put the gun's material on a cooldown itself (a Cooldown effect on the shot, or
 		// HUD.Reload_Item_Cooldown on an empty magazine's reload): vanilla then refuses the use the client already
@@ -383,7 +401,7 @@ public class WeaponInteract implements Listener {
 
 	/**
 	 * {@code Information.Cancel.Arm_Swing} (default {@code false}): cancels the left-click arm-swing animation
-	 * while holding a weapon configured with the flag.
+	 * while holding a weapon configured with the flag. Also counts the swings for {@link #isLeftStillDown}.
 	 */
 	@EventHandler
 	public void onPlayerAnimation(PlayerAnimationEvent event) {
@@ -395,6 +413,9 @@ public class WeaponInteract implements Listener {
 
 		Weapon weapon = weaponService.validateAndGetWeapon(player, item);
 		if (weapon == null) return;
+
+		LeftClickShot leftShot = leftClickShots.get(weapon.getUuid());
+		if (leftShot != null) leftShot.swings++;
 
 		HandlingData handling = weapon.getHandlingData();
 		if (handling != null && handling.getCancel().armSwing()) {
@@ -695,6 +716,7 @@ public class WeaponInteract implements Listener {
 		GunFireDispatcher.unlock(weaponUuid);
 		equipDelayUntil.remove(weaponUuid);
 		pressHoldState.remove(weaponUuid);
+		leftClickShots.remove(weaponUuid);
 
 		// drop the melee dedup timestamp. meleeCooldowns stays: it is the Melee.Cooldown gate itself, and clearing
 		// it here let a hotbar or F swap skip the cooldown (BZ-EV-01 review); a stale entry only gates the same
@@ -994,6 +1016,22 @@ public class WeaponInteract implements Listener {
 	}
 
 	/**
+	 * Whether a left click is only the button still held down since the gun's last shot (BZ-EV-38). A held left button
+	 * sends nothing in the air or at an entity, so a click there is always a new one. On a block the client starts the
+	 * block afresh every now and then (the item changed with the shot, the block broke on its side, creative mode), but
+	 * it also swings the arm on every tick, while a click leaves the arm at rest in between. So on a block it is the
+	 * same press as long as the swings since the shot fill the time since the shot. {@code LEFT_CLICK_AIR} is checked
+	 * too once a block was involved: the server's ray can miss the block the client still digs at.
+	 * // ponytail: takes a client tick as 50 ms - under a slowed /tick rate a held button reads as released
+	 */
+	private boolean isLeftStillDown(UUID weaponUuid, boolean onBlock) {
+		LeftClickShot shot = leftClickShots.get(weaponUuid);
+		if (shot == null || !onBlock && !shot.onBlock) return false;
+
+		return System.currentTimeMillis() - shot.firedAt - shot.swings * MILLIS_PER_TICK < LEFT_RELEASE_MS;
+	}
+
+	/**
 	 * {@code Information.Cancel.Break_Blocks} (default {@code true} — today's behaviour before gate {@code HE}).
 	 */
 	private boolean cancelsBreakBlocks(Player player) {
@@ -1021,6 +1059,22 @@ public class WeaponInteract implements Listener {
 	 */
 	private void engagePressHoldWatchdog(UUID weaponUuid, long lockTicks) {
 		engagePressHoldWatchdog(weaponUuid, lockTicks, null, false);
+	}
+
+	/**
+	 * {@link #engagePressHoldWatchdog(UUID, long)} for a gun. A left_click one gets the fire-rate lock only: its clicks
+	 * are no repeats of a held button, and counting them as such let quick clicking fire just once (BZ-EV-38).
+	 */
+	private void engageGunGate(GunWeapon weapon, Player player, long lockTicks, boolean useStarts) {
+		UUID weaponUuid = weapon.getUuid();
+
+		if (isLeftClickTrigger(weapon)) {
+			GunFireDispatcher.lock(weaponUuid, lockTicks);
+			leftClickShots.put(weaponUuid, new LeftClickShot());
+			return;
+		}
+
+		engagePressHoldWatchdog(weaponUuid, lockTicks, exactUser(weapon, player), useStarts);
 	}
 
 	/**
@@ -1086,14 +1140,14 @@ public class WeaponInteract implements Listener {
 		// so a held RMB doesn't re-fire ON_DENY every tick until release — matches the "once per press" contract.
 		HandlingData.Circumstance denied = CircumstanceRules.firstDenied(player, weapon);
 		if (denied != null) {
-			engagePressHoldWatchdog(weaponUuid, MIN_PRESS_LOCK_TICKS, exactUser(weapon, player), useStarts);
+			engageGunGate(weapon, player, MIN_PRESS_LOCK_TICKS, useStarts);
 			fireDeny(weapon, player, denied.key());
 			return;
 		}
 
 		long lockTicks = GunFireDispatcher.lockTicksFor(weapon);
 
-		engagePressHoldWatchdog(weaponUuid, lockTicks, exactUser(weapon, player), useStarts);
+		engageGunGate(weapon, player, lockTicks, useStarts);
 
 		// fire one shot (SINGLE) or one burst sequence (BURST). The inner SequenceTimer in shoot()
 		// already spaces individual burst rounds by projectileCooldown.
@@ -1121,7 +1175,7 @@ public class WeaponInteract implements Listener {
 
 			HandlingData.Circumstance denied = CircumstanceRules.firstDenied(player, weapon);
 			if (denied != null) {
-				engagePressHoldWatchdog(weaponUuid, MIN_PRESS_LOCK_TICKS, exactUser(weapon, player), useStarts);
+				engageGunGate(weapon, player, MIN_PRESS_LOCK_TICKS, useStarts);
 				fireDeny(weapon, player, denied.key());
 				return;
 			}
@@ -1200,6 +1254,23 @@ public class WeaponInteract implements Listener {
 		// no container open: the 2x2 crafting grid, which CraftInventoryView reports as CREATIVE in creative mode
 		InventoryType open = player.getOpenInventory().getType();
 		return open == InventoryType.CRAFTING || open == InventoryType.CREATIVE;
+	}
+
+	/**
+	 * The last shot (or denied press) of a left_click gun, see {@link #isLeftStillDown}.
+	 */
+	private static class LeftClickShot {
+
+		private final long firedAt = System.currentTimeMillis();
+		/**
+		 * Arm swings since, the one of the shot's own click included.
+		 */
+		private int     swings;
+		/**
+		 * A block was left-clicked with this shot or since.
+		 */
+		private boolean onBlock;
+
 	}
 
 	/**
