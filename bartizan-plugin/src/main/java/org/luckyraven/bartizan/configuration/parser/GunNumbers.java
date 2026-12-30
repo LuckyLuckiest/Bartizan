@@ -8,6 +8,8 @@ import org.luckyraven.keystone.persistence.config.NodeReader;
 import org.luckyraven.keystone.persistence.config.ScalarNode;
 import org.luckyraven.keystone.persistence.config.Severity;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Locale;
@@ -169,9 +171,9 @@ final class GunNumbers {
 		return node instanceof ScalarNode scalar ? scalar.value() : "";
 	}
 
-	/** 3 and not 3.0, 0.35 stays. */
+	/** 3 and not 3.0, 0.0002 and not 2.0E-4, at most 4 decimals. */
 	static String plain(double value) {
-		return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value);
+		return BigDecimal.valueOf(value).setScale(4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
 	}
 
 }

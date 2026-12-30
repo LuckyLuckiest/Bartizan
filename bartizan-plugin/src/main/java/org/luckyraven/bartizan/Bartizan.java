@@ -46,7 +46,12 @@ public final class Bartizan extends JavaPlugin {
 		try {
 			this.context = new BartizanContext(this);
 			context.bootstrap();
-			warnAboutTrackingRange();
+			// only a hint: it must never turn the plugin off
+			try {
+				warnAboutTrackingRange();
+			} catch (Throwable t) {
+				log.debug("No tracking range hint: {}", t.toString());
+			}
 
 			bStats();
 		} catch (Throwable t) {
@@ -59,7 +64,7 @@ public final class Bartizan extends JavaPlugin {
 		WeaponAddon addon = context.get(WeaponAddon.class);
 		if (addon == null) return;
 
-		int seen = Bukkit.spigot().getConfig().getInt("world-settings.default.entity-tracking-range.players");
+		int seen = TrackingRange.seen(Bukkit.spigot().getConfig().getConfigurationSection("world-settings"));
 		var guns = addon.getWeaponKeys()
 		                .stream()
 		                .map(addon::getWeapon)

@@ -19,12 +19,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /** The lines Bartizan writes under the own lore of a gun: six bars and the magazine. */
 public final class GunItemLines {
 
-	/** The plain text of our lines, kept on the item: the next write finds them by it, other plugins' lines stay. */
+	/** Our lines as written, kept on the item: the next write finds them by it, other plugins' lines stay. */
 	static final NamespacedKey LINES = NamespacedKey.fromString("bartizan:lines");
 
 	private static final int    MARKS         = 20;
@@ -33,22 +32,36 @@ public final class GunItemLines {
 	private GunItemLines() {
 	}
 
-	/** Called for every built and every used gun item. Touches the item only when a line reads differently now. */
+	/** Called for every built and every used gun item. Touches the item only when our lines changed or are gone. */
 	public static void writeLines(GunWeapon gun, @Nullable ItemStack item) {
 		ItemMeta meta = item == null ? null : item.getItemMeta();
 		if (meta == null) return;
 
 		PersistentDataContainer data   = meta.getPersistentDataContainer();
 		List<String>            lines  = lines(gun);
-		String                  text   = lines.stream().map(ChatColor::stripColor).collect(Collectors.joining("\n"));
+		String                  text   = String.join("\n", lines);
 		String                  before = data.get(LINES, PersistentDataType.STRING);
-		if (text.equals(before)) return;
 
 		List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
-		lore.addAll(takeOut(lore, before), lines);
+		// another plugin may have set the lore new, so the note alone is not enough
+		if (text.equals(before) && (lines.isEmpty() || contains(lore, lines.get(lines.size() - 1)))) return;
+
+		int start = takeOut(lore, before);
+		// old bars another plugin put back no longer match the note
+		for (int at = lore.size() - 1; at >= 0; at--) {
+			if (!ChatColor.stripColor(lore.get(at)).startsWith("|".repeat(MARKS))) continue;
+			lore.remove(at);
+			if (at < start) start--;
+		}
+		lore.addAll(start, lines);
 		meta.setLore(lore);
 		data.set(LINES, PersistentDataType.STRING, text);
 		item.setItemMeta(meta);
+	}
+
+	private static boolean contains(List<String> lore, String line) {
+		String plain = ChatColor.stripColor(line);
+		return lore.stream().map(ChatColor::stripColor).anyMatch(plain::equals);
 	}
 
 	/** Removes the lines of the last write and returns where they began; the end of the lore when there are none. */
@@ -60,7 +73,7 @@ public final class GunItemLines {
 		// one by one and upwards, because another plugin may have written between them
 		for (int i = old.length - 1; i >= 0; i--) {
 			for (int at = start - 1; at >= 0; at--) {
-				if (!old[i].equals(ChatColor.stripColor(lore.get(at)))) continue;
+				if (!ChatColor.stripColor(old[i]).equals(ChatColor.stripColor(lore.get(at)))) continue;
 				lore.remove(at);
 				start = at;
 				break;

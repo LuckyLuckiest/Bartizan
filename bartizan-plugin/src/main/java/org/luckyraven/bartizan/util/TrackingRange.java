@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.util;
 
 import org.bukkit.ChatColor;
+import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.stats.GunStat;
@@ -12,6 +13,18 @@ import java.util.Comparator;
 public final class TrackingRange {
 
 	private TrackingRange() {
+	}
+
+	/** The smallest player range of default and the named worlds of spigot.yml; 0 when none is set. */
+	public static int seen(@Nullable ConfigurationSection worlds) {
+		if (worlds == null) return 0;
+
+		return worlds.getKeys(false)
+		             .stream()
+		             .mapToInt(world -> worlds.getInt(world + ".entity-tracking-range.players"))
+		             .filter(range -> range > 0)
+		             .min()
+		             .orElse(0);
 	}
 
 	/** The line for the gun that reaches farthest, or null when every player in reach can be seen. */

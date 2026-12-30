@@ -229,6 +229,47 @@ class GunItemLinesTest {
 		verify(meta, never()).setLore(any());
 	}
 
+	@Test
+	@DisplayName("a changed fill or colour is written, though the plain text is the same")
+	void colourOnlyChange() throws Exception {
+		messages.set("Gun_Item.Range", "%bar%  &7Range");
+		GunWeapon rifle = shipped("rifle");
+		use(rifle);
+		int lines = lore.size();
+
+		rifle.setStats(rifle.getStats().with(List.of(new StatChange(GunStat.RANGE, StatChange.Op.SET, 120))));
+		use(rifle);
+		assertEquals(20, green("Range"));
+
+		messages.set("Gun_Item.Magazine", "&eMagazine %magazine%, reload %reload% s");
+		use(rifle);
+		assertTrue(lore.get(lore.size() - 1).startsWith(ChatColor.YELLOW.toString()));
+		assertEquals(lines, lore.size());
+	}
+
+	@Test
+	@DisplayName("bars another plugin took away come back, and old bars it puts back go")
+	void loreSetByAnotherPlugin() throws Exception {
+		GunWeapon rifle = shipped("rifle");
+		use(rifle);
+		List<String> first = lore;
+
+		lore = new ArrayList<>(List.of("enchant"));
+		use(rifle);
+		assertEquals(first.size() + 1, lore.size());
+
+		rifle.setStats(rifle.getStats().with(List.of(new StatChange(GunStat.RANGE, StatChange.Op.SET, 120))));
+		use(rifle);
+		List<String> current = lore;
+		lore = new ArrayList<>(first.subList(1, 7));
+		lore.add("Soulbound");
+		use(rifle);
+
+		assertEquals(current.size(), lore.size());
+		assertEquals("Soulbound", lore.get(lore.size() - 1));
+		assertEquals(20, green("Range"));
+	}
+
 	private void use(GunWeapon gun) {
 		gun.updateWeaponData(new ItemBuilder(item));
 	}

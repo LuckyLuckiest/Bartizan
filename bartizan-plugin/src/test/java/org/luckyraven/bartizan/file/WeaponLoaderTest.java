@@ -12,6 +12,7 @@ import org.luckyraven.keystone.persistence.FileManager;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -66,6 +67,28 @@ class WeaponLoaderTest {
 			assertFalse(capture.any(Level.INFO, "There was a problem loading the weapon"),
 			            "the parse failure must not be logged at INFO, indistinguishable from routine startup chatter");
 		}
+	}
+
+	@Test
+	void chatNamesTheLineOfAWritingMistakeAndOfAWrongNumber() throws Exception {
+		Bartizan bartizan = mockBartizan();
+		Files.createDirectories(tempDir.resolve("weapon"));
+		Files.writeString(tempDir.resolve("weapon/hawk.yml"), "Information:\n\tName: x\n");
+		Files.writeString(tempDir.resolve("weapon/owl.yml"),
+		                  "Class: Rifle\nInformation:\n   Name: Owl\n   Material: IRON_PICKAXE\n" +
+		                  "Stats:\n   Head: three\n");
+
+		WeaponLoader loader = new WeaponLoader(bartizan, new FileManager(bartizan), new WeaponAddon(null),
+		                                       new AmmunitionManager());
+		loader.initialize();
+
+		List<String> problems = loader.getProblems();
+		assertTrue(problems.stream().anyMatch(line -> line.startsWith("hawk.yml line 2 | ")), problems.toString());
+		assertFalse(problems.stream().anyMatch(line -> line.contains("Information section")), problems.toString());
+		assertTrue(problems.stream().anyMatch(line -> line.startsWith("owl.yml line 6 at Stats.Head | \"three\"") &&
+		                                              !line.contains("[")), problems.toString());
+		// no ammunition is registered here, so this is a file refused for its ammunition
+		assertFalse(problems.stream().anyMatch(line -> line.contains("[ammo.")), problems.toString());
 	}
 
 	@Test
