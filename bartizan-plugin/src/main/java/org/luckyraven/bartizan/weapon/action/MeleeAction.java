@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.weapon.action;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -23,7 +24,8 @@ import org.luckyraven.bartizan.raytrace.WeaponRaytracerImpl;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.bartizan.weapon.WeaponService;
 
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +48,9 @@ public class MeleeAction {
 	 * unchanged.
 	 */
 	public static final Set<UUID> pendingDamage = ConcurrentHashMap.newKeySet();
+
+	/** How much farther than the nearest victim a second one may stand and still count as beside them. */
+	private static final double SIDE_BY_SIDE_DEPTH = 0.5;
 
 	private final MeleeWeapon     weapon;
 	private final WeaponRaytracer raytracer;
@@ -111,9 +116,10 @@ public class MeleeAction {
 
 		// Multi-ray cone melee swing routed through the unified raytracer. Each ray is short and
 		// fat (large hitboxExpansion) so the swing approximates the legacy 60° arc but uses the
-		// shared event/modifier pipeline. Hits are deduplicated so a wide entity standing in
-		// front of multiple rays only takes one hit per swing.
-		Set<UUID> hitInThisSwing = new HashSet<>();
+		// shared event/modifier pipeline. Whoever one ray hit is left out of the later ones (BZ-FA-34), so a wide
+		// entity takes one hit per swing and those rays can reach the person beside it.
+		Map<UUID, Double> hitInThisSwing = new HashMap<>(); // victim -> flat distance from the attacker
+		Location          eye            = player.getEyeLocation();
 
 		Vector perp1 = lookDir.clone().crossProduct(new Vector(0, 1, 0));
 		if (perp1.lengthSquared() < 0.001) {
@@ -140,6 +146,7 @@ public class MeleeAction {
 			                                         .maxDistance(range)
 			                                         .baseDamage(baseDmg)
 			                                         .hitboxExpansion(0.5)
+			                                         .entityFilter(e -> isOpenTarget(e, eye, hitInThisSwing))
 			                                         .maxIterations(1)
 			                                         .impactHandler(event -> applyMeleeImpact(
 														 event, hitInThisSwing, baseDmg, lookDir,
@@ -171,15 +178,15 @@ public class MeleeAction {
 	}
 
 	/**
-	 * Applies melee damage to an entity hit by one of the cone rays. Deduplicates per-swing so a wide entity in front
-	 * of multiple rays only takes one hit. Armor piercing raises that one hit, the same way it does for a gun.
+	 * Applies melee damage to an entity hit by one of the cone rays. Armor piercing raises that one hit, the same way it does for a gun.
 	 */
-	private void applyMeleeImpact(WeaponRaytraceImpactEvent event, Set<UUID> hitInThisSwing, double baseDmg,
+	private void applyMeleeImpact(WeaponRaytraceImpactEvent event, Map<UUID, Double> hitInThisSwing, double baseDmg,
 	                              Vector lookDir, double knockback) {
 		Entity hitEntity = event.getHitEntity();
 		if (!(hitEntity instanceof LivingEntity target)) return;
 		if (target.isDead()) return;
-		if (!hitInThisSwing.add(target.getUniqueId())) return;
+		Location eye = event.getShooter().getEyeLocation();
+		if (hitInThisSwing.putIfAbsent(target.getUniqueId(), flatDistance(eye, target)) != null) return;
 
 		Player player = event.getShooter() instanceof Player p ? p : null;
 		double healthBefore = WeaponRaytracerImpl.effectiveHealth(target);
@@ -218,6 +225,17 @@ public class MeleeAction {
 		if (damageBlocked || target.isDead() || knockback <= 0) return;
 		Vector kb = lookDir.clone().multiply(knockback);
 		target.setVelocity(target.getVelocity().add(kb));
+	}
+
+	/** Not hit yet by this swing, and beside whoever was: not standing behind them. */
+	private static boolean isOpenTarget(Entity entity, Location eye, Map<UUID, Double> hits) {
+		if (hits.containsKey(entity.getUniqueId())) return false;
+		return hits.isEmpty() || flatDistance(eye, entity) <= Collections.min(hits.values()) + SIDE_BY_SIDE_DEPTH;
+	}
+
+	private static double flatDistance(Location eye, Entity entity) {
+		Location location = entity.getLocation();
+		return Math.hypot(location.getX() - eye.getX(), location.getZ() - eye.getZ());
 	}
 
 	/**

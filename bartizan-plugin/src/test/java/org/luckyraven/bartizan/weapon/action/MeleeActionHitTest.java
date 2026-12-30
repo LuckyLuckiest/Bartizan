@@ -77,6 +77,30 @@ class MeleeActionHitTest {
 		verify(target.entity, never()).damage(anyDouble());
 	}
 
+	@Test
+	@DisplayName("BZ-FA-34: two people side by side are both hit")
+	void sideBySide_bothHit() {
+		Target left  = new Target(-0.4, 2);
+		Target right = new Target(0.4, 2);
+
+		swing(new ModifiersData(), left.entity, right.entity);
+
+		verify(left.entity).damage(anyDouble(), any());
+		verify(right.entity).damage(anyDouble(), any());
+	}
+
+	@Test
+	@DisplayName("BZ-FA-34: a person behind another one is not hit")
+	void behind_notHit() {
+		Target front = new Target(0, 1.5);
+		Target back  = new Target(0, 2.3);
+
+		swing(new ModifiersData(), front.entity, back.entity);
+
+		verify(front.entity).damage(anyDouble(), any());
+		verify(back.entity, never()).damage(anyDouble(), any());
+	}
+
 	/** Every ray "hits" the first candidate its own entity filter lets through. */
 	private void swing(ModifiersData modifiers, LivingEntity... candidates) {
 		MeleeWeapon weapon = WeaponFixtures.meleeWeapon(5);
