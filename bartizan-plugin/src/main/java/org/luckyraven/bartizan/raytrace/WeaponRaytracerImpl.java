@@ -516,7 +516,7 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 * False for an entity behind or exactly beside the ray's origin: it is met only because the scanned boxes are
 	 * enlarged.
 	 */
-	private static boolean isAhead(Entity candidate, Location origin, Vector dir) {
+	static boolean isAhead(Entity candidate, Location origin, Vector dir) {
 		return candidate.getLocation().toVector().subtract(origin.toVector()).dot(dir) > 0;
 	}
 

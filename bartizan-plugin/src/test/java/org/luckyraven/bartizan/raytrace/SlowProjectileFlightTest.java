@@ -10,6 +10,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -24,6 +25,7 @@ import org.luckyraven.bartizan.api.weapon.ProjectileType;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
+import org.luckyraven.bartizan.api.weapon.dto.MuzzleOffsetData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
 import org.luckyraven.bartizan.effect.EffectRunner;
@@ -47,6 +49,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -231,6 +234,64 @@ class SlowProjectileFlightTest {
 		assertEquals(1, blasts.size());
 		assertEquals(reached, blasts.get(0).getX(), 3.01);
 		assertEquals(0, scheduler.pending());
+	}
+
+	private void assertBlastAt(double x, double y, double z) {
+		assertEquals(1, blasts.size());
+		assertEquals(x, blasts.get(0).getX(), 0.02, "x");
+		assertEquals(y, blasts.get(0).getY(), 0.02, "y");
+		assertEquals(z, blasts.get(0).getZ(), 0.02, "z");
+	}
+
+	@Test
+	@DisplayName("a rocket leaves from the muzzle and lands under the crosshair (BZ-RT-32)")
+	void rocket_landsUnderTheCrosshair() {
+		wallAt(23.5);
+
+		fire(slowGun(ProjectileType.ROCKET, 3), 20);
+
+		assertEquals(0.36, spawnedAt.distance(shooter.getEyeLocation()), 0.01, "starts at the muzzle");
+		assertBlastAt(23.5, ShootingRange.EYE_HEIGHT, 0);
+	}
+
+	@Test
+	@DisplayName("aimed at somebody in front of a far wall: under the crosshair at the person, not only at the wall (BZ-RT-32)")
+	void rocket_aimedAtAPerson() {
+		wallAt(40);
+		LivingEntity person = range.person(LivingEntity.class, 8, 0);
+
+		fire(slowGun(ProjectileType.ROCKET, 3), 20);
+
+		verify(person, times(1)).damage(eq(30.0), any());
+		assertBlastAt(7.4, ShootingRange.EYE_HEIGHT, 0);
+	}
+
+	@Test
+	@DisplayName("aimed at the floor: lands at the aimed spot, not short of it (BZ-RT-32)")
+	void rocket_aimedAtTheFloor() {
+		range.block(Material.STONE, new BoundingBox(-50, -1, -50, 50, 0, 50));
+		when(shooter.getEyeLocation())
+				.thenAnswer(invocation -> new Location(range.world(), 0, ShootingRange.EYE_HEIGHT, 0, -90F, 10F));
+
+		fire(slowGun(ProjectileType.ROCKET, 3), 20);
+
+		assertBlastAt(ShootingRange.EYE_HEIGHT / Math.tan(Math.toRadians(10)), 0, 0);
+	}
+
+	@Test
+	@DisplayName("with the muzzle beyond a thin wall the rocket starts at the eye and explodes on the wall (BZ-RT-32)")
+	void rocket_againstAThinWall() {
+		range.wall(Material.IRON_BARS, 0.4, 0.5);
+		LivingEntity behindTheWall = range.person(LivingEntity.class, 6, 0);
+		GunWeapon    rocket        = slowGun(ProjectileType.ROCKET, 3);
+		MuzzleOffsetData.Offset longBarrel = new MuzzleOffsetData.Offset(0.3, -0.2, 2.0);
+		rocket.setMuzzleOffsetData(new MuzzleOffsetData(longBarrel, longBarrel, longBarrel));
+
+		fire(rocket, 20);
+
+		assertEquals(0.0, spawnedAt.distance(shooter.getEyeLocation()), 1e-9);
+		assertBlastAt(0.4, ShootingRange.EYE_HEIGHT, 0);
+		verify(behindTheWall, never()).damage(anyDouble(), any());
 	}
 
 }
