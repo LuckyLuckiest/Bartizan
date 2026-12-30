@@ -61,81 +61,59 @@ Shoot:
       Sprinting: deny         # no shooting while sprinting
    Projectile:
       Speed: 5                # how fast it flies
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.3
-         Pitch: 1.7
-      Custom_Sound:
-         Sound: sound.gta.bullet_generic_shoot
-         Volume: 1
-         Pitch: 1.5
-      Empty_Default_Sound:
-         Sound: ENTITY_BLAZE_BURN
-         Volume: 0.9
-         Pitch: 1.0
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag10
-         Volume: 1
-         Pitch: 1
-      Flyby_Range: 3.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
+
+# Only what differs from sounds.yml (Base, then Rifle). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Bang:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST
+         Pitch: 1.3
+      Weight:
          Volume: 0.6
-         Pitch: 2.0
-      Flyby_Custom_Sound:
+         Pitch: 1.2
+      Pack:
+         Sound: sound.gta.bullet_generic_shoot
+         Pitch: 1.5
+   Middle:
+      Body:
+         Pitch: 0.85
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
          Volume: 0.8
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: BLOCK_STONE_HIT
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag10
+   Reload_Start:
+      Mag_Out:
+         Volume: 0.7
+         Pitch: 1.3
+      Pack:
+         Sound: sound.gta.ak47_reload_start
+   Reload_Insert:
+      Mag_In:
          Volume: 1.0
-         Pitch: 1.5
-      Impact_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+         Pitch: 0.9
+      Pack:
+         Sound: sound.gta.ak47_reload_mid
+   Reload_End:
+      Bolt_Back:
+         Pitch: 1.3
+      Bolt_Forward:
+         Pitch: 1.4
+      Pack:
+         Sound: sound.gta.ak47_reload_end
+   Aim_In:
+      Pack:
+         Sound: sound.gta.scope
 
 Ammunition:
    Ammo_Type: "7,62"
 
 Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_IRON_DOOR_OPEN
-         Volume: 1.0
-         Pitch: 1.0
-      Default_Sound_After:
-         Sound: BLOCK_IRON_DOOR_CLOSE
-         Volume: 1.0
-         Pitch: 1.0
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.ak47_reload_start
-            Volume: 1
-            Pitch: 1
-         Mid:
-            Sound: sound.gta.ak47_reload_mid
-            Volume: 1
-            Pitch: 1
-         End:
-            Sound: sound.gta.ak47_reload_end
-            Volume: 1
-            Pitch: 1
    Action_Bar:
       Reloading: "&6Reloading..."
       Opening: "&6Opening..."
-
-Scope:
-   Sound:
-      Default_Sound:
-         Sound: ITEM_SPYGLASS_USE
-         Volume: 1
-         Pitch: 0.8
-      Custom_Sound:
-         Sound: sound.gta.scope
-         Volume: 1
-         Pitch: 1
 
 Modifiers:
    Break_Blocks:

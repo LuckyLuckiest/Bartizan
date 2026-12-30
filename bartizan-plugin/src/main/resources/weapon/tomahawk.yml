@@ -29,10 +29,12 @@ Throw:
    Recoil:
       Push: 0.05              # how hard the shot pushes the shooter back
 
-   Sound:
-      Default_Sound:
+# Only what differs from Base in sounds.yml.
+Sound:
+   Heard_Blocks: 16
+   Shot:
+      Main:
          Sound: ENTITY_SNOWBALL_THROW
-         Volume: 1.0
          Pitch: 0.9
 
 Modifiers:

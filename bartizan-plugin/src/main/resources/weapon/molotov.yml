@@ -33,24 +33,24 @@ Throw:
    Recoil:
       Push: 0.08              # how hard the shot pushes the shooter back
 
-   Sound:
-      Default_Sound:
+# Only what differs from Base in sounds.yml.
+Sound:
+   Heard_Blocks: 16
+   Shot:
+      Main:
          Sound: ENTITY_SPLASH_POTION_THROW
-         Volume: 1.0
-         Pitch: 1.0
-
-Effects:
-   On_Explode:
-      - Type: Sound
-        Sound: BLOCK_GLASS_BREAK
-        Volume: 2.0
-        Pitch: 0.8
-        At: impact
-      - Type: Sound
-        Sound: ITEM_FIRECHARGE_USE
-        Volume: 2.0
-        Pitch: 0.8
-        At: impact
+   Explode:
+      Boom:
+         Sound: none
+      Glass:
+         Sound: BLOCK_GLASS_BREAK
+         Pitch: 0.8
+      Fire:
+         Sound: ITEM_FIRECHARGE_USE
+         Pitch: 0.8
+   Explode_Far:
+      Thump:
+         Sound: none
 
 Modifiers:
    Flat_Damage: 0.0

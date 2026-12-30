@@ -88,15 +88,36 @@ Shoot:
       Pitch_Per_Level: 0.25
       Sound_Full: BLOCK_BEACON_ACTIVATE
       Tracer_Color: "#3FA34D"
-   Sound:
-      Default_Sound:
+
+# Only what differs from Base in sounds.yml.
+Sound:
+   Heard_Blocks: 16
+   Shot:
+      Main:
          Sound: ENTITY_ARROW_SHOOT
          Volume: 0.5
          Pitch: 1.5
-      Empty_Default_Sound:
+   Empty:
+      Click:
          Sound: ENTITY_BLAZE_BURN
          Volume: 0.6
          Pitch: 1.5
+   Reload_Start:
+      Mag_Out:
+         Sound: ITEM_BOTTLE_FILL
+         Volume: 0.7
+   Reload_Insert:
+      Mag_In:
+         Sound: none
+      Catch:
+         Sound: none
+   Reload_End:
+      Bolt_Back:
+         Sound: none
+      Bolt_Forward:
+         Sound: ENTITY_EXPERIENCE_ORB_PICKUP
+         Volume: 0.6
+         After: 0
 
 Ammunition:
    Ammo_Type: pathogen_vial
@@ -108,15 +129,6 @@ Ammunition:
 Reload:
    Cooldown: 3
    Type: instant
-   Sound:
-      Default_Sound_Before:
-         Sound: ITEM_BOTTLE_FILL
-         Volume: 0.7
-         Pitch: 1.0
-      Default_Sound_After:
-         Sound: ENTITY_EXPERIENCE_ORB_PICKUP
-         Volume: 0.6
-         Pitch: 1.0
    Action_Bar:
       Reloading: "&cReloading...&r"
       Opening: "&cOpening...&r"

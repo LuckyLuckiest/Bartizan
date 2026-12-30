@@ -22,15 +22,33 @@ Shoot:
    Fire_Duration: 60
    # Fuel units consumed per fire tick
    Consume_Rate: 1
-   Sound:
-      Default_Sound:
+
+# Only what differs from Base in sounds.yml. Pack: the resource pack sound.
+Sound:
+   Heard_Blocks: 32
+   Shot:
+      Main:
          Sound: BLOCK_FIRE_AMBIENT
          Volume: 0.8
-         Pitch: 1.0
-      Custom_Sound:
+      Pack:
          Sound: sound.gta.flamethrower_shoot
-         Volume: 1
-         Pitch: 1
+   Reload_Start:
+      Mag_Out:
+         Sound: ITEM_FLINTANDSTEEL_USE
+         Volume: 0.8
+         Pitch: 0.9
+   Reload_Insert:
+      Mag_In:
+         Sound: none
+      Catch:
+         Sound: none
+   Reload_End:
+      Bolt_Back:
+         Sound: none
+      Bolt_Forward:
+         Sound: ENTITY_EXPERIENCE_ORB_PICKUP
+         Volume: 0.6
+         After: 0
 
 Ammunition:
    Ammo_Type: fuel_canister
@@ -41,15 +59,6 @@ Ammunition:
 Reload:
    Cooldown: 5
    Type: instant
-   Sound:
-      Default_Sound_Before:
-         Sound: ITEM_FLINTANDSTEEL_USE
-         Volume: 0.8
-         Pitch: 0.9
-      Default_Sound_After:
-         Sound: ENTITY_EXPERIENCE_ORB_PICKUP
-         Volume: 0.6
-         Pitch: 1.0
    Action_Bar:
       Reloading: "&cReloading...&r"
       Opening: "&cOpening...&r"

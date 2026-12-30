@@ -57,38 +57,9 @@ Shoot:
       - auto
       - burst
       - single
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 0.9
-         Pitch: 2.0
-      Empty_Default_Sound:
-         Sound: ENTITY_BLAZE_BURN
-         Volume: 0.8
-         Pitch: 1.2
-      Flyby_Range: 2.5
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 0.5
-         Pitch: 2.2
-      Impact_Default_Sound:
-         Sound: BLOCK_STONE_HIT
-         Volume: 0.8
-         Pitch: 1.6
 
 Ammunition:
    Ammo_Type: "9mm"
-
-Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_PISTON_CONTRACT
-         Volume: 0.8
-         Pitch: 1.5
-      Default_Sound_After:
-         Sound: BLOCK_PISTON_EXTEND
-         Volume: 0.8
-         Pitch: 1.5
 
 Death_Messages:
    - "&c%victim% was riddled by %killer%'s %item%."

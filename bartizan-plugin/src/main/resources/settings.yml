@@ -13,6 +13,11 @@ Block_Regeneration:
    Regeneration_Delay_Ticks: 100
    Regeneration_Step_Ticks: 4
 
+# Sounds: gun sounds are in sounds.yml. Pack_Check: auto plays a pack sound only to a player known to have the
+# pack. Write any_pack if you put the gun sounds into another plugin's pack.
+Sounds:
+   Pack_Check: auto
+
 # Default_Effects: fallback feedback used when a weapon's own Effects: section declares no list for a given hook.
 # A weapon's own list REPLACES the default for that hook entirely - never merged. Same hook -> effect-list shape
 # as a weapon's own Effects: section (weapons-roadmap.md gate HA, §1).
@@ -59,10 +64,8 @@ Block_Regeneration:
 # Removing this whole Default_Effects section restores the built-in defaults below (BartizanSettings logs one
 # warning when it does) - a present-but-empty section switches defaults off entirely instead.
 Default_Effects:
-   # Muzzle flash: every shipped gun lowers its Shoot.Sound.* into a two-entry On_Shoot list (the shot sound plus
-   # this same flash, appended by EffectsSectionParser.lowerLegacySounds), which replaces this section entirely
-   # rather than merging with it - so this copy is a fallback for a future weapon/category with no shot sound and
-   # no Effects.On_Shoot list configured, not a no-op.
+   # Muzzle flash: used by every weapon that has no On_Shoot list of its own. Gun sounds are not here,
+   # they are in sounds.yml and in the Sound: block of each weapon file.
    On_Shoot:
       - Type: Particle
         Particle: SMOKE_NORMAL
@@ -70,29 +73,10 @@ Default_Effects:
         Offset: "0.05 0.05 0.05"
         Speed: 0.02
         At: muzzle
-   # A critical hit: a private ding for the shooter, plus the vanilla crit crunch heard around the target. A
-   # weapon's own Effects.On_Critical list replaces both.
-   On_Critical:
-      - Type: Sound
-        Sound: ENTITY_ARROW_HIT_PLAYER
-        Volume: 1.0
-        Pitch: 1.6
-        Target: source
-      - Type: Sound
-        Sound: ENTITY_PLAYER_ATTACK_CRIT
-        Volume: 1.0
-        Pitch: 1.0
-        At: victim
    On_Deny:
       - Type: Action_Bar
         Text: "&c%deny_reason%"
         Target: source
-   On_Explode:
-      - Type: Sound
-        Sound: ENTITY_GENERIC_EXPLODE
-        Volume: 2.0
-        Pitch: 1.0
-        At: impact
 
 # Damage_Modifiers: global percent-of-damage modifiers applied on the default gun-hit path, after a shot's
 # Dropoff/hit-zone deltas (weapons-roadmap.md gate HF, §5). All percents sum together, then

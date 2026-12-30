@@ -52,40 +52,29 @@ Shoot:
    Selective_Fire: single     # the mode a new gun starts with
    Allowed_Modes:             # change it with sneak + swap hands
       - single
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.4
-         Pitch: 1.0
-      Custom_Sound:
+
+# Only what differs from sounds.yml (Base, then Shotgun). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Pack:
          Sound: sound.gta.double_barreled_shotgun_shoot
-         Volume: 1
          Pitch: 1.5
-      Empty_Default_Sound:
-         Sound: BLOCK_NOTE_BLOCK_HAT
-         Volume: 1.0
-         Pitch: 0.8
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag2
-         Volume: 1
-         Pitch: 1
-      Flyby_Range: 2.5
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
-         Volume: 0.6
-         Pitch: 1.4
-      Flyby_Custom_Sound:
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
          Volume: 0.8
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: BLOCK_STONE_HIT
-         Volume: 0.9
-         Pitch: 1.0
-      Impact_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag2
+   Reload_Start:
+      Pack:
+         Sound: sound.gta.double_barreled_shotgun_reload_start
+   Reload_Insert:
+      Pack:
+         Sound: sound.gta.double_barreled_shotgun_reload_mid
+   Reload_End:
+      Pack:
+         Sound: sound.gta.double_barreled_shotgun_reload_end
 
 Ammunition:
    Ammo_Type: "slugs"
@@ -93,28 +82,6 @@ Ammunition:
 Reload:
    Auto_Reload_When_Empty: true
    Shoot_Delay_After_Reload: 6 # ticks
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_WOODEN_TRAPDOOR_OPEN
-         Volume: 1.0
-         Pitch: 1.2
-      Default_Sound_After:
-         Sound: BLOCK_WOODEN_TRAPDOOR_CLOSE
-         Volume: 1.0
-         Pitch: 1.2
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.double_barreled_shotgun_reload_start
-            Volume: 1
-            Pitch: 1
-         Mid:
-            Sound: sound.gta.double_barreled_shotgun_reload_mid
-            Volume: 1
-            Pitch: 1
-         End:
-            Sound: sound.gta.double_barreled_shotgun_reload_end
-            Volume: 1
-            Pitch: 1
    Action_Bar:
       Reloading: "&cChambering shells..."
 

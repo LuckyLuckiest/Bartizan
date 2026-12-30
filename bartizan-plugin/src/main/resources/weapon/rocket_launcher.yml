@@ -67,48 +67,13 @@ Shoot:
          Block_Damage: true   # blocks break ...
          Block_Radius: 3.0
          Block_Restore_Ticks: 600 # ... and come back after 30 seconds
-   Sound:
-      Default_Sound:
-         Sound: ENTITY_FIREWORK_ROCKET_LAUNCH
-         Volume: 1.5
-         Pitch: 0.7
-      Empty_Default_Sound:
-         Sound: BLOCK_NOTE_BLOCK_HAT
-         Volume: 1.0
-         Pitch: 0.6
-      Flyby_Range: 4.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_FIREWORK_ROCKET_BLAST
-         Volume: 1.0
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.5
-         Pitch: 1.0
 
 Ammunition:
    Ammo_Type: "rocket"
 
 Reload:
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_IRON_TRAPDOOR_OPEN
-         Volume: 1.0
-         Pitch: 0.7
-      Default_Sound_After:
-         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
-         Volume: 1.0
-         Pitch: 0.7
    Action_Bar:
       Reloading: "&cLoading rocket..."
-
-Effects:
-   On_Explode:
-      - Type: Sound
-        Sound: ENTITY_GENERIC_EXPLODE
-        Volume: 6.0             # heard 96 blocks away
-        Pitch: 1.0
-        At: impact
 
 Death_Messages:
    - "&c%victim% was obliterated by %killer%'s %item%."

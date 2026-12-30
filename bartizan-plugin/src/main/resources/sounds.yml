@@ -1,0 +1,399 @@
+# The gun sounds of Bartizan.
+# Order: Base, then the block with the name of the gun's Class, then the gun file. The later one wins, line by line.
+# A layer: Sound, Volume (1.0), Pitch (1.0), After (ticks, 0). "Sound: none" removes a layer.
+# The layer named Pack: a player with the resource pack hears ONLY it. All others hear the rest.
+# Heard_Blocks is how far the shot is heard. It has nothing to do with the Range of the bullet.
+Base:
+   Heard_Blocks: 96
+   Pass_Blocks: 3.0
+   Pass:
+      Snap:
+         Sound: ENTITY_ARROW_SHOOT
+         Volume: 0.6
+         Pitch: 2.0
+   Impact:
+      Thud:
+         Sound: BLOCK_STONE_HIT
+         Pitch: 1.5
+   Reload_Start:
+      Mag_Out:
+         Sound: BLOCK_IRON_TRAPDOOR_OPEN
+         Volume: 0.6
+         Pitch: 1.8
+   Reload_Insert:
+      Mag_In:
+         Sound: ITEM_ARMOR_EQUIP_IRON
+         Volume: 0.8
+         Pitch: 1.2
+      Catch:
+         Sound: BLOCK_PISTON_CONTRACT
+         Volume: 0.4
+         Pitch: 1.6
+         After: 2
+   Reload_End:
+      Bolt_Back:
+         Sound: BLOCK_PISTON_EXTEND
+         Volume: 0.5
+         Pitch: 1.7
+      Bolt_Forward:
+         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
+         Volume: 0.6
+         Pitch: 1.9
+         After: 3
+   Empty:
+      Click:
+         Sound: BLOCK_DISPENSER_FAIL
+         Volume: 0.7
+         Pitch: 1.7
+   Low_Ammo:
+      Tick:
+         Sound: BLOCK_NOTE_BLOCK_HAT
+         Volume: 0.5
+         Pitch: 1.2
+   Last_Round:
+      Lock:
+         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
+         Volume: 0.7
+         Pitch: 2.0
+   Aim_In:
+      Cloth:
+         Sound: ITEM_ARMOR_EQUIP_LEATHER
+         Volume: 0.6
+         Pitch: 1.5
+   Aim_Out:
+      Cloth:
+         Sound: ITEM_ARMOR_EQUIP_LEATHER
+         Volume: 0.4
+         Pitch: 1.2
+   Mode:
+      Lever:
+         Sound: BLOCK_LEVER_CLICK
+         Volume: 0.6
+         Pitch: 1.2
+   Equip:
+      Draw:
+         Sound: ITEM_ARMOR_EQUIP_GENERIC
+         Volume: 0.8
+         Pitch: 1.3
+   Hit:
+      Ding:
+         Sound: ENTITY_ARROW_HIT_PLAYER
+         Volume: 0.7
+         Pitch: 1.4
+   Critical:
+      Crunch:
+         Sound: ENTITY_PLAYER_ATTACK_CRIT
+   Head:
+      Bell:
+         Sound: BLOCK_NOTE_BLOCK_BELL
+         Pitch: 1.8
+   Armor_Break:
+      Break:
+         Sound: ITEM_SHIELD_BREAK
+         Volume: 0.9
+         Pitch: 1.2
+   Kill:
+      Orb:
+         Sound: ENTITY_EXPERIENCE_ORB_PICKUP
+         Pitch: 0.7
+      Chime:
+         Sound: BLOCK_NOTE_BLOCK_PLING
+         Volume: 0.7
+         Pitch: 1.6
+         After: 3
+   Explode_Heard_Blocks: 192
+   Explode:
+      Boom:
+         Sound: ENTITY_GENERIC_EXPLODE
+         Pitch: 0.9
+   Explode_Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Pitch: 0.5
+
+Pistol:
+   Heard_Blocks: 96
+   Pass_Blocks: 2.5
+   Shot:
+      Bang:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST
+         Pitch: 1.6
+      Weight:
+         Sound: BLOCK_NOTE_BLOCK_SNARE
+         Volume: 0.6
+         Pitch: 0.9
+   Action:
+      Bolt:
+         Sound: BLOCK_PISTON_CONTRACT
+         Volume: 0.2
+         Pitch: 2.0
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST_FAR
+         Pitch: 1.5
+   Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST_FAR
+         Volume: 0.8
+         Pitch: 1.1
+   Reload_Insert:
+      Mag_In:
+         Pitch: 1.5
+
+Smg:
+   Heard_Blocks: 112
+   Pass_Blocks: 2.5
+   Shot:
+      Bang:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST
+         Volume: 0.8
+         Pitch: 2.0
+      Weight:
+         Sound: BLOCK_NOTE_BLOCK_BASEDRUM
+         Volume: 0.5
+         Pitch: 1.8
+   Action:
+      Bolt:
+         Sound: BLOCK_TRIPWIRE_CLICK_ON
+         Volume: 0.3
+         Pitch: 2.0
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST_FAR
+         Pitch: 1.8
+   Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST_FAR
+         Volume: 0.8
+         Pitch: 1.4
+   Reload_Start:
+      Mag_Out:
+         Pitch: 2.0
+   Reload_Insert:
+      Mag_In:
+         Pitch: 1.6
+      Catch:
+         Pitch: 2.0
+   Reload_End:
+      Bolt_Back:
+         Pitch: 2.0
+      Bolt_Forward:
+         Pitch: 2.0
+
+Rifle:
+   Heard_Blocks: 160
+   Shot:
+      Bang:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST
+         Pitch: 1.1
+      Weight:
+         Sound: ENTITY_ZOMBIE_ATTACK_IRON_DOOR
+         Volume: 0.35
+         Pitch: 1.8
+   Action:
+      Bolt:
+         Sound: BLOCK_PISTON_CONTRACT
+         Volume: 0.25
+         Pitch: 1.9
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST_FAR
+   Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Pitch: 0.9
+   Tail:
+      Echo:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Volume: 0.5
+         Pitch: 0.6
+
+Sniper:
+   Heard_Blocks: 256
+   Pass_Blocks: 4.0
+   Shot:
+      Bang:
+         Sound: ENTITY_GENERIC_EXPLODE
+         Pitch: 0.8
+      Weight:
+         Sound: ENTITY_LIGHTNING_BOLT_IMPACT
+         Volume: 0.8
+         Pitch: 1.2
+   Action:
+      Bolt_Back:
+         Sound: BLOCK_PISTON_CONTRACT
+         Volume: 0.8
+         Pitch: 1.2
+         After: 10
+      Bolt_Forward:
+         Sound: BLOCK_IRON_TRAPDOOR_CLOSE
+         Volume: 0.8
+         Pitch: 1.4
+         After: 16
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Pitch: 0.8
+   Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Pitch: 0.6
+   Tail:
+      Echo:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Volume: 0.7
+         Pitch: 0.5
+   Reload_Start:
+      Mag_Out:
+         Pitch: 1.2
+   Reload_Insert:
+      Mag_In:
+         Volume: 1.0
+         Pitch: 0.8
+   Reload_End:
+      Bolt_Back:
+         Pitch: 1.1
+      Bolt_Forward:
+         Pitch: 1.3
+
+Shotgun:
+   Heard_Blocks: 112
+   Pass_Blocks: 2.5
+   Shot:
+      Bang:
+         Sound: ENTITY_GENERIC_EXPLODE
+         Pitch: 1.3
+      Weight:
+         Sound: ENTITY_ZOMBIE_BREAK_WOODEN_DOOR
+         Volume: 0.5
+         Pitch: 1.4
+   Action:
+      Pump_Back:
+         Sound: BLOCK_PISTON_CONTRACT
+         Volume: 0.8
+         Pitch: 1.4
+         After: 6
+      Pump_Forward:
+         Sound: BLOCK_PISTON_EXTEND
+         Volume: 0.8
+         Pitch: 1.5
+         After: 10
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Pitch: 1.4
+   Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Volume: 0.8
+         Pitch: 1.1
+   Tail:
+      Echo:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Volume: 0.4
+         Pitch: 0.8
+   Reload_Start:
+      Mag_Out:
+         Sound: none
+   Reload_Insert:
+      Mag_In:
+         Sound: ITEM_CROSSBOW_LOADING_MIDDLE
+         Volume: 1.0
+         Pitch: 1.4
+      Catch:
+         Sound: none
+   Reload_End:
+      Bolt_Back:
+         Sound: BLOCK_PISTON_CONTRACT
+         Volume: 0.8
+         Pitch: 1.4
+      Bolt_Forward:
+         Sound: BLOCK_PISTON_EXTEND
+         Volume: 0.8
+         Pitch: 1.5
+         After: 4
+
+Machine_Gun:
+   Heard_Blocks: 192
+   Shot:
+      Bang:
+         Sound: ENTITY_ZOMBIE_ATTACK_WOODEN_DOOR
+         Volume: 0.8
+         Pitch: 1.9
+      Weight:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST
+         Volume: 0.5
+         Pitch: 0.8
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_BLAST_FAR
+         Pitch: 0.7
+   Far:
+      Thump:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Pitch: 1.1
+   Tail:
+      Echo:
+         Sound: ENTITY_FIREWORK_ROCKET_LARGE_BLAST_FAR
+         Volume: 0.5
+         Pitch: 0.5
+   Reload_Start:
+      Mag_Out:
+         Sound: ITEM_CROSSBOW_LOADING_START
+         Volume: 0.8
+         Pitch: 0.6
+   Reload_Insert:
+      Mag_In:
+         Sound: BLOCK_IRON_DOOR_OPEN
+         Volume: 0.8
+         Pitch: 0.8
+      Catch:
+         Sound: none
+   Reload_End:
+      Bolt_Back:
+         Sound: none
+      Bolt_Forward:
+         Sound: BLOCK_IRON_DOOR_CLOSE
+         Volume: 0.8
+         Pitch: 0.8
+         After: 0
+
+Launcher:
+   Heard_Blocks: 160
+   Pass_Blocks: 4.0
+   Shot:
+      Bang:
+         Sound: ENTITY_FIREWORK_ROCKET_LAUNCH
+         Pitch: 0.6
+      Weight:
+         Sound: ENTITY_GHAST_SHOOT
+         Pitch: 0.7
+   Middle:
+      Body:
+         Sound: ENTITY_FIREWORK_ROCKET_LAUNCH
+         Pitch: 0.6
+   Far:
+      Thump:
+         Sound: ENTITY_GHAST_SHOOT
+         Volume: 0.6
+         Pitch: 0.5
+   Reload_Start:
+      Mag_Out:
+         Sound: BLOCK_IRON_DOOR_OPEN
+         Volume: 0.8
+         Pitch: 0.6
+   Reload_Insert:
+      Mag_In:
+         Sound: ITEM_CROSSBOW_LOADING_END
+         Volume: 1.0
+         Pitch: 0.6
+      Catch:
+         Sound: none
+   Reload_End:
+      Bolt_Back:
+         Sound: none
+      Bolt_Forward:
+         Sound: BLOCK_IRON_DOOR_CLOSE
+         Volume: 1.0
+         Pitch: 0.6
+         After: 0
