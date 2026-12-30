@@ -30,6 +30,7 @@ import org.luckyraven.bartizan.util.BartizanChatUtil;
 import org.luckyraven.bartizan.weapon.WeaponManager;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,6 +73,7 @@ public class WeaponDeathListener implements Listener {
 	 * death minutes later never picks up a stale entry.
 	 */
 	private static final long THROWABLE_CLAIM_TTL_MS = 5000L;
+	private static final long DUPLICATE_DEATH_MS = 500L;
 
 	private final WeaponManager       weaponManager;
 	private final EffectRunner        effectRunner;
@@ -84,6 +86,7 @@ public class WeaponDeathListener implements Listener {
 	 * window is a few seconds.
 	 */
 	private final Map<UUID, RecordedKill> recentThrowableKills = new ConcurrentHashMap<>();
+	private final Map<UUID, Long> recentDeaths = new HashMap<>();
 
 	public WeaponDeathListener(WeaponManager weaponManager, EffectRunner effectRunner,
 	                           StatusEffectService statusService) {
@@ -132,11 +135,11 @@ public class WeaponDeathListener implements Listener {
 	public void onPlayerDeath(PlayerDeathEvent event) {
 		Player victim = event.getEntity();
 
-		// M1: an earlier LOWEST-priority listener (Gangland's own PlayerDeathListener) nulls the death message for
-		// an NPC victim, an NPC killer, or a duplicate event, and that decision must never be overridden here.
-		// Standalone (no Gangland present) the vanilla death message is non-null, so the weapon path below still
-		// runs unchanged.
-		if (event.getDeathMessage() == null) return;
+		// BZ-HU-08: another plugin removing the message (Gangland does for every NPC) still leaves a kill to count.
+		// Gangland also removes it from the second death event a melee kill can raise, which must not count twice.
+		long now = System.currentTimeMillis();
+		recentDeaths.values().removeIf(at -> now - at >= DUPLICATE_DEATH_MS);
+		if (recentDeaths.put(victim.getUniqueId(), now) != null && isSilent(event)) return;
 
 		// m1: removed unconditionally, BEFORE the killer == null check below. The entry is recorded (in
 		// onWeaponEntityDamage) for any player victim of a WeaponEntityDamageEvent regardless of whether this
@@ -152,8 +155,8 @@ public class WeaponDeathListener implements Listener {
 		// (POISON/WITHER), the status's shooter is asked first, the same as the no-killer case below; only when
 		// that declines (no active status, outside its window, shooter offline, or vetoed) do we fall through to
 		// the killer-based path.
-		boolean statusMayHaveKilled = killer == null || isStatusDamageCause(victim.getLastDamageCause());
-		if (statusMayHaveKilled && creditStatusKill(event, victim)) {
+		// BZ-EF-11: only such a death is the status's doing - not a fall that happens while it is still running
+		if (isStatusDamageCause(victim.getLastDamageCause()) && creditStatusKill(event, victim)) {
 			return;
 		}
 
@@ -181,15 +184,15 @@ public class WeaponDeathListener implements Listener {
 		// Nothing claims this kill — leave Gangland's own death message (set at EventPriority.LOWEST) untouched.
 		if (weapon == null && throwableName == null) return;
 
+		// Fire the kill event before crediting the death message — a listener that cancels it should see the kill
+		// go unclaimed, leaving Gangland's own (LOWEST-priority) vanilla message in place.
+		if (!fireKillEvent(weapon, killer, victim) || isSilent(event)) return;
+
 		String template = weapon != null ? weapon.pickDeathMessage().orElse(null) : null;
 		if (template == null) template = pickRandomGlobalMessage(BartizanMessages.DEAD_USING_WEAPON.toStringList());
 		if (template == null) return;
 
 		String itemName = weapon != null ? weapon.getDisplayName() : throwableName;
-
-		// Fire the kill event before crediting the death message — a listener that cancels it should see the kill
-		// go unclaimed, leaving Gangland's own (LOWEST-priority) vanilla message in place.
-		if (!fireKillEvent(weapon, killer, victim)) return;
 
 		event.setDeathMessage(BartizanChatUtil.color(template.replace("%killer%", killer.getName())
 		                                                     .replace("%victim%", victim.getName())
@@ -275,16 +278,18 @@ public class WeaponDeathListener implements Listener {
 		Player shooter = Bukkit.getPlayer(status.getShooterId());
 		if (shooter == null || !shooter.isOnline()) return false;
 
-		String template = weapon.pickDeathMessage().orElse(null);
-		if (template == null) template = pickRandomGlobalMessage(BartizanMessages.DEAD_USING_WEAPON.toStringList());
-		if (template == null) return false;
-
 		WeaponKillEntityEvent killEvent = new WeaponKillEntityEvent(weapon, shooter, victim);
 		Bukkit.getPluginManager().callEvent(killEvent);
 		if (killEvent.isCancelled()) return false;
 
 		EffectContext ctx = EffectContext.builder().weapon(weapon).source(shooter).victim(victim).build();
 		effectRunner.run(weapon, EffectHook.ON_KILL, ctx);
+
+		if (isSilent(event)) return true;
+
+		String template = weapon.pickDeathMessage().orElse(null);
+		if (template == null) template = pickRandomGlobalMessage(BartizanMessages.DEAD_USING_WEAPON.toStringList());
+		if (template == null) return true;
 
 		event.setDeathMessage(BartizanChatUtil.color(template.replace("%killer%", shooter.getName())
 		                                                     .replace("%victim%", victim.getName())
@@ -301,6 +306,11 @@ public class WeaponDeathListener implements Listener {
 
 		DamageCause cause = lastDamage.getCause();
 		return cause == DamageCause.POISON || cause == DamageCause.WITHER;
+	}
+
+	private static boolean isSilent(PlayerDeathEvent event) {
+		String message = event.getDeathMessage();
+		return message == null || message.isEmpty();
 	}
 
 	private boolean isExpired(RecordedKill recorded) {
