@@ -113,6 +113,8 @@ class BartizanKeystoneGateTest {
 		Path root = Path.of(System.getProperty("user.dir")).getParent();
 		try (Stream<Path> files = Files.walk(root)) {
 			List<Path> hits = files.filter(p -> !p.toString().contains("target"))
+			                       // hidden folders hold no source of ours, e.g. a local copy of an old Gangland
+			                       .filter(p -> !root.relativize(p).toString().startsWith("."))
 			                       .filter(p -> p.toString().endsWith(".java") || p.toString().endsWith("pom.xml"))
 			                       .filter(p -> !p.getFileName().toString().equals("BartizanKeystoneGateTest.java"))
 			                       .filter(p -> {
