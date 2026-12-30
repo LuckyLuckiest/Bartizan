@@ -11,6 +11,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
@@ -504,7 +505,12 @@ public class WeaponInteract implements Listener {
 		// cancel the default Minecraft attack damage for all other weapon types.
 		event.setCancelled(true);
 
-		if (clickBox) handleClickBoxSwing(player);
+		// BZ-EV-37: this is the click itself for a left_click gun - since 1.19.2 Spigot raises no LEFT_CLICK_AIR for the
+		// arm swing at somebody in reach. ENTITY_ATTACK only: thorns on the holder's armour names him as damager too.
+		boolean leftClickShot = weapon instanceof GunWeapon && isLeftClickTrigger(weapon) &&
+		                        event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK;
+
+		if (clickBox || leftClickShot) handleClickBoxSwing(player);
 	}
 
 	/**
@@ -520,10 +526,11 @@ public class WeaponInteract implements Listener {
 	}
 
 	/**
-	 * The client may send no arm swing for a left click on an Interaction entity, and at any other entity that swing's
-	 * {@code LEFT_CLICK_AIR} is what fires a left_click gun and toggles every other weapon's scope. So the click is
-	 * handled as that event here. If a swing does follow, it must not act again: the press gate drops a second shot,
-	 * {@link #tryClaimMeleeSwing} a second melee swing and {@link #isClickBoxSwing} a second scope toggle.
+	 * The client may send no arm swing for a left click on an Interaction entity, and the server may raise no
+	 * {@code LEFT_CLICK_AIR} for the swing at any other one (BZ-EV-37), the event that fires a left_click gun and
+	 * toggles every other weapon's scope. So the click is handled as that event here. If it does follow, it must not
+	 * act again: the fire-rate lock drops a second shot, {@link #tryClaimMeleeSwing} a second melee swing and
+	 * {@link #isClickBoxSwing} a second scope toggle.
 	 */
 	private void handleClickBoxSwing(Player player) {
 		// read again: a melee hit may just have worn the item out
