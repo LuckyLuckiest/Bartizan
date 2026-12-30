@@ -125,14 +125,6 @@ public class SteppedProjectileTask {
 				return;
 			}
 
-			// Fallback safety net for the projectile visual classes (Fireball/Firework) — vanilla physics can
-			// still remove/invalidate the entity out from under us (unloaded chunk, another plugin, etc.).
-			if (visual.isDead() || !visual.isValid()) {
-				terminate(currentLoc, true);
-				task.stop();
-				return;
-			}
-
 			World world = currentLoc.getWorld();
 			if (world == null) {
 				terminate(currentLoc, false);
@@ -208,6 +200,15 @@ public class SteppedProjectileTask {
 					task.stop();
 					return;
 				}
+			}
+
+			// Fallback safety net for the projectile visual classes (Fireball/Firework) — vanilla physics can
+			// still remove/invalidate the entity out from under us (unloaded chunk, another plugin, etc.). Asked only
+			// after the step was traced: what removed the visual may be the very thing this step hits (BZ-RT-31).
+			if (visual.isDead() || !visual.isValid()) {
+				terminate(moveTo, true);
+				task.stop();
+				return;
 			}
 
 			currentLoc = moveTo;

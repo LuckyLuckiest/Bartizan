@@ -1,0 +1,236 @@
+package org.luckyraven.bartizan.raytrace;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Fireball;
+import org.bukkit.entity.Firework;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.PluginManager;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner;
+import org.luckyraven.bartizan.api.support.WeaponFixtures;
+import org.luckyraven.bartizan.api.testsupport.BukkitRegistryFixture;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.weapon.ProjectileType;
+import org.luckyraven.bartizan.api.weapon.SelectiveFire;
+import org.luckyraven.bartizan.api.weapon.WeaponType;
+import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
+import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
+import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
+import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.support.ShootingRange;
+import org.luckyraven.bartizan.support.TickScheduler;
+import org.luckyraven.bartizan.wearable.WearableService;
+import org.mockito.MockedStatic;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * The flight of a rocket or flare from {@link WeaponShooting#fire} to its end, over a {@link ShootingRange} and a
+ * hand-cranked scheduler. The visual is an entity of the game: every tick it moves by its own velocity, and touching a
+ * wall removes it.
+ */
+@DisplayName("Rocket and flare flight")
+class SlowProjectileFlightTest {
+
+	private final ShootingRange  range     = new ShootingRange();
+	private final TickScheduler  scheduler = new TickScheduler();
+	private final List<Location> blasts    = new ArrayList<>();
+	private final Player         shooter   = range.shooter();
+
+	private Entity   visual;
+	private Location visualAt;
+	private Location spawnedAt;
+	private Vector   visualVelocity = new Vector();
+	private boolean  visualGone;
+	private double   wallX          = Double.MAX_VALUE;
+
+	private Object previousHandler;
+
+	@BeforeAll
+	static void bootstrapBukkitRegistry() {
+		BukkitRegistryFixture.install();
+	}
+
+	private static Field handlerInstance() throws ReflectiveOperationException {
+		Field instance = ExplosionHandler.class.getDeclaredField("instance");
+		instance.setAccessible(true);
+		return instance;
+	}
+
+	@BeforeEach
+	void recordBlasts() throws ReflectiveOperationException {
+		ExplosionHandler handler = mock(ExplosionHandler.class);
+		doAnswer(invocation -> {
+			blasts.add(invocation.<Location>getArgument(2).clone());
+			return null;
+		}).when(handler).explode(any(), any(), any(), any(), anyInt());
+		previousHandler = handlerInstance().get(null);
+		handlerInstance().set(null, handler);
+
+		visual(mock(Fireball.class), Fireball.class);
+		visual(mock(Firework.class), Firework.class);
+	}
+
+	@AfterEach
+	void restoreHandler() throws ReflectiveOperationException {
+		handlerInstance().set(null, previousHandler);
+	}
+
+	private <T extends Entity> void visual(T entity, Class<T> type) {
+		when(range.world().spawn(any(Location.class), eq(type))).thenAnswer(invocation -> {
+			visual    = entity;
+			spawnedAt = invocation.<Location>getArgument(0).clone();
+			visualAt  = spawnedAt.clone();
+			return entity;
+		});
+		when(entity.isDead()).thenAnswer(invocation -> visualGone);
+		when(entity.isValid()).thenAnswer(invocation -> !visualGone);
+		when(entity.teleport(any(Location.class))).thenAnswer(invocation -> {
+			visualAt = invocation.<Location>getArgument(0).clone();
+			return true;
+		});
+		doAnswer(invocation -> {
+			visualVelocity = invocation.<Vector>getArgument(0).clone();
+			return null;
+		}).when(entity).setVelocity(any(Vector.class));
+		doAnswer(invocation -> visualGone = true).when(entity).remove();
+	}
+
+	private GunWeapon slowGun(ProjectileType type, double speed) {
+		ProjectileData projectile = ProjectileData.builder()
+		                                          .speed(speed)
+		                                          .type(type)
+		                                          .damage(30)
+		                                          .perShot(1)
+		                                          .distance(80)
+		                                          .build();
+		GunWeapon gun = new GunWeapon(UUID.randomUUID(), "test_launcher", "&fTest", WeaponType.GUN, Material.IRON_HOE,
+		                              0, (short) 100, List.of(), false, null, SelectiveFire.SINGLE, 0, projectile,
+		                              WeaponFixtures.instantReload(), WeaponFixtures.ammoData(1, 1, 1));
+		ExplosionData explosion = new ExplosionData();
+		explosion.setRadius(4);
+		explosion.setDamage(20);
+		gun.setExplosionData(explosion);
+		return gun;
+	}
+
+	private void wallAt(double x) {
+		wallX = x;
+		range.wall(Material.STONE, x, x + 1);
+	}
+
+	/** Fires and lets the game run for {@code ticks}: scheduler first, then the entities. */
+	private void fire(GunWeapon gun, int ticks) {
+		WearableService wearables = mock(WearableService.class);
+		when(wearables.applyWearableReduction(anyDouble(), any(), anyBoolean()))
+				.thenAnswer(invocation -> invocation.getArgument(0));
+		WeaponRaytracerImpl raytracer = new WeaponRaytracerImpl(wearables, mock(BlockDamageManager.class),
+		                                                        new WeaponVisualSpawner(), mock(EffectRunner.class));
+
+		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+			bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+			bukkit.when(Bukkit::getScheduler).thenReturn(scheduler.scheduler());
+
+			WeaponShooting.fire(mock(JavaPlugin.class), raytracer, shooter, gun, mock(EffectRunner.class));
+			for (int i = 0; i < ticks; i++) {
+				tickVisual();
+				scheduler.tick();
+			}
+		}
+	}
+
+	private void tickVisual() {
+		if (visualGone) return;
+
+		visualAt.add(visualVelocity);
+		if (visualAt.getX() >= wallX) visualGone = true;
+	}
+
+	@Test
+	@DisplayName("a rocket explodes at the wall, however near it is (BZ-RT-31)")
+	void rocket_explodesAtTheWall() {
+		wallAt(2);
+
+		fire(slowGun(ProjectileType.ROCKET, 3), 10);
+
+		assertEquals(1, blasts.size());
+		assertEquals(2.0, blasts.get(0).getX(), 1e-6);
+	}
+
+	@Test
+	@DisplayName("a wall the visual would have reached alone before the second step: the blast is there too (BZ-RT-31)")
+	void rocket_explodesAtTheWallOfTheSecondStep() {
+		wallAt(5);
+
+		fire(slowGun(ProjectileType.ROCKET, 3), 10);
+
+		assertEquals(1, blasts.size());
+		assertEquals(5.0, blasts.get(0).getX(), 1e-6);
+	}
+
+	@Test
+	@DisplayName("the visual died on the person in front: the step is traced all the same and the direct hit lands (BZ-RT-31)")
+	void visualGoneBeforeTheFirstStep_directHitLands() {
+		LivingEntity person = range.person(LivingEntity.class, 2, 0);
+		GunWeapon    rocket = slowGun(ProjectileType.ROCKET, 3);
+		visualGone = true;
+
+		fire(rocket, 10);
+
+		verify(person, times(1)).damage(eq(30.0), any());
+		assertEquals(1, blasts.size());
+		assertEquals(1.4, blasts.get(0).getX(), 1e-6);
+	}
+
+	@Test
+	@DisplayName("a visual removed in mid-air ends the flight: one blast there, no task left")
+	void visualRemovedInMidAir_endsTheFlight() {
+		GunWeapon rocket = slowGun(ProjectileType.ROCKET, 3);
+		when(range.world().getPlayers()).thenAnswer(invocation -> List.of());
+
+		fire(rocket, 4);
+		assertTrue(blasts.isEmpty());
+		assertEquals(1, scheduler.pending());
+
+		double reached = visualAt.getX();
+		visualGone = true;
+		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class)) {
+			bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class));
+			bukkit.when(Bukkit::getScheduler).thenReturn(scheduler.scheduler());
+			scheduler.tick();
+			scheduler.tick();
+		}
+
+		assertEquals(1, blasts.size());
+		assertEquals(reached, blasts.get(0).getX(), 3.01);
+		assertEquals(0, scheduler.pending());
+	}
+
+}
