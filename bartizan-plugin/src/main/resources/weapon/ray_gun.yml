@@ -39,8 +39,8 @@ Shoot:
          Damage_Multiplier_Per_Target: 0.85
       Damage:
          # Lower than the Arc Lance - the ray gun trades raw damage for its radiation flavour/lore.
-         Base: 3.0
-         Per_Level: 3.0
+         Base: 5.0
+         Per_Level: 5.0
          Head: 2.0
          Knockback: 0.4
          Fire_Ticks: 0
