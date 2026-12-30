@@ -199,6 +199,13 @@ class WeaponInteractTriggerReleaseTest {
 		return gun;
 	}
 
+	/**
+	 * The rounds of a 20-a-second gun held up to {@code last}: all but the one right after the press's own (BZ-FA-27).
+	 */
+	private static List<Long> everyTickTo(long last) {
+		return LongStream.rangeClosed(0, last).filter(tick -> tick != 1).boxed().toList();
+	}
+
 	@SuppressWarnings("unchecked")
 	private <V> Map<UUID, V> map(String field) throws ReflectiveOperationException {
 		Field declared = WeaponInteract.class.getDeclaredField(field);
@@ -224,11 +231,10 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		// Projectile.Cooldown 0 and 1 fire every tick, 2 every other tick, 4 every fourth - from the press on,
-		// through the 4 ticks a repeat may still be on its way, and not one tick later.
+		// Projectile.Cooldown 0 and 1 fire every tick but the first after the press (BZ-FA-27), 2 every other tick, 4
+		// every fourth - through the 4 ticks a repeat may still be on its way, and not one tick later.
 		long step = Math.max(1, cooldown);
-		List<Long> expected = LongStream.rangeClosed(0, lastRepeat + 4).filter(tick -> tick % step == 0).boxed()
-		                                .toList();
+		List<Long> expected = everyTickTo(lastRepeat + 4).stream().filter(tick -> tick % step == 0).toList();
 		assertEquals(expected, rounds);
 	}
 
@@ -254,7 +260,7 @@ class WeaponInteractTriggerReleaseTest {
 			for (int i = 0; i < 10; i++) clock.tick();
 		}
 
-		assertEquals(LongStream.rangeClosed(0, lastRepeat + 4).boxed().toList(), rounds);
+		assertEquals(everyTickTo(lastRepeat + 4), rounds);
 		verify(recoil, times(1)).resetRecoilPattern();
 	}
 
@@ -394,7 +400,28 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
+	}
+
+	/**
+	 * BZ-FA-27, measured with a real client: it reports the release of a 60 ms click one tick after the press and that
+	 * of a 120 ms click two ticks after it, which gave 2 and 3 rounds.
+	 */
+	@ParameterizedTest(name = "released {0} tick(s) after the press: {1} round(s)")
+	@CsvSource({"1, 1", "2, 2"})
+	@DisplayName("exact: a quick click with a 20-a-second gun fires one round, a slower one two")
+	void exact_quickClick_firesOneRound(long releasedAt, int expected) {
+		exactMode(true, true);
+		gun(0, SelectiveFire.AUTO);
+
+		try (MockedConstruction<GunAction> rounds = mockConstruction(GunAction.class)) {
+			run(20, tick -> {
+				if (tick == 0) pressAndUse();
+				if (tick == releasedAt) handRaised = false;
+			});
+
+			assertEquals(expected, rounds.constructed().size());
+		}
 	}
 
 	/**
@@ -431,7 +458,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -451,7 +478,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	/**
@@ -478,7 +505,7 @@ class WeaponInteractTriggerReleaseTest {
 			for (int i = 0; i < 10; i++) clock.tick();
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 39).boxed().toList(), rounds);
+		assertEquals(everyTickTo(39), rounds);
 		verify(recoil, times(1)).resetRecoilPattern();
 		assertEquals(0, clock.pending(), "the burst is over - nothing left scheduled");
 	}
@@ -506,7 +533,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -527,7 +554,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	@Test
@@ -547,7 +574,7 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		// no use state on the server: the repeats decide, as in the fallback
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -585,7 +612,7 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		assertFalse(TriggerRelease.isExact(gun));
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -603,7 +630,7 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		assertFalse(TriggerRelease.isExact(gun));
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	/**
@@ -667,7 +694,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 15).boxed().toList(), rounds);
+		assertEquals(everyTickTo(15), rounds);
 	}
 
 	/**
@@ -731,7 +758,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	/**
@@ -756,7 +783,7 @@ class WeaponInteractTriggerReleaseTest {
 				}
 			});
 
-			assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+			assertEquals(everyTickTo(12), rounds);
 		}
 	}
 
@@ -794,8 +821,8 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		// held 0-20: stopped at 5 and silent through the rest of the hold; the fresh press at 30 fires again
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds.subList(0, 5));
-		assertEquals(30L, rounds.get(5));
+		assertEquals(everyTickTo(4), rounds.subList(0, 4));
+		assertEquals(30L, rounds.get(4));
 	}
 
 	/**
@@ -828,7 +855,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	/**
@@ -853,7 +880,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 		verify(recoil, times(1)).resetRecoilPattern();
 	}
 

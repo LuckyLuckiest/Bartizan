@@ -60,7 +60,8 @@ public class FullAutoTask extends Timer {
 	private final Runnable        onCancel;
 	private final EffectRunner    effectRunner;
 
-	private int tickIndex;
+	private int     tickIndex;
+	private boolean firstTick = true;
 
 	/**
 	 * @param triggerHeld asked once per scheduled tick, before anything else - {@code false} ends the burst on that
@@ -114,6 +115,15 @@ public class FullAutoTask extends Timer {
 		// Sprinting: deny on a weapon that started firing while merely walking).
 		if (!itemStack.hasItemMeta() || weapon.isReloading() || CircumstanceRules.firstDenied(player, weapon) != null) {
 			cancel();
+			return;
+		}
+
+		// BZ-FA-27: the release of even the shortest click arrives one tick after the press, just too late for this
+		// task's first tick - a round here doubled every quick click of a 20-a-second gun. The cadence moves on, so
+		// slower guns, which have no round due on this tick, keep theirs.
+		if (firstTick) {
+			firstTick = false;
+			tickIndex++;
 			return;
 		}
 
