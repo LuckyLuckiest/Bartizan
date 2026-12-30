@@ -1,6 +1,7 @@
 package org.luckyraven.bartizan.file;
 
 import lombok.CustomLog;
+import lombok.Getter;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.keystone.persistence.FileManager;
@@ -29,6 +30,9 @@ public class WeaponLoader extends FolderLoader {
 	private final FileManager       fileManager;
 	private final WeaponAddon       weaponAddon;
 	private final AmmunitionManager ammunitionManager;
+	// what /bartizan reload shows the player who typed it
+	@Getter
+	private final List<String>      problems = new ArrayList<>();
 
 	public WeaponLoader(Bartizan bartizan,
 	                    FileManager fileManager,
@@ -74,10 +78,17 @@ public class WeaponLoader extends FolderLoader {
 	public void initialize() {
 		new DeliveredFiles(bartizan.getDataFolder().toPath(), WeaponLoader::shipped).deliver("weapon", shippedFiles());
 
+		problems.clear();
 		this.load(true, fileHandler -> {
 			try {
-				weaponAddon.registerWeapon(ammunitionManager, fileHandler);
+				weaponAddon.registerWeapon(ammunitionManager, fileHandler)
+				           .issues()
+				           .forEach(issue -> problems.add(issue.render()));
+			} catch (RuntimeException exception) {
+				problems.add(fileHandler.getName() + ".yml could not be loaded: " + exception.getMessage());
+				throw exception;
 			} catch (InvalidConfigurationException exception) {
+				problems.add(exception.getMessage());
 				log.error("There was a problem loading the weapon: {}", exception.getMessage());
 			}
 		}, fileManager);

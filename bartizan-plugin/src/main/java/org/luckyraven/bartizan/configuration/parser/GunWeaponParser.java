@@ -151,6 +151,7 @@ public class GunWeaponParser {
 		gun.setNpcTrigger(new GunWeapon.NpcTrigger(npc.whole("Rounds", 1, 100), npc.whole("Pause", 1, 1200)));
 
 		gun.setClassValues(Set.copyOf(fromClass));
+		gun.setStatNumbers(numbers.shown());
 		return gun;
 	}
 

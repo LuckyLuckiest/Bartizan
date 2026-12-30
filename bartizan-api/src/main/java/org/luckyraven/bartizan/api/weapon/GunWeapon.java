@@ -49,6 +49,8 @@ public class GunWeapon extends Weapon {
 	private GunClass    gunClass;
 	/** The {@code Stats} keys the gun file left out, so the class filled them. */
 	private Set<String> classValues = Set.of();
+	// every number under Stats as it was read, in the order of the file format
+	private Map<String, String> statNumbers = Map.of();
 	private NpcTrigger  npcTrigger  = new NpcTrigger(1, 5);
 
 	/**

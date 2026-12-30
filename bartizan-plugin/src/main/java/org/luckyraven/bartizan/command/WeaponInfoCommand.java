@@ -14,7 +14,9 @@ import org.luckyraven.keystone.datastructure.JsonFormatter;
 import org.luckyraven.keystone.datastructure.Tree;
 import org.luckyraven.bartizan.file.BartizanMessages;
 import org.luckyraven.bartizan.util.BartizanChatUtil;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.Weapon;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 import org.luckyraven.bartizan.weapon.WeaponManager;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
@@ -22,9 +24,12 @@ import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 class WeaponInfoCommand extends SubArgument {
+
+	private static final double IRON_ARMOUR = 15;
 
 	private final Bartizan      bartizan;
 	private final Tree<Argument> tree;
@@ -94,6 +99,59 @@ class WeaponInfoCommand extends SubArgument {
 	private void sendInfo(CommandSender sender, Weapon weapon) {
 		JsonFormatter jsonFormatter = new JsonFormatter();
 		sender.sendMessage(jsonFormatter.formatToJson(BartizanChatUtil.color(buildInfo(weapon)), " ".repeat(3)));
+
+		if (weapon instanceof GunWeapon gun && gun.getGunClass() != null) sendStats(sender, gun);
+	}
+
+	/** Every number under Stats, then what they mean in a fight. */
+	private void sendStats(CommandSender sender, GunWeapon gun) {
+		String fromClass = BartizanMessages.WEAPON_FROM_CLASS.toString()
+		                                                     .replace("%class%", gun.getGunClass().getKey());
+
+		gun.getStatNumbers().forEach((key, value) -> sender.sendMessage(
+				BartizanMessages.WEAPON_STAT_LINE.toString()
+				                                 .replace("%name%", key.substring("Stats.".length()))
+				                                 .replace("%value%", value)
+				                                 + (gun.getClassValues().contains(key) ? fromClass : "")));
+
+		int hits       = hits(gun, 0);
+		int armourHits = hits(gun, IRON_ARMOUR);
+		if (hits == 0 || armourHits == 0) return;
+
+		sender.sendMessage(BartizanMessages.WEAPON_TIME_TO_KILL.toString()
+		                                                       .replace("%hits%", String.valueOf(hits))
+		                                                       .replace("%time%", time(gun, hits))
+		                                                       .replace("%armour_hits%", String.valueOf(armourHits))
+		                                                       .replace("%armour_time%", time(gun, armourHits)));
+	}
+
+	private static String time(GunWeapon gun, int hits) {
+		return String.format(Locale.ROOT, "%.2f", seconds(gun, hits));
+	}
+
+	/**
+	 * Body shots up close that take 20 health, all pellets together. The armour formula is the normal one of
+	 * Minecraft (no toughness), on the armour that is left after {@code Armor_Piercing}, as the raytracer does it.
+	 * 0 = this gun does no damage.
+	 */
+	static int hits(GunWeapon gun, double armour) {
+		double damage = gun.getStats().get(GunStat.DAMAGE);
+		double left   = armour * (1 - gun.getStats().get(GunStat.ARMOR_PIERCING));
+		double taken  = damage * (1 - Math.max(left * 0.2, Math.min(left - damage / 2, 20)) / 25);
+		double shot   = taken * gun.getProjectileData().getPellets();
+
+		// the small amount keeps 20 / 4.000000001 at five hits
+		return shot > 0 ? (int) Math.ceil(20 / shot - 1e-9) : 0;
+	}
+
+	/** From the first hit to the last one, with the pause the fire clock puts between bursts. */
+	static double seconds(GunWeapon gun, int hits) {
+		int rounds = gun.roundsPerPull();
+		int last   = hits - 1;
+		// a burst of n rounds starts every n + 2 shots, see GunFireDispatcher
+		int shots = rounds > 1 ? last / rounds * (rounds + 2) + last % rounds : last;
+
+		return shots * gun.getStats().ticksPerShot() / 20;
 	}
 
 	private String buildInfo(Weapon weapon) {

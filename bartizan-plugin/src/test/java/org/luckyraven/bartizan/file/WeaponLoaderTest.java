@@ -13,6 +13,7 @@ import org.luckyraven.keystone.persistence.FileManager;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -65,6 +66,24 @@ class WeaponLoaderTest {
 			assertFalse(capture.any(Level.INFO, "There was a problem loading the weapon"),
 			            "the parse failure must not be logged at INFO, indistinguishable from routine startup chatter");
 		}
+	}
+
+	@Test
+	void theProblemsOfAllWeaponFilesAreKept() throws Exception {
+		Bartizan     bartizan = mockBartizan();
+		Files.createDirectories(tempDir.resolve("weapon"));
+		Files.writeString(tempDir.resolve("weapon/broken.yml"), "Some_Unrelated_Key: 1\n");
+
+		WeaponLoader loader = new WeaponLoader(bartizan, new FileManager(bartizan), new WeaponAddon(null),
+		                                       new AmmunitionManager());
+		loader.initialize();
+		long first = loader.getProblems().stream().filter(line -> line.contains("broken")).count();
+		assertTrue(first > 0, "a file that did not load counts too");
+
+		loader.clear();
+		loader.initialize();
+		assertEquals(first, loader.getProblems().stream().filter(line -> line.contains("broken")).count(),
+		             "a reload starts the list again");
 	}
 
 }
