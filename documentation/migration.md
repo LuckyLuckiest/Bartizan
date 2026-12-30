@@ -857,3 +857,46 @@ The numbers changed their meaning too, so do not copy them one to one.
 - The recoil no longer turns the view to the right.
 - A gun without `Weapon_Consumed` is no longer gone after its first shot.
 - The WeaponMechanics importer writes the new layout.
+
+## 27. 0.7.6 → 0.7.7 — new sounds
+
+All sounds of a gun are in one block, `Sound:`, at the root of the gun file. The shot, the reload, the empty click,
+the aim and the explosion sounds are all there. The list of moments and every key is in
+[gun-files.md](gun-files.md), chapter "Sounds".
+
+### What you notice
+
+- Players without the resource pack now hear the Minecraft sounds of the guns. Before, nine guns could be silent for
+  them.
+- A far shot arrives a little later than the gun is fired: about one tick for every 10 blocks.
+- Guns are heard from different distances (`Heard_Blocks`): pistols 96 blocks, rifles 160, snipers 256.
+- The shipped guns have new Minecraft sounds. The old ones were never heard well; reloading the M4 played the death
+  sound of the Wither.
+- Fewer sounds are sent at once in a big fight.
+
+### What you have to do
+
+| Your files | What to do |
+|---|---|
+| Shipped gun files | Nothing. Their sounds are in the `Sound:` block now |
+| Your gun files with `Shoot.Sound`, `Reload.Sound` or `Scope.Sound` | Nothing. The old blocks still work, and your guns keep their sounds. Move a sound into `Sound:` when you want to change it |
+| Your gun file with a sound entry in `Effects:` for the same event (for example On_Shoot) | Nothing is played for that event, because the `Effects:` entry wins. Move that sound into `Sound:` |
+| Your own `Default_Sound` and `Custom_Sound` | Still read. `Default_Sound` becomes the layer `Main`, `Custom_Sound` becomes the layer `Pack` |
+| Your own weapon without a `Class` (knife, grenade, beam, flamethrower, syringe gun) | It gets only the base sounds, so write its own `Shot`, `Explode` and so on in `Sound:` |
+| `settings.yml` (old file) | It keeps its own sound entries for `On_Critical` and `On_Explode` in `Default_Effects`, and then these entries win. Remove them, so the critical and explosion sounds do not play twice |
+| `settings.yml` (you want the pack rule for another plugin's pack) | Add `Sounds: Pack_Check: any_pack`. The default is `auto` |
+| `plugins/Bartizan/sounds.yml` | New file, shipped with the plugin. Its `Base` block holds the sounds every gun shares. Edit it only if you want the same change for all guns |
+
+### Old blocks still work
+
+Your old guns do not have to be changed. The order is: `sounds.yml` `Base`, then the class block, then the gun
+file's `Sound:` block. The old blocks of the gun file are read into the same place. Only an `Effects:` entry for the
+same event silences a sound.
+
+### How a player hears a shot
+
+- With Gangland and the resource pack loaded: the pack sounds.
+- With Gangland and the pack refused, failed or still loading: the Minecraft sounds.
+- Bartizan alone, without a pack: the Minecraft sounds.
+- Another plugin's pack and no Gangland: the Minecraft sounds. If you put the gun sounds into that pack, set
+  `Pack_Check: any_pack`.

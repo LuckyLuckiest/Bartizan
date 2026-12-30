@@ -108,7 +108,7 @@ Computer players shoot with the `Standing` spread. A gun of the class `Sniper` m
 | `Circumstance.Sprinting` | `deny`: no shooting while sprinting | Allowed; `deny` for Rifle, Sniper, Machine_Gun, Launcher |
 | `Weapon_Consumed.Consume_On_Shot` | Items of the gun used up per shot | 0 |
 | `Weapon_Consumed.Time` | Takes the gun away after this time | Never |
-| `Sound.…` | Shot, empty, fly-by and hit sounds. `Default_…` is a Minecraft sound, `Custom_…` a resource pack sound. `Flyby_Range` in blocks | Standard sounds, `Flyby_Range` 3 |
+| `Sound` | Every sound of the gun, see "Sounds" below. Old `Sound.…` blocks are still read | Sounds of the class and `sounds.yml` |
 
 ### Shoot.Projectile
 
@@ -141,9 +141,175 @@ Computer players shoot with the `Standing` spread. A gun of the class `Sniper` m
 | `Ammunition.Types` | A list, when the gun takes several. Not together with `Ammo_Type` | |
 | `Ammunition.Consume` | Ammunition pieces one reload uses | 1 |
 | `Reload.Auto_Reload_When_Empty`, `Reload.Shoot_Delay_After_Reload` | Reload by itself / ticks before the gun can shoot again | See the shipped files |
-| `Reload.Sound`, `Reload.Action_Bar` | Reload sounds and the texts "Reloading...", "Opening..." | Standard |
-| `Scope` | Sound, `Night_Vision`, `Shoot_Delay_After_Scope`, `Zoom_Stacking`. The zoom level is `Stats.Zoom` | Plain scope |
+| `Reload.Action_Bar` | The texts "Reloading...", "Opening..." | Standard |
+| `Scope` | `Night_Vision`, `Shoot_Delay_After_Scope`, `Zoom_Stacking`. The zoom level is `Stats.Zoom`. Scope sounds are in "Sounds" | Plain scope |
 | `HUD`, `Modifiers`, `Effects`, `Death_Messages` | Extras. The shipped files show them | None |
+
+## Sounds
+
+Every sound of a gun is in one block, `Sound:`, at the root of the gun file. It replaces the old
+blocks `Shoot.Sound`, `Throw.Sound`, `Attack.Sound`, `Reload.Sound` and `Scope.Sound`. The old blocks still
+work: old files keep their sounds (see [migration.md](migration.md) section 27).
+
+### Where the sounds stand
+
+A gun gets its sounds in three steps. The later step wins, line by line:
+
+1. `plugins/Bartizan/sounds.yml`, the block `Base`. It holds the sounds every gun shares.
+2. The block with the name of the gun's `Class` (`Pistol`, `Rifle`, ...). Guns only.
+3. The `Sound:` block of the gun file.
+
+A weapon without a `Class` (knives, grenades, beam guns, the flamethrower, the syringe gun) gets only `Base`.
+Its file must name its own sounds.
+
+### The moments
+
+A moment is one thing that happens: a shot, a reload step, an empty click. The keys are the same in
+`sounds.yml` and in the gun file:
+
+| Moment | When | Who hears it |
+|---|---|---|
+| `Shot` | The gun fires | The shooter (the bang and the metal), other players close by |
+| `Middle` | A shot further away | Other players, 32 to 80 blocks |
+| `Far` | A shot far away | Other players, 80 blocks to `Heard_Blocks` |
+| `Tail` | Echo when the firing stops | Players 0 to 80 blocks away. Rifles, machine gun, shotguns, snipers |
+| `Pass` | A bullet flies past you | Each player it passes, from the side it passed |
+| `Impact` | A bullet hits somebody | Players near the hit, 16 blocks |
+| `Hit` | You hit somebody | Only you |
+| `Critical` | A critical hit | Only you |
+| `Head` | A headshot | Only you |
+| `Armor_Break` | A hit breaks armour | You and the victim |
+| `Kill` | You kill somebody | Only you |
+| `Empty` | You press the trigger with no round | Only you |
+| `Low_Ammo` | The last quarter of the magazine, at most the last 10 rounds | Only you |
+| `Last_Round` | The last round | Only you |
+| `Reload_Start` | Reload begins | You, and players 12 blocks away |
+| `Reload_Insert` | Each magazine or shell goes in | You, and players 12 blocks away |
+| `Reload_End` | The bolt goes back and forward | You, and players 12 blocks away |
+| `Aim_In`, `Aim_Out` | Aiming on and off | Only you |
+| `Mode` | Change of fire mode | Only you |
+| `Equip` | Drawing the gun | Only you |
+| `Explode`, `Explode_Far` | An explosion, close and far | Everyone in range |
+
+Beside the moments there are three numbers, all in blocks:
+
+- `Heard_Blocks`: how far the shot is heard. It is not the range of the bullet.
+- `Pass_Blocks`: how far from the bullet a player hears the passing snap.
+- `Explode_Heard_Blocks`: how far an explosion is heard.
+
+### One layer
+
+A moment has one or more layers. Each layer is a free name with these keys:
+
+| Key | What it does | Default |
+|---|---|---|
+| `Sound` | The Minecraft sound name (`ENTITY_FIREWORK_ROCKET_BLAST`, the `ENTITY_`, `BLOCK_` and `ITEM_` prefixes may be left out) or a resource pack name | Needed |
+| `Volume` | 0 to 1 | 1.0 |
+| `Pitch` | 0.5 to 2.0 | 1.0 |
+| `After` | Ticks to wait before this layer plays | 0 |
+
+`Sound: none` removes a layer. A gun has at most 4 layers for one moment, not counting `Pack`.
+
+```yaml
+Sound:
+   Shot:
+      Bang:
+         Pitch: 0.9
+```
+
+This changes only the pitch of the bang of the shot. Every other layer stays as it is.
+
+### Change one sound of one gun
+
+Write only the line that changes, under the moment and the layer, in the gun file. The rest comes from
+`sounds.yml`. Example: a rifle with a quieter shot:
+
+```yaml
+Sound:
+   Shot:
+      Bang:
+         Volume: 0.6
+```
+
+If the layer has a `Pack` line, players with the resource pack hear the `Pack` line. So if you change the
+`Pitch` of a `Pack` sound, change it too.
+
+### Remove one sound of one gun
+
+Write `Sound: none` on that layer:
+
+```yaml
+Sound:
+   Reload_Insert:
+      Catch:
+         Sound: none
+```
+
+### Use another class's sounds
+
+Write `Set:` with the class name under `Sound:`. The gun then takes the sounds of that class block
+(for example a pistol that sounds like a sniper):
+
+```yaml
+Sound:
+   Set: Sniper
+```
+
+### How far a gun is heard
+
+A shot takes time to reach the ear: one tick (1/20 second) for every 10 blocks. Bullets hit at once, so you
+hear the snap of a bullet before the gun. Your own sounds, hits, kills and reloads are never delayed.
+
+| Blocks | Delay |
+|---|---|
+| 8 | none |
+| 32 | 0.15 s |
+| 80 | 0.4 s |
+| 160 | 0.8 s |
+| 256 | 1.25 s |
+
+The 10 blocks per tick is a fixed number in the code, not a setting. It is a guess until it is tested.
+
+Loudness falls in a straight line from full at the shooter to 20 percent at the edge of `Heard_Blocks`,
+then there is no sound. The sound comes from a point 3 blocks from the listener's head, in the direction of the
+shooter. All gun sounds follow the player's own "Players" slider.
+
+Typical `Heard_Blocks` values: pistol, revolver and flare gun 96; MP5 and shotguns 112; rifles and rocket
+launcher 160; minigun and explosions 192; snipers 256; a gun with a silencer 8.
+
+The police hear guns by their own numbers in `cops.yml`, not by `Heard_Blocks`.
+
+### Players with and without the resource pack
+
+Nine of the 13 guns have a sound in the resource pack (`Pack` lines). Bartizan chooses for each player:
+
+| Server | What players hear |
+|---|---|
+| With Gangland, resource pack loaded | The pack sounds |
+| With Gangland, pack refused, failed or still loading | The Minecraft sounds |
+| Bartizan alone, no pack | The Minecraft sounds |
+| Another plugin's pack, no Gangland | The Minecraft sounds |
+
+A pack sound is never sent on a guess. A moment without a `Pack` line always plays the Minecraft sounds.
+
+Known limit: Gangland cannot tell resource packs apart. On 1.20.3 and newer, a player who refused Gangland's
+pack but took another pack counts as "has the pack".
+
+### Pack_Check
+
+In `settings.yml`:
+
+```yaml
+Sounds:
+   Pack_Check: auto
+```
+
+- `auto` (the default): a player has the pack only when Gangland's pack is loaded.
+- `any_pack`: a player has the pack when his client has loaded any resource pack successfully. Use it if you put
+  the gun sounds into another plugin's pack.
+
+The shipped `Default_Effects` in `settings.yml` no longer have the sound entries of `On_Critical` and `On_Explode`,
+so those sounds do not play twice. Sounds now come from the `Sound:` block.
 
 ## The seven classes
 
