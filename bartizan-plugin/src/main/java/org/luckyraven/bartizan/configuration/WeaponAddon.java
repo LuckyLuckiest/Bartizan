@@ -28,6 +28,7 @@ import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
+import org.luckyraven.bartizan.item.GunItemLines;
 import org.luckyraven.bartizan.configuration.parser.*;
 import org.luckyraven.bartizan.api.weapon.dto.*;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
@@ -214,7 +215,13 @@ public class WeaponAddon {
 		weapon.setPlaceholder(placeholder);
 		// exact trigger release (0.5.2): every build/rebuild of a gun item adds - or, with the switch off, strips -
 		// the 1.21.11+ use-state components
-		if (weapon instanceof GunWeapon) weapon.setItemFinisher(item -> TriggerRelease.applyItemState(weapon, item));
+		// and it is the one place that writes the bars on a gun
+		if (weapon instanceof GunWeapon) {
+			weapon.setItemFinisher((gun, item) -> {
+				TriggerRelease.applyItemState(gun, item);
+				GunItemLines.writeLines((GunWeapon) gun, item);
+			});
+		}
 
 		if (!report.isEmpty()) report.log(log);
 

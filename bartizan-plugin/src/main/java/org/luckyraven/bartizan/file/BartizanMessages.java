@@ -55,6 +55,21 @@ public enum BartizanMessages {
 	IMPORT_NOT_FOUND("Errors.Import.Not_Found", Type.ERROR),
 	IMPORT_DONE("Commands.Import.Done", Type.COMMAND),
 
+	// the lines on a gun item
+	GUN_DAMAGE("Gun_Item.Damage", Type.OTHER),
+	GUN_PELLETS("Gun_Item.Pellets", Type.OTHER),
+	GUN_HITS("Gun_Item.Hits", Type.OTHER),
+	GUN_ONE_HIT("Gun_Item.One_Hit", Type.OTHER),
+	GUN_FIRE_RATE("Gun_Item.Fire_Rate", Type.OTHER),
+	GUN_BURST("Gun_Item.Burst", Type.OTHER),
+	GUN_RANGE("Gun_Item.Range", Type.OTHER),
+	GUN_ACCURACY("Gun_Item.Accuracy", Type.OTHER),
+	GUN_AIMED("Gun_Item.Aimed", Type.OTHER),
+	GUN_CONTROL("Gun_Item.Control", Type.OTHER),
+	GUN_MOBILITY("Gun_Item.Mobility", Type.OTHER),
+	GUN_MAGAZINE("Gun_Item.Magazine", Type.OTHER),
+	GUN_MAGAZINE_ONE_BY_ONE("Gun_Item.Magazine_One_By_One", Type.OTHER),
+
 	// death
 	DEAD_USING_WEAPON("Death.Weapon", Type.OTHER, true),
 	;

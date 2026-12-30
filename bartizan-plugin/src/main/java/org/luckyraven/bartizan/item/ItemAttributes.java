@@ -34,6 +34,8 @@ public abstract class ItemAttributes implements ItemConverter {
 			var loreLines = Arrays.stream(lore.split(",")).map(String::trim).map(BartizanChatUtil::color).toList();
 
 			meta.setLore(loreLines);
+			// our own lines went with the old lore, so they have to be written again
+			meta.getPersistentDataContainer().remove(GunItemLines.LINES);
 		}
 
 		if (attributes.containsKey("color") && meta instanceof LeatherArmorMeta leatherArmorMeta) {

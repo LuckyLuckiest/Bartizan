@@ -37,7 +37,7 @@ import org.luckyraven.bartizan.api.weapon.WeaponType;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 @Getter
 @Setter
@@ -154,12 +154,13 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 	private Placeholder          placeholder;
 	/**
 	 * Last pass over every item {@link #buildItem} builds and {@link #updateWeaponData} rewrites - injected by the
-	 * plugin after construction like {@link #placeholder}, and shared by every copy of the template. Bartizan uses it
-	 * for its version-gated item components (0.5.2: the 1.21.11+ use state behind exact trigger-release detection).
+	 * plugin after construction like {@link #placeholder}, and shared by every copy of the template, so it is told
+	 * which copy the item belongs to. Bartizan uses it for its version-gated item components (0.5.2: the 1.21.11+ use
+	 * state behind exact trigger-release detection) and for the bars on a gun.
 	 * {@code null} leaves the item as built.
 	 */
 	@Nullable
-	private Consumer<ItemStack>  itemFinisher;
+	private BiConsumer<Weapon, ItemStack> itemFinisher;
 
 	protected Weapon(UUID uuid, String name, String displayName, WeaponType category, Material material,
 	                 int customModelData, short durability, List<String> lore, boolean dropHologram,
@@ -499,7 +500,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		ItemStack item = builder.build();
 		applyAttributeModifiers(item);
 		applyCrossbowChargedProjectile(item);
-		if (itemFinisher != null) itemFinisher.accept(item);
+		if (itemFinisher != null) itemFinisher.accept(this, item);
 		return item;
 	}
 
@@ -569,7 +570,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 			applyAttributeModifiers(itemBuilder.build());
 		}
 
-		if (itemFinisher != null) itemFinisher.accept(itemBuilder.build());
+		if (itemFinisher != null) itemFinisher.accept(this, itemBuilder.build());
 	}
 
 	/**
