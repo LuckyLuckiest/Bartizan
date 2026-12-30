@@ -47,6 +47,7 @@ import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.raytrace.WeaponVisualSpawner;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.keystone.bean.BeanLifecycle;
+import org.luckyraven.keystone.npc.NpcSupport;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -738,13 +739,19 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	/**
 	 * Applies {@code living.damage(amount, shooter)} while temporarily clearing invulnerability — a weapon hit must
 	 * land even on an entity currently flagged invulnerable by vanilla/another plugin — then restores whatever the
-	 * flag was set to beforehand (BZ-RT-04). Previously the flag was cleared and never restored, so the first
-	 * weapon shot to ever touch a deliberately-invulnerable entity (an admin in god mode, a spawn-protected mob, an
+	 * flag was set to beforehand (BZ-RT-04). A real player with the flag on takes no damage at all (BZ-RT-34).
+	 * Previously the flag was cleared and never restored, so the first
+	 * weapon shot to ever touch a deliberately-invulnerable entity (a spawn-protected mob, an
 	 * NPC inside a plugin-driven invulnerability window) permanently cleared it. Static so {@code BeamAction}
 	 * shares it (BZ-RT-21) and it's directly unit-testable with a mocked {@link LivingEntity}.
 	 */
 	public static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
 		boolean wasInvulnerable = living.isInvulnerable();
+		// BZ-RT-34 (owner's decision): god mode protects a real player from everything. The trick below is for NPCs, which
+		// are shot at while still flagged from their spawn. Not left to damage(): the game lets a creative shooter
+		// through the flag.
+		if (wasInvulnerable && living instanceof Player && !isNpc(living)) return;
+
 		living.setInvulnerable(false);
 		// BZ-RT-24: on Paper 1.21 isInvulnerable() is derived, not the raw flag - also true for a removed entity (a
 		// player on the death screen) and a player whose client has not loaded since respawn/join. Still true with the
@@ -756,6 +763,13 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 		} finally {
 			living.setInvulnerable(rawFlag);
 		}
+	}
+
+	/**
+	 * Package-private so a test can stub it: {@code NpcSupport} can't be mocked without Citizens on the classpath.
+	 */
+	static boolean isNpc(Entity entity) {
+		return NpcSupport.isNpc(entity);
 	}
 
 	private static double zoneDelta(DamageData dd, BodyZone zone) {
