@@ -116,6 +116,30 @@ class BeamActionImpactTest {
 	}
 
 	@Test
+	@DisplayName("a refused hit (no-fight area, creative): no push, fire, sound or counted hit (BZ-FA-17)")
+	void refusedHit_doesNothing() {
+		Player victim = range.person(Player.class, 10, 0);
+		when(victim.getHealth()).thenReturn(100.0);
+
+		fireBeam();
+
+		verify(victim).damage(anyDouble(), any());
+		assertUntouched(victim);
+	}
+
+	@Test
+	@DisplayName("a player in god mode: nothing at all (BZ-RT-34)")
+	void godMode_doesNothing() {
+		Player victim = range.person(Player.class, 10, 0);
+		victim.setInvulnerable(true);
+
+		fireBeam();
+
+		assertUntouched(victim);
+		assertTrue(victim.isInvulnerable());
+	}
+
+	@Test
 	@DisplayName("a hit that landed: push, fire, sound and one counted hit")
 	void landedHit() {
 		Player victim = range.person(Player.class, 10, 0);
