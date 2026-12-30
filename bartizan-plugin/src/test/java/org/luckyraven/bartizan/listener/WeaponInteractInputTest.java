@@ -6,8 +6,10 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
@@ -383,6 +385,24 @@ class WeaponInteractInputTest {
 		assertTrue(cooldowns.containsKey(melee.getUuid()), "the swap must not let the next swing skip Cooldown");
 	}
 
+	// BZ-FA-16
+
+	@Test
+	@DisplayName("a hotbar swap away from a gun and back keeps the wait between two shots")
+	void hotbarSwap_keepsFireRateLock() {
+		gun(HandlingData.Trigger.RIGHT_CLICK);
+		when(inventory.getItem(0)).thenReturn(item);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteract(click(Action.RIGHT_CLICK_AIR));
+			listener.onWeaponHeld(new PlayerItemHeldEvent(player, 0, 1));
+			listener.onWeaponHeld(new PlayerItemHeldEvent(player, 1, 0));
+			listener.onPlayerInteract(click(Action.RIGHT_CLICK_AIR));
+
+			assertEquals(1, shots.constructed().size(), "the swap let the next shot skip the wait");
+		}
+	}
+
 	// BZ-EV-15 review + BZ-EV-09: an F swap or an inventory click unscopes only what this plugin scoped
 
 	private ScopeData scopeOn(GunWeapon gun, boolean scoped) {
@@ -553,15 +573,126 @@ class WeaponInteractInputTest {
 		verify(event).setCancelled(true);
 	}
 
+	// BZ-EV-37: since Spigot 1.19.2 the arm swing at somebody in reach raises no LEFT_CLICK_AIR (SPIGOT-5607), so the
+	// damage event is the click; older servers send both for one click
+
+	private EntityDamageByEntityEvent hit(EntityDamageEvent.DamageCause cause) {
+		EntityDamageByEntityEvent event = leftClick(mock(Entity.class), false);
+		when(event.getCause()).thenReturn(cause);
+		return event;
+	}
+
 	@Test
-	@DisplayName("a left click on any other entity does not fire a left_click gun from the damage event: its arm swing does")
-	void otherEntityLeftClick_leftClickGun_leftToTheSwing() {
+	@DisplayName("a left click on somebody in reach fires a left_click gun once, even if an arm swing follows")
+	void entityLeftClick_leftClickGun_firesOnce() {
+		gun(HandlingData.Trigger.LEFT_CLICK);
+
+		EntityDamageByEntityEvent event = hit(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onEntityDamage(event);
+			assertEquals(1, shots.constructed().size());
+
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+			assertEquals(1, shots.constructed().size(), "the swing of the same click fired a second shot");
+		}
+		verify(event).setCancelled(true);
+	}
+
+	@Test
+	@DisplayName("a left click on somebody in reach does not fire a right_click gun")
+	void entityLeftClick_rightClickGun_doesNotFire() {
+		gun(HandlingData.Trigger.RIGHT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onEntityDamage(hit(EntityDamageEvent.DamageCause.ENTITY_ATTACK));
+
+			assertTrue(shots.constructed().isEmpty());
+		}
+	}
+
+	@Test
+	@DisplayName("damage that is no click - the plugin's own, or thorns on the holder's armour - never fires a left_click gun")
+	void damageWithoutAClick_leftClickGun_doesNotFire() {
 		gun(HandlingData.Trigger.LEFT_CLICK);
 
 		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
-			listener.onEntityDamage(leftClick(mock(Entity.class), false));
+			listener.onEntityDamage(hit(EntityDamageEvent.DamageCause.THORNS));
+
+			WeaponRaytracer.setRaytraceDamageInProgress(true);
+			try {
+				listener.onEntityDamage(hit(EntityDamageEvent.DamageCause.ENTITY_ATTACK));
+			} finally {
+				WeaponRaytracer.setRaytraceDamageInProgress(false);
+			}
+
+			EntityDamageByEntityEvent pending = hit(EntityDamageEvent.DamageCause.ENTITY_ATTACK);
+			ThrowableAction.pendingDamage.add(pending.getEntity().getUniqueId());
+			listener.onEntityDamage(pending);
 
 			assertTrue(shots.constructed().isEmpty());
+		}
+	}
+
+	// BZ-EV-38: only the fire-rate lock may stop a left_click gun's next click. The lock runs on the wall clock, so
+	// the tests lift it by hand.
+
+	private void swing() {
+		listener.onPlayerAnimation(new PlayerAnimationEvent(player));
+	}
+
+	private void leftClickAfterLock(GunWeapon gun, Action action) {
+		GunFireDispatcher.unlock(gun.getUuid());
+		listener.onPlayerInteract(click(action));
+	}
+
+	@Test
+	@DisplayName("a left_click gun fires on every click in the air once its fire-rate lock has run out, however quick")
+	void leftClickGun_quickClicksInTheAir_eachFire() {
+		GunWeapon gun = gun(HandlingData.Trigger.LEFT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+			swing();
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_AIR));
+			swing();
+			assertEquals(1, shots.constructed().size(), "the fire-rate lock still holds");
+
+			leftClickAfterLock(gun, Action.LEFT_CLICK_AIR);
+			assertEquals(2, shots.constructed().size(), "a click in the air is always a click of its own");
+		}
+	}
+
+	/** A held left button on a block swings the arm every client tick, and now and then starts the block afresh. */
+	@Test
+	@DisplayName("a left button held on a block fires a left_click gun once")
+	void leftClickGun_heldOnABlock_firesOnce() {
+		GunWeapon gun = gun(HandlingData.Trigger.LEFT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_BLOCK));
+			for (int tick = 0; tick < 10; tick++) swing();
+
+			leftClickAfterLock(gun, Action.LEFT_CLICK_BLOCK);
+			swing();
+			// the view turns, and the server's ray misses the block the client still digs at
+			leftClickAfterLock(gun, Action.LEFT_CLICK_AIR);
+
+			assertEquals(1, shots.constructed().size(), "the held button fired again");
+		}
+	}
+
+	@Test
+	@DisplayName("a left_click gun fires on every click at a block: the arm rests in between")
+	void leftClickGun_clicksOnABlock_eachFire() throws InterruptedException {
+		GunWeapon gun = gun(HandlingData.Trigger.LEFT_CLICK);
+
+		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+			listener.onPlayerInteract(click(Action.LEFT_CLICK_BLOCK));
+			swing();
+			Thread.sleep(200);
+			leftClickAfterLock(gun, Action.LEFT_CLICK_BLOCK);
+
+			assertEquals(2, shots.constructed().size());
 		}
 	}
 

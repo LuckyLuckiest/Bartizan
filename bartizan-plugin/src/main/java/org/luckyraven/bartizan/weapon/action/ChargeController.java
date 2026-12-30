@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.weapon.action;
 
+import lombok.Setter;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -40,6 +41,12 @@ public class ChargeController {
 
 	private int     level;
 	private boolean released;
+	/**
+	 * Whether RMB may still be down, kept up to date by the caller. While it is {@code false} the charge gains no
+	 * level; one that fell due meanwhile follows if the hold turns out to go on (BZ-FA-32).
+	 */
+	@Setter
+	private boolean held = true;
 
 	public ChargeController(JavaPlugin plugin, Weapon weapon, ChargeData data, EffectRunner effectRunner,
 	                        Map<UUID, RepeatingTimer> activeTasks, IntConsumer onFire) {
@@ -81,14 +88,12 @@ public class ChargeController {
 	/**
 	 * Stops the timer and, if the reached level is at least {@code Min_Level_To_Fire}, invokes {@code onFire} with
 	 * it. Releasing below the minimum cancels silently — nothing was consumed yet, so there is nothing to refund.
-	 * Idempotent: a second call (e.g. the manual release after {@code Auto_Fire_At_Max} already fired) is a no-op.
+	 * Idempotent: a second call (e.g. the manual release after {@code Auto_Fire_At_Max} already fired) is a no-op, and
+	 * so is one after {@link #cancel}.
 	 */
 	public void release(Player player) {
 		if (released) return;
-		released = true;
-
-		RepeatingTimer timer = activeTasks.remove(weapon.getUuid());
-		if (timer != null) timer.stop();
+		cancel();
 
 		if (level >= data.getMinLevelToFire()) {
 			onFire.accept(level);
@@ -96,11 +101,21 @@ public class ChargeController {
 	}
 
 	/**
+	 * Ends the charge without a shot (BZ-FA-31).
+	 */
+	public void cancel() {
+		released = true;
+
+		RepeatingTimer timer = activeTasks.remove(weapon.getUuid());
+		if (timer != null) timer.stop();
+	}
+
+	/**
 	 * One charge tick, delegated to by the {@link RepeatingTimer} started in {@link #start}. Package-private so it
 	 * can be driven directly in a unit test without a scheduler.
 	 */
 	void tick(Player player, long tickCount) {
-		if (tickCount % data.getTimePerLevel() == 0 && level < data.getMaxLevel()) {
+		if (held && level < data.getMaxLevel() && tickCount >= (long) level * data.getTimePerLevel()) {
 			level++;
 			ActionBarManager.send(player, "&6Charging... &e[" + "■".repeat(level) +
 			                              "□".repeat(data.getMaxLevel() - level) + "]");

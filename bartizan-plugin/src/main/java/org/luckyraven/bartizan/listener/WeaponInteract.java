@@ -11,9 +11,12 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryInteractEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
@@ -125,6 +128,12 @@ public class WeaponInteract implements Listener {
 	 */
 	private static final long MELEE_DEDUP_WINDOW_MS = 150L;
 
+	/**
+	 * How long a left_click gun's arm must have rested since its last shot before the button counts as released (see
+	 * {@link #isLeftStillDown}): more than one tick, so that a held button survives a tick of network jitter.
+	 */
+	private static final long LEFT_RELEASE_MS = 75L;
+
 	private final JavaPlugin         plugin;
 	private final WeaponService      weaponService;
 	private final WeaponRaytracer    raytracer;
@@ -158,11 +167,15 @@ public class WeaponInteract implements Listener {
 	 */
 	private final Map<UUID, AtomicReference<WeaponData>> pressHoldState;
 	/**
-	 * Per-weapon release callbacks invoked by the charge hold's per-tick release check ({@link #handleChargeHold})
-	 * when it detects RMB has been released. Used by charge-then-release weapons (biological, beam) to fire once the
-	 * player lets go of RMB.
+	 * The last shot of each left_click gun, which takes the place of {@link #pressHoldState} for them (BZ-EV-38, see
+	 * {@link #isLeftStillDown}).
 	 */
-	private final Map<UUID, Runnable>                    releaseCallbacks;
+	private final Map<UUID, LeftClickShot>               leftClickShots;
+	/**
+	 * The running charge of each charge-then-release weapon (biological, beam), from the press until the per-tick
+	 * check in {@link #handleChargeHold} sees RMB released, or {@link #cancelCharge} ends it.
+	 */
+	private final Map<UUID, ChargeController>            charges;
 	private final Map<UUID, FullAutoTask>                autoTasks;
 	private final Map<UUID, RepeatingTimer>              activeTasks;
 	private final Map<UUID, Long>                        meleeCooldowns;
@@ -179,6 +192,10 @@ public class WeaponInteract implements Listener {
 	 * arm swing of that same click uses it up (see {@link #isClickBoxSwing}).
 	 */
 	private final Map<UUID, Long>                        lastClickBoxMs;
+	/**
+	 * The weapon each player is zoomed in with, for as long as {@link #watchZoom} looks after it.
+	 */
+	private final Map<UUID, Weapon>                      zoomed;
 	/**
 	 * Players whose client was seen sending a right-click while the server held its gun's use state - a client in
 	 * the use state sends none, so this one does not follow it (an older or Bedrock client through ViaBackwards,
@@ -210,12 +227,14 @@ public class WeaponInteract implements Listener {
 		this.continuousFire     = new ConcurrentHashMap<>();
 		this.equipDelayUntil    = new ConcurrentHashMap<>();
 		this.pressHoldState     = new ConcurrentHashMap<>();
-		this.releaseCallbacks   = new ConcurrentHashMap<>();
+		this.leftClickShots     = new ConcurrentHashMap<>();
+		this.charges            = new ConcurrentHashMap<>();
 		this.autoTasks          = new ConcurrentHashMap<>();
 		this.activeTasks        = new ConcurrentHashMap<>();
 		this.meleeCooldowns     = new ConcurrentHashMap<>();
 		this.lastMeleeSwingMs   = new ConcurrentHashMap<>();
 		this.lastClickBoxMs     = new ConcurrentHashMap<>();
+		this.zoomed             = new ConcurrentHashMap<>();
 		this.repeatClients      = ConcurrentHashMap.newKeySet();
 		instance                = this;
 	}
@@ -297,6 +316,7 @@ public class WeaponInteract implements Listener {
 			// Scope-out for a spyglass weapon is driven by SpyglassScopeTask's isHandRaised() poll, not a second
 			// click - the client won't send another PlayerInteractEvent while the item is in use.
 			if (scopingIn && spyglassScope) spyglassScopeTask.register(player, weapon);
+			else if (scopingIn) watchZoom(player, weapon);
 
 			return;
 		}
@@ -343,6 +363,9 @@ public class WeaponInteract implements Listener {
 		event.setUseInteractedBlock(Event.Result.DENY);
 		event.setUseItemInHand(exactUse ? Event.Result.ALLOW : Event.Result.DENY);
 
+		boolean leftOnBlock = gunLeftTrigger && event.getAction() == Action.LEFT_CLICK_BLOCK;
+		if (gunLeftTrigger && isLeftStillDown(gunWeapon.getUuid(), leftOnBlock)) return;
+
 		SelectiveFire selectiveFire = gunWeapon.getCurrentSelectiveFire();
 
 
@@ -353,6 +376,9 @@ public class WeaponInteract implements Listener {
 			// handle the BURST and SINGLE modes
 			shootOtherModes(gunWeapon, player, useStarts);
 		}
+
+		LeftClickShot leftShot = leftClickShots.get(gunWeapon.getUuid());
+		if (leftOnBlock && leftShot != null) leftShot.onBlock = true;
 
 		// The press can put the gun's material on a cooldown itself (a Cooldown effect on the shot, or
 		// HUD.Reload_Item_Cooldown on an empty magazine's reload): vanilla then refuses the use the client already
@@ -382,7 +408,7 @@ public class WeaponInteract implements Listener {
 
 	/**
 	 * {@code Information.Cancel.Arm_Swing} (default {@code false}): cancels the left-click arm-swing animation
-	 * while holding a weapon configured with the flag.
+	 * while holding a weapon configured with the flag. Also counts the swings for {@link #isLeftStillDown}.
 	 */
 	@EventHandler
 	public void onPlayerAnimation(PlayerAnimationEvent event) {
@@ -394,6 +420,9 @@ public class WeaponInteract implements Listener {
 
 		Weapon weapon = weaponService.validateAndGetWeapon(player, item);
 		if (weapon == null) return;
+
+		LeftClickShot leftShot = leftClickShots.get(weapon.getUuid());
+		if (leftShot != null) leftShot.swings++;
 
 		HandlingData handling = weapon.getHandlingData();
 		if (handling != null && handling.getCancel().armSwing()) {
@@ -504,7 +533,12 @@ public class WeaponInteract implements Listener {
 		// cancel the default Minecraft attack damage for all other weapon types.
 		event.setCancelled(true);
 
-		if (clickBox) handleClickBoxSwing(player);
+		// BZ-EV-37: this is the click itself for a left_click gun - since 1.19.2 Spigot raises no LEFT_CLICK_AIR for the
+		// arm swing at somebody in reach. ENTITY_ATTACK only: thorns on the holder's armour names him as damager too.
+		boolean leftClickShot = weapon instanceof GunWeapon && isLeftClickTrigger(weapon) &&
+		                        event.getCause() == EntityDamageEvent.DamageCause.ENTITY_ATTACK;
+
+		if (clickBox || leftClickShot) handleClickBoxSwing(player);
 	}
 
 	/**
@@ -520,10 +554,11 @@ public class WeaponInteract implements Listener {
 	}
 
 	/**
-	 * The client may send no arm swing for a left click on an Interaction entity, and at any other entity that swing's
-	 * {@code LEFT_CLICK_AIR} is what fires a left_click gun and toggles every other weapon's scope. So the click is
-	 * handled as that event here. If a swing does follow, it must not act again: the press gate drops a second shot,
-	 * {@link #tryClaimMeleeSwing} a second melee swing and {@link #isClickBoxSwing} a second scope toggle.
+	 * The client may send no arm swing for a left click on an Interaction entity, and the server may raise no
+	 * {@code LEFT_CLICK_AIR} for the swing at any other one (BZ-EV-37), the event that fires a left_click gun and
+	 * toggles every other weapon's scope. So the click is handled as that event here. If it does follow, it must not
+	 * act again: the fire-rate lock drops a second shot, {@link #tryClaimMeleeSwing} a second melee swing and
+	 * {@link #isClickBoxSwing} a second scope toggle.
 	 */
 	private void handleClickBoxSwing(Player player) {
 		// read again: a melee hit may just have worn the item out
@@ -630,11 +665,60 @@ public class WeaponInteract implements Listener {
 		unScopeMainHand(event);
 	}
 
+	@EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+	public void onInventoryOpen(InventoryOpenEvent event) {
+		if (event.getPlayer() instanceof Player player) cancelCharge(player);
+	}
+
+	/**
+	 * LOWEST: {@code WeaponQuitCleanupListener} clears the held weapon's state on death too, but another plugin may
+	 * have emptied the hand by then.
+	 */
+	@EventHandler(priority = EventPriority.LOWEST)
+	public void onPlayerDeath(PlayerDeathEvent event) {
+		cancelCharge(event.getEntity());
+	}
+
+	/**
+	 * Ends the held weapon's charge without a shot (BZ-FA-31): neither a client with a screen open nor a dead one
+	 * repeats the right-click, which read as letting go and fired. The hold itself stays until its repeats have
+	 * stopped, so the next charge needs a fresh press.
+	 */
+	private void cancelCharge(Player player) {
+		Weapon weapon = weaponService.validateAndGetWeapon(player, player.getInventory().getItemInMainHand());
+		if (weapon == null) return;
+
+		ChargeController charge = charges.get(weapon.getUuid());
+		if (charge != null) charge.cancel();
+	}
+
 	private void unScopeMainHand(InventoryInteractEvent event) {
 		if (!(event.getWhoClicked() instanceof Player player)) return;
 
 		Weapon weapon = weaponService.validateAndGetWeapon(player, player.getInventory().getItemInMainHand());
 		if (weapon != null) weapon.unScope(player, false);
+	}
+
+	/**
+	 * Ends the zoom once {@code weapon} is no longer in the main hand (BZ-EV-39): {@code /clear} or another plugin takes
+	 * it without any event, and the zoom's SLOWNESS never runs out by itself. {@code SpyglassScopeTask} does the same
+	 * for a spyglass scope.
+	 */
+	private void watchZoom(Player player, Weapon weapon) {
+		UUID playerUuid = player.getUniqueId();
+
+		// a further zoom step: already watched
+		if (zoomed.put(playerUuid, weapon) == weapon) return;
+
+		everyTick(() -> {
+			if (weapon.getScopeData().isScoped() &&
+			    weaponService.getHeldHand(player, weapon.getUuid()) == EquipmentSlot.HAND) return true;
+
+			// a no-op when the zoom ended any other way
+			weapon.unScope(player, false);
+			zoomed.remove(playerUuid, weapon);
+			return false;
+		});
 	}
 
 	/**
@@ -682,12 +766,12 @@ public class WeaponInteract implements Listener {
 
 		UUID weaponUuid = pressKey(weapon, player);
 
-		// drop the SINGLE/BURST press lock, equip-delay gate and held-trigger gate so the next selection of this
-		// weapon starts on a clean trigger (applies to both gun and incendiary weapons, all of which share these
-		// maps)
-		GunFireDispatcher.unlock(weaponUuid);
+		// drop the equip-delay gate and held-trigger gate so the next selection of this weapon starts on a clean
+		// trigger (applies to both gun and incendiary weapons, all of which share these maps). The fire-rate lock
+		// stays: clearing it let a flick to another slot and back skip the wait between two shots (BZ-FA-16)
 		equipDelayUntil.remove(weaponUuid);
 		pressHoldState.remove(weaponUuid);
+		leftClickShots.remove(weaponUuid);
 
 		// drop the melee dedup timestamp. meleeCooldowns stays: it is the Melee.Cooldown gate itself, and clearing
 		// it here let a hotbar or F swap skip the cooldown (BZ-EV-01 review); a stale entry only gates the same
@@ -709,8 +793,8 @@ public class WeaponInteract implements Listener {
 			activeTask.stop();
 		}
 
-		// drop any pending biological release callback so the charge dies with the swap
-		releaseCallbacks.remove(weaponUuid);
+		// drop any running charge so it dies with the swap
+		charges.remove(weaponUuid);
 		continuousFire.remove(weaponUuid);
 	}
 
@@ -779,8 +863,7 @@ public class WeaponInteract implements Listener {
 		                                                   activeTasks, level -> action.fire(player, level),
 		                                                   action::previewTick);
 
-		handleChargeHold(weapon.getUuid(), player, () -> startCharge(weapon, player, controller),
-		                 () -> controller.release(player));
+		handleChargeHold(weapon, player, controller);
 	}
 
 	/**
@@ -795,8 +878,7 @@ public class WeaponInteract implements Listener {
 		ChargeController controller = new ChargeController(plugin, weapon, weapon.getBiologicalData().getCharge(),
 		                                                   effectRunner, activeTasks, level -> action.fire(player, level));
 
-		handleChargeHold(weapon.getUuid(), player, () -> startCharge(weapon, player, controller),
-		                 () -> controller.release(player));
+		handleChargeHold(weapon, player, controller);
 	}
 
 	/**
@@ -814,37 +896,46 @@ public class WeaponInteract implements Listener {
 
 	/**
 	 * Category-agnostic charge-then-release trigger for weapons whose fire action is a charge-and-release cycle
-	 * (biological now; beam at gate {@code HC}). The first RMB press invokes {@code start}; subsequent RMB presses
+	 * (biological now; beam at gate {@code HC}). The first RMB press starts {@code controller}; subsequent RMB presses
 	 * (Spigot fires them while RMB is held) refresh the hold. Once more than {@link #PRESS_RELEASE_TICKS} ticks pass
-	 * without one, the player has released RMB and {@code release} fires.
+	 * without one, the player has released RMB and the controller is released - at the level reached
+	 * {@link #TRIGGER_REPEAT_TICKS} ticks after the last press, the longest RMB can have been down: counted up to the
+	 * release check, a tap with a weapon that charges fast fired a level too high (BZ-FA-32).
 	 */
-	private void handleChargeHold(UUID weaponUuid, Player player, BooleanSupplier start, Runnable release) {
+	private void handleChargeHold(Weapon weapon, Player player, ChargeController controller) {
+		UUID weaponUuid = weapon.getUuid();
+
 		AtomicReference<WeaponData> existing = continuousFire.get(weaponUuid);
 		if (existing != null) {
 			existing.get().refresh();
+			charges.get(weaponUuid).setHeld(true);
 			return;
 		}
 
 		// Information.Equip_Delay gates a charge start like every other first press (BZ-EV-17)
 		if (isEquipDelayActive(weaponUuid)) return;
 
-		if (!start.getAsBoolean()) return;
+		if (!startCharge(weapon, player, controller)) return;
 
 		WeaponData                  hold = new WeaponData();
 		AtomicReference<WeaponData> ref  = new AtomicReference<>(hold);
 		continuousFire.put(weaponUuid, ref);
 
-		releaseCallbacks.put(weaponUuid, release);
+		charges.put(weaponUuid, controller);
 
-		// Main thread: the release callback raytraces — getNearbyEntities is main-thread only.
+		// Main thread: the release raytraces — getNearbyEntities is main-thread only.
 		everyTick(() -> {
-			// cleared by a swap/quit (which also dropped the callback): the charge died with it
+			// cleared by a swap/quit: the charge died with it
 			if (continuousFire.get(weaponUuid) != ref) return false;
-			if (hold.stillHeld(PRESS_RELEASE_TICKS)) return true;
+			if (hold.stillHeld(PRESS_RELEASE_TICKS)) {
+				// the next repeat is due by now: no more levels unless it still comes
+				if (hold.idleTicks >= TRIGGER_REPEAT_TICKS) controller.setHeld(false);
+				return true;
+			}
 
 			continuousFire.remove(weaponUuid, ref);
-			Runnable callback = releaseCallbacks.remove(weaponUuid);
-			if (callback != null) callback.run();
+			charges.remove(weaponUuid);
+			controller.release(player);
 			return false;
 		});
 	}
@@ -987,6 +1078,22 @@ public class WeaponInteract implements Listener {
 	}
 
 	/**
+	 * Whether a left click is only the button still held down since the gun's last shot (BZ-EV-38). A held left button
+	 * sends nothing in the air or at an entity, so a click there is always a new one. On a block the client starts the
+	 * block afresh every now and then (the item changed with the shot, the block broke on its side, creative mode), but
+	 * it also swings the arm on every tick, while a click leaves the arm at rest in between. So on a block it is the
+	 * same press as long as the swings since the shot fill the time since the shot. {@code LEFT_CLICK_AIR} is checked
+	 * too once a block was involved: the server's ray can miss the block the client still digs at.
+	 * // ponytail: takes a client tick as 50 ms - under a slowed /tick rate a held button reads as released
+	 */
+	private boolean isLeftStillDown(UUID weaponUuid, boolean onBlock) {
+		LeftClickShot shot = leftClickShots.get(weaponUuid);
+		if (shot == null || !onBlock && !shot.onBlock) return false;
+
+		return System.currentTimeMillis() - shot.firedAt - shot.swings * MILLIS_PER_TICK < LEFT_RELEASE_MS;
+	}
+
+	/**
 	 * {@code Information.Cancel.Break_Blocks} (default {@code true} — today's behaviour before gate {@code HE}).
 	 */
 	private boolean cancelsBreakBlocks(Player player) {
@@ -1014,6 +1121,22 @@ public class WeaponInteract implements Listener {
 	 */
 	private void engagePressHoldWatchdog(UUID weaponUuid, long lockTicks) {
 		engagePressHoldWatchdog(weaponUuid, lockTicks, null, false);
+	}
+
+	/**
+	 * {@link #engagePressHoldWatchdog(UUID, long)} for a gun. A left_click one gets the fire-rate lock only: its clicks
+	 * are no repeats of a held button, and counting them as such let quick clicking fire just once (BZ-EV-38).
+	 */
+	private void engageGunGate(GunWeapon weapon, Player player, long lockTicks, boolean useStarts) {
+		UUID weaponUuid = weapon.getUuid();
+
+		if (isLeftClickTrigger(weapon)) {
+			GunFireDispatcher.lock(weaponUuid, lockTicks);
+			leftClickShots.put(weaponUuid, new LeftClickShot());
+			return;
+		}
+
+		engagePressHoldWatchdog(weaponUuid, lockTicks, exactUser(weapon, player), useStarts);
 	}
 
 	/**
@@ -1079,14 +1202,14 @@ public class WeaponInteract implements Listener {
 		// so a held RMB doesn't re-fire ON_DENY every tick until release — matches the "once per press" contract.
 		HandlingData.Circumstance denied = CircumstanceRules.firstDenied(player, weapon);
 		if (denied != null) {
-			engagePressHoldWatchdog(weaponUuid, MIN_PRESS_LOCK_TICKS, exactUser(weapon, player), useStarts);
+			engageGunGate(weapon, player, MIN_PRESS_LOCK_TICKS, useStarts);
 			fireDeny(weapon, player, denied.key());
 			return;
 		}
 
 		long lockTicks = GunFireDispatcher.lockTicksFor(weapon);
 
-		engagePressHoldWatchdog(weaponUuid, lockTicks, exactUser(weapon, player), useStarts);
+		engageGunGate(weapon, player, lockTicks, useStarts);
 
 		// fire one shot (SINGLE) or one burst sequence (BURST). The inner SequenceTimer in shoot()
 		// already spaces individual burst rounds by projectileCooldown.
@@ -1114,7 +1237,7 @@ public class WeaponInteract implements Listener {
 
 			HandlingData.Circumstance denied = CircumstanceRules.firstDenied(player, weapon);
 			if (denied != null) {
-				engagePressHoldWatchdog(weaponUuid, MIN_PRESS_LOCK_TICKS, exactUser(weapon, player), useStarts);
+				engageGunGate(weapon, player, MIN_PRESS_LOCK_TICKS, useStarts);
 				fireDeny(weapon, player, denied.key());
 				return;
 			}
@@ -1193,6 +1316,23 @@ public class WeaponInteract implements Listener {
 		// no container open: the 2x2 crafting grid, which CraftInventoryView reports as CREATIVE in creative mode
 		InventoryType open = player.getOpenInventory().getType();
 		return open == InventoryType.CRAFTING || open == InventoryType.CREATIVE;
+	}
+
+	/**
+	 * The last shot (or denied press) of a left_click gun, see {@link #isLeftStillDown}.
+	 */
+	private static class LeftClickShot {
+
+		private final long firedAt = System.currentTimeMillis();
+		/**
+		 * Arm swings since, the one of the shot's own click included.
+		 */
+		private int     swings;
+		/**
+		 * A block was left-clicked with this shot or since.
+		 */
+		private boolean onBlock;
+
 	}
 
 	/**

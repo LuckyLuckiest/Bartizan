@@ -11,6 +11,8 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -43,6 +45,7 @@ import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.DurabilityData;
 import org.luckyraven.bartizan.api.weapon.dto.HandlingData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
+import org.luckyraven.bartizan.api.weapon.dto.ScopeData;
 import org.luckyraven.bartizan.api.weapon.ProjectileType;
 import org.luckyraven.bartizan.api.weapon.modifiers.BlockDamageManager;
 import org.luckyraven.bartizan.api.weapon.recoil.RecoilManager;
@@ -54,12 +57,15 @@ import org.luckyraven.bartizan.support.TickScheduler;
 import org.luckyraven.bartizan.weapon.CircumstanceRules;
 import org.luckyraven.bartizan.weapon.TriggerRelease;
 import org.luckyraven.bartizan.weapon.WeaponService;
+import org.luckyraven.bartizan.weapon.action.BiologicalAction;
 import org.luckyraven.bartizan.weapon.action.ChargeController;
 import org.luckyraven.bartizan.weapon.action.FullAutoTask;
 import org.luckyraven.bartizan.weapon.action.GunAction;
 import org.luckyraven.bartizan.weapon.action.GunFireDispatcher;
 import org.luckyraven.bartizan.weapon.action.IncendiaryAction;
 import org.luckyraven.keystone.nms.NmsVersion;
+import org.luckyraven.keystone.util.ActionBarManager;
+import org.luckyraven.keystone.util.ParticleUtil;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
@@ -77,6 +83,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -199,6 +206,13 @@ class WeaponInteractTriggerReleaseTest {
 		return gun;
 	}
 
+	/**
+	 * The rounds of a 20-a-second gun held up to {@code last}: all but the one right after the press's own (BZ-FA-27).
+	 */
+	private static List<Long> everyTickTo(long last) {
+		return LongStream.rangeClosed(0, last).filter(tick -> tick != 1).boxed().toList();
+	}
+
 	@SuppressWarnings("unchecked")
 	private <V> Map<UUID, V> map(String field) throws ReflectiveOperationException {
 		Field declared = WeaponInteract.class.getDeclaredField(field);
@@ -224,11 +238,10 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		// Projectile.Cooldown 0 and 1 fire every tick, 2 every other tick, 4 every fourth - from the press on,
-		// through the 4 ticks a repeat may still be on its way, and not one tick later.
+		// Projectile.Cooldown 0 and 1 fire every tick but the first after the press (BZ-FA-27), 2 every other tick, 4
+		// every fourth - through the 4 ticks a repeat may still be on its way, and not one tick later.
 		long step = Math.max(1, cooldown);
-		List<Long> expected = LongStream.rangeClosed(0, lastRepeat + 4).filter(tick -> tick % step == 0).boxed()
-		                                .toList();
+		List<Long> expected = everyTickTo(lastRepeat + 4).stream().filter(tick -> tick % step == 0).toList();
 		assertEquals(expected, rounds);
 	}
 
@@ -254,7 +267,7 @@ class WeaponInteractTriggerReleaseTest {
 			for (int i = 0; i < 10; i++) clock.tick();
 		}
 
-		assertEquals(LongStream.rangeClosed(0, lastRepeat + 4).boxed().toList(), rounds);
+		assertEquals(everyTickTo(lastRepeat + 4), rounds);
 		verify(recoil, times(1)).resetRecoilPattern();
 	}
 
@@ -324,6 +337,81 @@ class WeaponInteractTriggerReleaseTest {
 		assertEquals(List.of(15L), releases);
 	}
 
+	/**
+	 * The levels a charge weapon fires at when right-click is held from tick 0 through {@code lastRepeat}, with
+	 * {@code events} after each tick's repeat.
+	 */
+	private List<Integer> chargedShots(int timePerLevel, int maxLevel, long lastRepeat, LongConsumer events) {
+		BiologicalWeapon weapon = WeaponFixtures.biologicalWeapon(10);
+		weapon.getBiologicalData().getCharge().setTimePerLevel(timePerLevel);
+		weapon.getBiologicalData().getCharge().setMaxLevel(maxLevel);
+		when(weaponService.validateAndGetWeapon(player, item)).thenReturn(weapon);
+		List<Integer> levels = new ArrayList<>();
+
+		// both reach for live server internals (see ChargeControllerTest)
+		try (MockedStatic<ActionBarManager> ignoredBar = mockStatic(ActionBarManager.class);
+		     MockedStatic<ParticleUtil> ignoredRing = mockStatic(ParticleUtil.class);
+		     MockedConstruction<BiologicalAction> ignored = mockConstruction(BiologicalAction.class,
+				     (action, context) -> doAnswer(invocation -> levels.add(invocation.getArgument(1))).when(action)
+				                                                          .fire(eq(player), anyInt()))) {
+			run(lastRepeat + 20, tick -> {
+				if (repeatAt(tick, lastRepeat)) press();
+				events.accept(tick);
+			});
+		}
+		return levels;
+	}
+
+	/**
+	 * BZ-FA-32, with the shipped weapons' levels. The holds are the 0.2, 1, 2 and 3 seconds measured in the game, where
+	 * the last repeat came right before the release. 4 ticks past it is as long as the button can have been down.
+	 */
+	@ParameterizedTest(name = "{0}, last repeat at tick {3}: level {4}")
+	@CsvSource({"arc_lance,   8,  4, 4, 1", "arc_lance,   8,  4, 20, 3", "arc_lance,   8,  4, 40, 4", "arc_lance,   8,  4, 60, 4",
+	            "ray_gun,     15, 3, 4, 1", "ray_gun,     15, 3, 20, 2", "ray_gun,     15, 3, 40, 3", "ray_gun,     15, 3, 60, 3",
+	            "syringe_gun, 20, 3, 4, 1", "syringe_gun, 20, 3, 20, 2", "syringe_gun, 20, 3, 40, 3", "syringe_gun, 20, 3, 60, 3"})
+	@DisplayName("charge: the level counts no ticks past the point where the button must have been let go")
+	void charge_levelIsTheOneReachedAtTheRelease(String weapon, int timePerLevel, int maxLevel, long lastRepeat, int level) {
+		assertEquals(List.of(level), chargedShots(timePerLevel, maxLevel, lastRepeat, tick -> {
+		}));
+	}
+
+	/**
+	 * 3 ticks a level: levels fall due on ticks 2, 5, 8 and 11. The repeat of tick 4 lands on tick 5, after that tick's
+	 * level was held back, and is the last one - so the charge counts through tick 9.
+	 */
+	@Test
+	@DisplayName("charge: a level due while a repeat is a tick late is made up for")
+	void charge_lateRepeat_costsNoLevel() {
+		assertEquals(List.of(3), chargedShots(3, 5, 0, tick -> {
+			if (tick == 5) press();
+		}));
+	}
+
+	@Test
+	@DisplayName("charge: an inventory opening mid-charge ends it without a shot (BZ-FA-31)")
+	void charge_inventoryOpens_endsWithoutAShot() {
+		InventoryOpenEvent opened = mock(InventoryOpenEvent.class);
+		when(opened.getPlayer()).thenReturn(player);
+
+		assertEquals(List.of(), chargedShots(20, 3, 24, tick -> {
+			if (tick == 24) listener.onInventoryOpen(opened);
+		}));
+	}
+
+	@Test
+	@DisplayName("charge: death mid-charge ends it without a shot, even if another plugin then empties the hand (BZ-FA-31)")
+	void charge_death_endsWithoutAShot() {
+		PlayerDeathEvent death = mock(PlayerDeathEvent.class);
+		when(death.getEntity()).thenReturn(player);
+
+		assertEquals(List.of(), chargedShots(20, 3, 24, tick -> {
+			if (tick != 24) return;
+			listener.onPlayerDeath(death);
+			when(inventory.getItemInMainHand()).thenReturn(null);
+		}));
+	}
+
 	// ---------------------------------------------------------------------------------------------------------
 	// Flamethrower AUTO
 	// ---------------------------------------------------------------------------------------------------------
@@ -348,6 +436,59 @@ class WeaponInteractTriggerReleaseTest {
 		assertEquals(List.of(0L, 3L, 5L, 7L, 9L, 11L), sprays);
 	}
 
+
+	// ---------------------------------------------------------------------------------------------------------
+	// Zoom (BZ-EV-39)
+	// ---------------------------------------------------------------------------------------------------------
+
+	private void clickScope() {
+		listener.onPlayerInteract(new PlayerInteractEvent(player, Action.LEFT_CLICK_AIR, item, null, null,
+		                                                  EquipmentSlot.HAND));
+	}
+
+	/** A right_click gun with a scope of two zoom steps, in the main hand. */
+	private GunWeapon scopedGun() {
+		GunWeapon gun   = gun(4, SelectiveFire.SINGLE);
+		ScopeData scope = new ScopeData();
+		scope.setLevel(4);
+		scope.setZoomStacks(2);
+		gun.setScopeData(scope);
+		when(weaponService.getHeldHand(player, gun.getUuid())).thenReturn(EquipmentSlot.HAND);
+		return gun;
+	}
+
+	@Test
+	@DisplayName("a zoom ends when the weapon is taken out of the hand without an event (/clear, another plugin)")
+	void zoom_weaponTakenAway_ends() {
+		GunWeapon gun = scopedGun();
+
+		clickScope();
+		for (int i = 0; i < 40; i++) clock.tick();
+		assertTrue(gun.getScopeData().isScoped(), "the weapon is still held: the zoom must stay");
+
+		when(weaponService.getHeldHand(player, gun.getUuid())).thenReturn(null);
+		clock.tick();
+
+		assertFalse(gun.getScopeData().isScoped(), "the player stays slowed for ever");
+		// false: only a zoom's own SLOWNESS is taken off, never a flashbang's
+		verify(gun).unScope(player, false);
+		assertEquals(0, clock.pending());
+	}
+
+	@Test
+	@DisplayName("one check per zoom: a further zoom step adds none, and zooming out ends it")
+	void zoom_oneCheckAtATime() {
+		scopedGun();
+
+		clickScope();
+		clock.tick();
+		clickScope();
+		assertEquals(1, clock.pending());
+
+		clickScope(); // out
+		clock.tick();
+		assertEquals(0, clock.pending());
+	}
 
 	// ---------------------------------------------------------------------------------------------------------
 	// Exact release detection (1.21.11+ use state)
@@ -394,7 +535,28 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
+	}
+
+	/**
+	 * BZ-FA-27, measured with a real client: it reports the release of a 60 ms click one tick after the press and that
+	 * of a 120 ms click two ticks after it, which gave 2 and 3 rounds.
+	 */
+	@ParameterizedTest(name = "released {0} tick(s) after the press: {1} round(s)")
+	@CsvSource({"1, 1", "2, 2"})
+	@DisplayName("exact: a quick click with a 20-a-second gun fires one round, a slower one two")
+	void exact_quickClick_firesOneRound(long releasedAt, int expected) {
+		exactMode(true, true);
+		gun(0, SelectiveFire.AUTO);
+
+		try (MockedConstruction<GunAction> rounds = mockConstruction(GunAction.class)) {
+			run(20, tick -> {
+				if (tick == 0) pressAndUse();
+				if (tick == releasedAt) handRaised = false;
+			});
+
+			assertEquals(expected, rounds.constructed().size());
+		}
 	}
 
 	/**
@@ -431,7 +593,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -451,7 +613,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	/**
@@ -478,7 +640,7 @@ class WeaponInteractTriggerReleaseTest {
 			for (int i = 0; i < 10; i++) clock.tick();
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 39).boxed().toList(), rounds);
+		assertEquals(everyTickTo(39), rounds);
 		verify(recoil, times(1)).resetRecoilPattern();
 		assertEquals(0, clock.pending(), "the burst is over - nothing left scheduled");
 	}
@@ -506,7 +668,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -527,7 +689,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	@Test
@@ -547,7 +709,7 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		// no use state on the server: the repeats decide, as in the fallback
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -585,7 +747,7 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		assertFalse(TriggerRelease.isExact(gun));
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	@Test
@@ -603,7 +765,7 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		assertFalse(TriggerRelease.isExact(gun));
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds);
+		assertEquals(everyTickTo(4), rounds);
 	}
 
 	/**
@@ -667,7 +829,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 15).boxed().toList(), rounds);
+		assertEquals(everyTickTo(15), rounds);
 	}
 
 	/**
@@ -731,7 +893,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	/**
@@ -756,7 +918,7 @@ class WeaponInteractTriggerReleaseTest {
 				}
 			});
 
-			assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+			assertEquals(everyTickTo(12), rounds);
 		}
 	}
 
@@ -794,8 +956,8 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		// held 0-20: stopped at 5 and silent through the rest of the hold; the fresh press at 30 fires again
-		assertEquals(List.of(0L, 1L, 2L, 3L, 4L), rounds.subList(0, 5));
-		assertEquals(30L, rounds.get(5));
+		assertEquals(everyTickTo(4), rounds.subList(0, 4));
+		assertEquals(30L, rounds.get(4));
 	}
 
 	/**
@@ -828,7 +990,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 	}
 
 	/**
@@ -853,7 +1015,7 @@ class WeaponInteractTriggerReleaseTest {
 			});
 		}
 
-		assertEquals(LongStream.rangeClosed(0, 12).boxed().toList(), rounds);
+		assertEquals(everyTickTo(12), rounds);
 		verify(recoil, times(1)).resetRecoilPattern();
 	}
 

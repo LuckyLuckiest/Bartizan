@@ -29,10 +29,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * The AUTO first-shot delay: {@code WeaponInteract.shootFullAuto} fires the first round synchronously via
- * {@code fireFirstRound()} and relies on the scheduled task resuming the cadence table on the very next tick. If the
- * initial delay ever drifts back to the projectile cooldown, every fresh AUTO press waits that long before its first
- * round and the cadence table is evaluated from the wrong index. Plus the trigger-held contract (0.5.2): asked first
- * on every scheduled tick, never for the press's own round.
+ * {@code fireFirstRound()} and relies on the scheduled task resuming the cadence table on the very next tick (which
+ * itself never fires, BZ-FA-27). If the initial delay ever drifts back to the projectile cooldown, every fresh AUTO
+ * press waits that long before its first round and the cadence table is evaluated from the wrong index. Plus the
+ * trigger-held contract (0.5.2): asked first on every scheduled tick, never for the press's own round.
  */
 @DisplayName("FullAutoTask")
 class FullAutoTaskTest {
