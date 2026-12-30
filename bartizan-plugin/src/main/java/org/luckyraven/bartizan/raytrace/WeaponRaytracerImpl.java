@@ -740,10 +740,10 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 * land even on an entity currently flagged invulnerable by vanilla/another plugin — then restores whatever the
 	 * flag was set to beforehand (BZ-RT-04). Previously the flag was cleared and never restored, so the first
 	 * weapon shot to ever touch a deliberately-invulnerable entity (an admin in god mode, a spawn-protected mob, an
-	 * NPC inside a plugin-driven invulnerability window) permanently cleared it. Package-private static so it's
-	 * directly unit-testable with a mocked {@link LivingEntity}.
+	 * NPC inside a plugin-driven invulnerability window) permanently cleared it. Static so {@code BeamAction}
+	 * shares it (BZ-RT-21) and it's directly unit-testable with a mocked {@link LivingEntity}.
 	 */
-	static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
+	public static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
 		boolean wasInvulnerable = living.isInvulnerable();
 		living.setInvulnerable(false);
 		// BZ-RT-24: on Paper 1.21 isInvulnerable() is derived, not the raw flag - also true for a removed entity (a
