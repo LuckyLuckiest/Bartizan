@@ -595,3 +595,30 @@ This one breaks: members are removed and changed. Server owner side: `documentat
 - `weapon.dto.DropoffStep` and `DamageMath.dropoff(..)`.
 - `RecoilData.RecoilRandom`, the recoil pattern, `RecoilManager.resetRecoilPattern()`.
 - `SpreadManager.resetSpread()`.
+
+## 0.7.7 API delta
+
+This one breaks: a sound type is removed and replaced. Server owner side: `documentation/migration.md` §27.
+
+### New
+
+| Type | What it is |
+|---|---|
+| `weapon.sound.SoundSheet` | The sounds of one gun. Unchangeable. Package `org.luckyraven.bartizan.api.weapon.sound` |
+| `weapon.sound.SoundLayer` | One layer of a moment: a sound, its volume, pitch and delay in ticks. Same package |
+| `weapon.sound.SoundMoment` | The moments a gun can play (`SHOT`, `FAR`, `PASS`, `EMPTY`, `RELOAD_END`, ...). Same package |
+
+| Member | What it does |
+|---|---|
+| `Weapon#getSounds()` | Returns the `SoundSheet` of the gun |
+| `SoundSheet#layers(SoundMoment)` | The layers that play for one moment, in order |
+| `SoundSheet#pack(SoundMoment)` | The layer for players with the resource pack, or nothing when the moment has no `Pack` line |
+| `SoundSheet#getHeardBlocks()` | How far the shot is heard (`Heard_Blocks`) |
+| `SoundSheet#getPassBlocks()` | How far a passing bullet is heard (`Pass_Blocks`) |
+| `SoundSheet#getExplodeHeardBlocks()` | How far an explosion is heard (`Explode_Heard_Blocks`) |
+
+### Removed
+
+- `Weapon#getSoundData` and the class `SoundData`. Read the sounds with `Weapon#getSounds()` instead.
+- The old sound blocks of a gun file (`Shoot.Sound`, `Reload.Sound`, `Scope.Sound`) are no longer a place to read
+  from in code. The files still load: their sounds go into the new sheet.
