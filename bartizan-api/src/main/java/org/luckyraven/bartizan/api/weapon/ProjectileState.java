@@ -5,6 +5,7 @@ import lombok.Setter;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.RicochetModifier;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 
 /**
  * Tracks the runtime state of a projectile for modifier calculations.
@@ -30,7 +31,7 @@ public class ProjectileState {
 	private int depth;
 
 	public ProjectileState(GunWeapon weapon) {
-		this(weapon, weapon.getProjectileData().getDamage());
+		this(weapon, weapon.getStats().get(GunStat.DAMAGE));
 	}
 
 	/**

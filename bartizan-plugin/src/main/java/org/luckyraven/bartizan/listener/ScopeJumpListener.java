@@ -7,6 +7,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
+import org.luckyraven.bartizan.raytrace.ShooterStance;
 import org.luckyraven.keystone.bean.autowire.AutowireTarget;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
 import org.luckyraven.bartizan.api.weapon.Weapon;
@@ -34,10 +35,15 @@ public class ScopeJumpListener implements Listener {
 	public void onPlayerMove(PlayerMoveEvent event) {
 		Location to   = event.getTo();
 		Location from = event.getFrom();
-		// Only act when the player is moving upward
-		if (to == null || to.getY() <= from.getY()) return;
+		if (to == null) return;
 
-		Player    player = event.getPlayer();
+		Player player = event.getPlayer();
+		// a gun shoots wider while walking; turning the head alone is no walking
+		if (to.getX() != from.getX() || to.getZ() != from.getZ()) ShooterStance.walked(player);
+
+		// Only act when the player is moving upward
+		if (to.getY() <= from.getY()) return;
+
 		ItemStack item   = player.getInventory().getItemInMainHand();
 		Weapon    weapon = weaponService.validateAndGetWeapon(player, item);
 		if (weapon == null) return;

@@ -351,9 +351,19 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		reload.stopReloading();
 	}
 
+	/** Rounds in a full magazine, 0 for a weapon without one. The one place everything asks. */
+	public int getMagazineSize() {
+		return ammunitionData != null ? ammunitionData.getMaxMagCapacity() : 0;
+	}
+
+	/** Seconds one reload takes, or one round of it when the weapon loads round by round. */
+	public double getReloadSeconds() {
+		return reloadData != null ? reloadData.getCooldown() : 0.0;
+	}
+
 	public boolean isMagazineFull() {
 		if (ammunitionData == null) return true;
-		return currentMagCapacity >= ammunitionData.getMaxMagCapacity();
+		return currentMagCapacity >= getMagazineSize();
 	}
 
 	public boolean isMagazineEmpty() {
@@ -363,7 +373,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 
 	public void addAmmunition(int amount) {
 		if (ammunitionData == null) return;
-		currentMagCapacity = Math.min(ammunitionData.getMaxMagCapacity(), currentMagCapacity + amount);
+		currentMagCapacity = Math.min(getMagazineSize(), currentMagCapacity + amount);
 	}
 
 	/**
@@ -773,7 +783,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		if (ammunitionData == null) return displayName + "&r";
 
 		return String.format("%s&r &8«&6%d&7/&6%d&8»&r", displayName, currentMagCapacity,
-		                     ammunitionData.getMaxMagCapacity());
+		                     getMagazineSize());
 	}
 
 	protected SelectiveFire getSelectiveFireForTag() {
@@ -856,7 +866,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 
 		// ammunitionData and reloadData are final — Object.clone() already shallow-copies them.
 		// Only reset runtime state derived from them.
-		this.currentMagCapacity = source.ammunitionData != null ? source.ammunitionData.getMaxMagCapacity() : 0;
+		this.currentMagCapacity = source.getMagazineSize();
 		this.reload             = source.reload != null ? source.reload.clone() : null;
 		if (this.reload != null) this.reload.rebindWeapon(this);
 		this.currentSelectiveFire    = source.currentSelectiveFire;

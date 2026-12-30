@@ -115,7 +115,7 @@ class WeaponInfoCommand extends SubArgument {
 			                                .collect(Collectors.joining(", "));
 
 			info.append("\n&7Magazine&8: &b").append(weapon.getCurrentMagCapacity())
-			    .append("&7/&b").append(ammunitionData.getMaxMagCapacity())
+			    .append("&7/&b").append(weapon.getMagazineSize())
 			    .append("\n&7Ammo Type&8: &b").append(ammoTypeLabel);
 		}
 

@@ -45,10 +45,10 @@ class ShippedSpecialWeaponsTest {
 	@DisplayName("the rocket kills within 3.6 blocks, throws people away and breaks blocks that come back")
 	void rocket() {
 		YamlConfiguration rocket = weapon("rocket_launcher");
-		String            damage = "Shoot.Projectile.Damage.", blast = "Shoot.Projectile.Explosion.";
-		assertEquals(100, rocket.getInt(damage + "Base"));
-		assertEquals(20, rocket.getInt(damage + "Explosion_Damage") *
-		                 (1 - 3.6 / rocket.getDouble(damage + "Explosion_Radius")), 0.01);
+		String            blast  = "Shoot.Projectile.Explosion.";
+		assertEquals(100, rocket.getInt("Stats.Damage"));
+		assertEquals(1, rocket.getInt("Stats.Magazine"), "one rocket, then a long reload");
+		assertEquals(20, rocket.getInt(blast + "Damage") * (1 - 3.6 / rocket.getDouble(blast + "Radius")), 0.01);
 		assertTrue(rocket.getDouble(blast + "Knockback") >= 2);
 		assertTrue(rocket.getBoolean(blast + "Block_Damage"));
 		assertEquals(3, rocket.getDouble(blast + "Block_Radius"));

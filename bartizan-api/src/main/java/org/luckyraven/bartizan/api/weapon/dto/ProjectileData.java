@@ -12,10 +12,15 @@ public class ProjectileData {
 
 	private final double         speed;
 	private final ProjectileType type;
+	/** The damage of the gun file. The number that counts for a shot is {@code GunWeapon.getStats()}. */
 	private final double         damage;
 	private final int            consumed;
+	/** {@code Stats.Burst}: rounds for one click in burst mode. */
 	private final int            perShot;
-	private final int            cooldown;
+	/** {@code Stats.Fire_Rate} of the gun file, rounds a minute. */
+	@Builder.Default
+	private final double         fireRate = 1200;
+	/** The range of the gun file. The number that counts for a shot is {@code GunWeapon.getStats()}. */
 	private final int            distance;
 	/**
 	 * {@code Projectile.Particle}: draws the weapon's {@code Modifiers.Tracer} (or the default gray dust line when
@@ -27,8 +32,7 @@ public class ProjectileData {
 	private final double         gravity = 0.0;
 	/**
 	 * Pellets fired per shot — the hitscan "burst" count, historically hardcoded to 8 for
-	 * {@link ProjectileType#SPREAD} and 1 for every other type. {@code Projectile.Pellets} in YAML now configures
-	 * it directly ({@code GunWeaponParser} still applies that same type-based default); defaults to 1 here for any
+	 * {@link ProjectileType#SPREAD} and 1 for every other type. {@code Stats.Pellets} configures it; 1 here for any
 	 * caller that never sets it explicitly (test fixtures, older code paths).
 	 */
 	@Builder.Default
@@ -80,9 +84,9 @@ public class ProjectileData {
 	@Override
 	public String toString() {
 		return String.format(
-				"ProjectileData{speed=%.2f,type=%s,damage=%.2f,consumed=%d,perShot=%d,cooldown=%d,distance=%d,"
+				"ProjectileData{speed=%.2f,type=%s,damage=%.2f,consumed=%d,perShot=%d,fireRate=%.0f,distance=%d,"
 				+ "particle=%b,gravity=%.4f,pellets=%d,drag=%.4f,aliveTicks=%d,extinguishInWater=%b}",
-				speed, type, damage, consumed, perShot, cooldown, distance, particle, gravity, pellets, drag,
+				speed, type, damage, consumed, perShot, fireRate, distance, particle, gravity, pellets, drag,
 				aliveTicks, extinguishInWater);
 	}
 

@@ -8,8 +8,8 @@ import org.luckyraven.bartizan.api.weapon.dto.ScopeData;
 import org.luckyraven.bartizan.api.weapon.dto.SpreadData;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.FlatDamageModifier;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 
-import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,21 +81,19 @@ class WeaponCloneTest {
 	}
 
 	@Test
-	@DisplayName("clone deep-copies RecoilData's pattern list (each String[] entry is independently cloned)")
-	void clone_deepCopiesRecoilPattern() {
+	@DisplayName("clone copies RecoilData, SpreadData and the gun numbers")
+	void clone_copiesGunHandling() {
 		GunWeapon original = WeaponFixtures.gunWeapon(30, 1);
-		RecoilData recoil = new RecoilData();
-		recoil.setAmount(1.0);
-		List<String[]> pattern = new java.util.ArrayList<>();
-		pattern.add(new String[]{"1.0", "2.0"});
-		recoil.setPattern(pattern);
-		original.setRecoilData(recoil);
+		original.setRecoilData(new RecoilData(1, 0.5, 0, 0));
+		original.setSpreadData(new SpreadData(3, 2, 1, 1, 6, 0.2, 2, 0.4));
 
 		GunWeapon copy = original.clone();
-		copy.getRecoilData().getPattern().get(0)[0] = "999.0";
+		copy.getRecoilData().setUp(9);
+		copy.getSpreadData().setStanding(9);
 
-		assertEquals("1.0", original.getRecoilData().getPattern().get(0)[0],
-		             "the clone's pattern arrays must be independent copies, not shared references");
+		assertEquals(1, original.getRecoilData().getUp());
+		assertEquals(3, original.getSpreadData().getStanding());
+		assertEquals(5.0, copy.getStats().get(GunStat.DAMAGE), "the copy keeps the numbers of the gun");
 	}
 
 	@Test
@@ -141,13 +139,13 @@ class WeaponCloneTest {
 	@DisplayName("clone deep-copies GunWeapon's own DamageData (subclass-level clone, not just Weapon's)")
 	void clone_gunWeaponSubclass_deepCopiesDamageData() {
 		GunWeapon original = WeaponFixtures.gunWeapon(30, 1);
-		original.getDamageData().setHeadDamage(5.0);
+		original.getDamageData().setCriticalHitDamage(5.0);
 
 		GunWeapon copy = original.clone();
-		copy.getDamageData().setHeadDamage(999.0);
+		copy.getDamageData().setCriticalHitDamage(999.0);
 
 		assertNotSame(original.getDamageData(), copy.getDamageData());
-		assertEquals(5.0, original.getDamageData().getHeadDamage(),
+		assertEquals(5.0, original.getDamageData().getCriticalHitDamage(),
 		             "mutating the clone's DamageData must not affect the source's");
 	}
 

@@ -38,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -443,53 +444,28 @@ class WeaponAddonTest {
 		           "exception message should mention the missing key: " + exception.getMessage());
 	}
 
-	/**
-	 * Gate {@code BZ-CF-06}: an unrecognised {@code Category} silently resolved through
-	 * {@code WeaponType.getType}'s {@code default -> OTHER} (dispatching like a GUN), and an unresolvable
-	 * {@code Material} silently fell back to {@code FEATHER}, with no diagnostic at all.
-	 */
+	/** BZ-CF-06: a typing mistake loaded as some gun, or as a feather. Now the file is not loaded and says why. */
 	@Test
-	@DisplayName("registerWeapon: unrecognised Category/Material fall back with a WARNING instead of silently")
-	void registerWeapon_unknownCategoryAndMaterial_warnsAndFallsBack() throws Exception {
-		JavaPlugin        plugin            = PluginMocks.plugin(tempDir);
-		AmmunitionManager ammunitionManager = new AmmunitionManager();
-		ammunitionManager.register("test_ammo",
-				new Ammunition("test_ammo", "&7Test Ammo&r", XMaterial.IRON_INGOT.get(), 0, List.of()));
+	@DisplayName("registerWeapon: a wrong Class, Category or Material stops the file with the reason")
+	void registerWeapon_wrongClassCategoryMaterial_isNotLoaded() throws Exception {
+		assertNotLoaded("Class: Rifel\nInformation:\n   Name: x\n   Material: IRON_HOE\n",
+		                "there is no class 'Rifel'. Classes: Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher.");
+		assertNotLoaded("Information:\n   Name: x\n   Category: gunn\n   Material: IRON_HOE\n",
+		                "there is no Category 'gunn'");
+		assertNotLoaded("Information:\n   Name: x\n   Category: gun\n   Material: IRON_HOE\n",
+		                "the line Class is missing");
+		assertNotLoaded("Class: Rifle\nInformation:\n   Name: x\n   Material: NOT_A_REAL_MATERIAL\n",
+		                "NOT_A_REAL_MATERIAL");
+	}
 
-		File weaponFile = writeWeaponFile("typo_category.yml", """
-				Information:
-				   Name: "&7Typo&r"
-				   Category: "gunn"
-				   Material: "NOT_A_REAL_MATERIAL"
-				   Durability:
-				      Base: 100
+	private void assertNotLoaded(String yaml, String reason) throws Exception {
+		WeaponAddon weaponAddon = new WeaponAddon(null);
+		FileHandler handler     = new FileHandler(PluginMocks.plugin(tempDir), writeWeaponFile("wrong.yml", yaml));
 
-				Shoot:
-				   Selective_Fire: single
-				   Projectile:
-				      Speed: 20
-				      Type: BULLET
-				      Damage:
-				         Base: 5
-
-				Ammunition:
-				   Ammo_Type: "test_ammo"
-				""");
-
-		WeaponAddon  weaponAddon = new WeaponAddon(null);
-		ConfigReport report     = weaponAddon.registerWeapon(ammunitionManager, new FileHandler(plugin, weaponFile));
-
-		assertNotNull(weaponAddon.getWeapon("typo_category"),
-		              "an unrecognised Category/Material must still register the weapon under its OTHER/FEATHER "
-		              + "fallback");
-		assertTrue(report.issues().stream().anyMatch(
-				           issue -> issue.severity() == Severity.WARNING &&
-				                    issue.code().equals("weapon.unknown_category")),
-		           "expected a WARNING for the unrecognised Category");
-		assertTrue(report.issues().stream().anyMatch(
-				           issue -> issue.severity() == Severity.WARNING &&
-				                    issue.code().equals("weapon.unknown_material")),
-		           "expected a WARNING for the unresolvable Material");
+		InvalidConfigurationException exception = assertThrows(InvalidConfigurationException.class,
+				() -> weaponAddon.registerWeapon(new AmmunitionManager(), handler));
+		assertTrue(exception.getMessage().contains(reason), exception.getMessage());
+		assertNull(weaponAddon.getWeapon("wrong"));
 	}
 
 	/**
@@ -505,9 +481,9 @@ class WeaponAddonTest {
 		AmmunitionManager ammunitionManager = new AmmunitionManager();
 
 		File weaponFile = writeWeaponFile("golden_ak47_like.yml", """
+				Class: Rifle
 				Information:
 				   Name: "&7Golden AK&r"
-				   Category: gun
 				   Material: "COPPER_PICKAXE"
 				   Durability:
 				      Base: 100
@@ -517,8 +493,6 @@ class WeaponAddonTest {
 				   Projectile:
 				      Speed: 20
 				      Type: BULLET
-				      Damage:
-				         Base: 5
 				""");
 
 		WeaponAddon  weaponAddon = new WeaponAddon(null);
@@ -546,9 +520,9 @@ class WeaponAddonTest {
 		AmmunitionManager ammunitionManager = new AmmunitionManager();
 
 		File weaponFile = writeWeaponFile("bad_selective_fire.yml", """
+				Class: Rifle
 				Information:
 				   Name: "&7Bad Selective Fire&r"
-				   Category: gun
 				   Material: IRON_HOE
 				   Durability:
 				      Base: 100
@@ -558,8 +532,6 @@ class WeaponAddonTest {
 				   Weapon_Consumed:
 				      Consume_On_Shot: 0
 				   Projectile:
-				      Damage:
-				         Base: 10
 				""");
 
 		WeaponAddon  weaponAddon = new WeaponAddon(null);

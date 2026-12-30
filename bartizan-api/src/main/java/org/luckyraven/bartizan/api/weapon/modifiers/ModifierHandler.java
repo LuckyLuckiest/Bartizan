@@ -30,12 +30,14 @@ public class ModifierHandler {
 	 */
 	public static double calculateArmorPiercingDamage(double baseDamage, LivingEntity target, Weapon weapon) {
 		ModifiersData modifiers = weapon.getModifiersData();
+		if (!modifiers.hasArmorPiercing()) return baseDamage;
 
-		if (!modifiers.hasArmorPiercing()) {
-			return baseDamage;
-		}
+		return calculateArmorPiercingDamage(baseDamage, target, modifiers.getArmorPiercing());
+	}
 
-		ArmorPiercingModifier armorPiercing = modifiers.getArmorPiercing();
+	/** The same for a gun, whose piercing is a number of {@code GunStats}. */
+	public static double calculateArmorPiercingDamage(double baseDamage, LivingEntity target,
+	                                                  ArmorPiercingModifier armorPiercing) {
 
 		// Get target's armor value using XAttribute for cross-version compatibility
 		Attribute armorAttribute = XAttribute.ARMOR.get();

@@ -8,7 +8,8 @@ import org.luckyraven.bartizan.api.weapon.reload.ReloadType;
 @Builder
 public class ReloadData {
 
-	private final int        cooldown;
+	/** Seconds; for one round when the gun loads round by round. */
+	private final double     cooldown;
 	private final ReloadType type;
 	/**
 	 * {@code Reload.Type: one}/{@code num-N}: how many shells one insertion consumes/restores. Defaults to
@@ -43,7 +44,7 @@ public class ReloadData {
 
 	@Override
 	public String toString() {
-		return String.format("ReloadData{cooldown=%d,type=%s}", cooldown, type);
+		return String.format("ReloadData{cooldown=%.2f,type=%s}", cooldown, type);
 	}
 
 }

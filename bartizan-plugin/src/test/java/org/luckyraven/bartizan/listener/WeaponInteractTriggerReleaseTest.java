@@ -190,7 +190,7 @@ class WeaponInteractTriggerReleaseTest {
 
 	private GunWeapon gun(int cooldown, SelectiveFire mode) {
 		ProjectileData projectile = ProjectileData.builder()
-				.speed(3.0).type(ProjectileType.BULLET).damage(5.0).consumed(1).perShot(1).cooldown(cooldown)
+				.speed(3.0).type(ProjectileType.BULLET).damage(5.0).consumed(1).perShot(1).fireRate(1200.0 / Math.max(1, cooldown))
 				.distance(60).particle(false).gravity(0.0)
 				.build();
 		GunWeapon gun = spy(new GunWeapon(UUID.randomUUID(), "test_rifle", "&fTest Rifle", WeaponType.GUN,
@@ -246,8 +246,8 @@ class WeaponInteractTriggerReleaseTest {
 	}
 
 	@Test
-	@DisplayName("AUTO held with steady 4-tick repeats runs one task throughout and never resets recoil mid-hold")
-	void auto_steadyRepeats_noSelfCancelAndNoRecoilReset() throws ReflectiveOperationException {
+	@DisplayName("AUTO held with steady 4-tick repeats runs one task throughout")
+	void auto_steadyRepeats_noSelfCancel() throws ReflectiveOperationException {
 		GunWeapon gun = gun(0, SelectiveFire.AUTO);
 		Map<UUID, FullAutoTask> autoTasks = map("autoTasks");
 		List<Long>              rounds    = new ArrayList<>();
@@ -262,13 +262,11 @@ class WeaponInteractTriggerReleaseTest {
 				assertSame(first[0], autoTasks.get(gun.getUuid()), "the burst restarted at tick " + tick);
 			});
 			assertNotNull(first[0]);
-			verify(recoil, never()).resetRecoilPattern();
 
 			for (int i = 0; i < 10; i++) clock.tick();
 		}
 
 		assertEquals(everyTickTo(lastRepeat + 4), rounds);
-		verify(recoil, times(1)).resetRecoilPattern();
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -276,8 +274,7 @@ class WeaponInteractTriggerReleaseTest {
 	// ---------------------------------------------------------------------------------------------------------
 
 	/**
-	 * The SINGLE fire-rate gate ({@code GunFireDispatcher.lock}) runs on the wall clock; this clock is simulated, so
-	 * the gate is lifted before each event as real time would have by then - leaving only the press-hold gate.
+	 * Lifts the fire-rate gate before the event, leaving only the press-hold gate.
 	 */
 	private void pressAfterFireRateWindow(GunWeapon gun) {
 		GunFireDispatcher.unlock(gun.getUuid());
@@ -285,31 +282,39 @@ class WeaponInteractTriggerReleaseTest {
 	}
 
 	@Test
-	@DisplayName("SINGLE: a repeat landing one tick late does not re-arm the trigger mid-hold")
-	void single_lateRepeat_doesNotFireASecondShot() {
-		GunWeapon gun = gun(4, SelectiveFire.SINGLE);
+	@DisplayName("SINGLE, a client whose button the server cannot see: every click packet counts, at the rate of the gun")
+	void single_repeatClient_everyClickCounts() {
+		gun(3, SelectiveFire.SINGLE);
+		List<Long> rounds = new ArrayList<>();
 
-		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
+		try (MockedConstruction<GunAction> ignored = mockConstruction(GunAction.class,
+				(shot, context) -> rounds.add(clock.now()))) {
+			// a held button sends a click every 4 ticks; from tick 12 on somebody clicks as fast as they can
 			run(20, tick -> {
-				if (tick == 0 || tick == 4 || tick == 9 || tick == 13) pressAfterFireRateWindow(gun);
+				if (tick <= 8 ? tick % 4 == 0 : tick >= 12) press();
 			});
-
-			assertEquals(1, shots.constructed().size(), "the held trigger fired again");
 		}
+
+		assertEquals(List.of(0L, 4L, 8L, 12L, 14L, 17L, 20L), rounds,
+		             "one round every 3 ticks at most, a click one tick early counts");
 	}
 
 	@Test
-	@DisplayName("SINGLE: the trigger re-arms 6 ticks after the last event (one tick of slack past the repeat)")
-	void single_rearmsOneTickPastTheRepeatWindow() {
-		GunWeapon gun = gun(4, SelectiveFire.SINGLE);
+	@DisplayName("SINGLE, a client whose button the server sees: one click is one shot, however long it is held")
+	void single_exactClient_oneShotForAHold() {
+		exactMode(true, true);
+		gun(3, SelectiveFire.SINGLE);
+		List<Long> rounds = new ArrayList<>();
 
-		try (MockedConstruction<GunAction> shots = mockConstruction(GunAction.class)) {
-			run(12, tick -> {
-				if (tick == 0 || tick == 6) pressAfterFireRateWindow(gun);
+		try (MockedConstruction<GunAction> ignored = mockConstruction(GunAction.class,
+				(shot, context) -> rounds.add(clock.now()))) {
+			run(20, tick -> {
+				if (tick == 0 || tick == 12) pressAndUse();
+				if (tick == 10) handRaised = false;
 			});
-
-			assertEquals(2, shots.constructed().size(), "a fresh press after the slack window must fire");
 		}
+
+		assertEquals(List.of(0L, 12L), rounds);
 	}
 
 	// ---------------------------------------------------------------------------------------------------------
@@ -623,7 +628,7 @@ class WeaponInteractTriggerReleaseTest {
 	 */
 	@Test
 	@DisplayName("exact: a long hold with no repeats at all (or one held into a client-side screen) keeps firing, "
-	             + "never resets recoil, and stops on release")
+	             + "and stops on release")
 	void exact_longHoldWithoutRepeats_firesThroughoutAndStopsOnRelease() {
 		exactMode(true, true);
 		gun(0, SelectiveFire.AUTO);
@@ -635,13 +640,11 @@ class WeaponInteractTriggerReleaseTest {
 				if (tick == 0) pressAndUse();
 				if (tick == 39) handRaised = false;
 			});
-			verify(recoil, never()).resetRecoilPattern();
 
 			for (int i = 0; i < 10; i++) clock.tick();
 		}
 
 		assertEquals(everyTickTo(39), rounds);
-		verify(recoil, times(1)).resetRecoilPattern();
 		assertEquals(0, clock.pending(), "the burst is over - nothing left scheduled");
 	}
 
@@ -995,7 +998,7 @@ class WeaponInteractTriggerReleaseTest {
 
 	/**
 	 * A plugin denying the use after Bartizan's handler: on Paper the client resyncs onto its repeats, and those are
-	 * the hold now - one burst throughout, not a fresh one (and a recoil reset) per repeat.
+	 * the hold now - one burst throughout, not a fresh one per repeat.
 	 */
 	@Test
 	@DisplayName("exact: a use another plugin denies leaves the hold on the repeats - one burst while held")
@@ -1016,7 +1019,6 @@ class WeaponInteractTriggerReleaseTest {
 		}
 
 		assertEquals(everyTickTo(12), rounds);
-		verify(recoil, times(1)).resetRecoilPattern();
 	}
 
 	@Test

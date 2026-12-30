@@ -69,6 +69,7 @@ class HudServiceTest {
 
 		AmmunitionData ammunitionData = mock(AmmunitionData.class);
 		when(ammunitionData.getMaxMagCapacity()).thenReturn(maxMagCapacity);
+		when(weapon.getMagazineSize()).thenReturn(maxMagCapacity);
 		when(weapon.getAmmunitionData()).thenReturn(ammunitionData);
 		when(weapon.getCurrentMagCapacity()).thenReturn(magCapacity);
 

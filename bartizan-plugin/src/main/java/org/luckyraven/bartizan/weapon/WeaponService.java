@@ -9,6 +9,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.keystone.item.ItemBuilder;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
@@ -25,6 +26,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -459,7 +461,11 @@ public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog
 
 		weapon.setCurrentDurability(durability);
 		weapon.setCurrentMagCapacity(amountLeft);
-		weapon.setCurrentSelectiveFire(selectiveFire);
+		// a mode the file no longer allows: the weapon stays in the one it starts with
+		Set<SelectiveFire> allowed = weapon.getAllowedSelectiveFires();
+		if (!(weapon instanceof GunWeapon) || allowed == null || allowed.contains(selectiveFire)) {
+			weapon.setCurrentSelectiveFire(selectiveFire);
+		}
 		weapon.setLoadedAmmoType(ammoType);
 		// an unrecognised/removed skin name is treated as none, not left stale on the in-memory instance
 		if (!weapon.setSelectedSkin(skinName)) weapon.setSelectedSkin(null);

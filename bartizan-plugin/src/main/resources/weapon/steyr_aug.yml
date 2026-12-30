@@ -1,70 +1,64 @@
-# +-----------------+ #
-# |    Steyr Aug    | #
-# +-----------------+ #
+# Steyr AUG. All numbers of this gun are in this file.
+# Change a number, save, then type /bartizan reload.
+# /bartizan weapon info steyr_aug shows all numbers and the time to kill.
+# A line you delete gets the normal value of its class.
+Class: Rifle                  # Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher
 
 Information:
-   Name: "&7Steyr Aug&r"
-   Category: gun
+   Name: "&7Steyr AUG"
    Material: GOLDEN_PICKAXE
-   Durability:
-      Base: 100
-      Change:
-         On_Shot: 0
    Lore:
-      - "&7The Steyr Aug is a 5.56×45mm NATO, intermediate catridge,&r"
-      - "&7designed in the 1960s by Steyr-Daimler-Puch.&r"
-   Drop_Hologram: true
+      - "&7Bullpup rifle, 5.56x45mm."
+      - "&7Three rounds with every click."
+
+Stats:
+   # --- Damage ---
+   Damage: 3.5                # one bullet in the body; a player has 20
+   Damage_Far: 3              # the same bullet at the end of the range
+   Full_Damage_To: 40         # blocks; after this the damage falls in a straight line
+   Range: 60                  # blocks; the bullet ends here
+   Head: 1.75                 # damage times this in the head
+   Legs: 0.8                  # damage times this in legs and feet
+   Armor_Piercing: 0.4        # 0 = armour protects fully, 1 = armour does nothing
+   # --- Shooting ---
+   Fire_Rate: 700             # rounds a minute; 1200 is the most
+   Burst: 3                   # rounds for one click in burst mode
+   Magazine: 30               # rounds; one piece of ammunition fills it
+   Reload_Time: 4.0           # seconds
+   Reload_One_By_One: false   # true: one round at a time, Reload_Time is for one round
+   # --- Handling ---
+   Aim_Time: 0.35             # seconds to raise the gun: after drawing it, and until it aims exactly
+   Zoom: 2                    # 0 to 5; 0 = this gun cannot aim
+   Move_Speed: 92             # percent of normal walking
+   # --- Spread, in degrees off the crosshair. 1 degree is 1 block at 57 blocks ---
+   Spread:
+      Standing: 2.0
+      Sneaking: 1.5
+      Aiming: 0.2
+      Walking: 1.6            # comes on top while walking, twice while sprinting
+      Jumping: 4.0            # comes on top in the air
+      Per_Shot: 0.1           # every shot adds this ...
+      Maximum: 1.0            # ... up to this ...
+      Recovery: 0.4           # ... and after so many seconds without a shot it is gone
+   # --- Recoil, in degrees the view moves with every shot ---
+   Recoil:
+      Up: 0.3
+      Side: 0.12              # at most this far left or right
+      Push: 0.05              # how hard the shot pushes the shooter back
+      Power_Up: 0.0002        # ... and up
+
+Npc:                          # only for police and other computer players
+   Rounds: 6                  # rounds for one pull of the trigger
+   Pause: 5                   # weapon ticks until the next pull
 
 Shoot:
-   Selective_Fire: BURST
-   Allowed_Modes:
-      - single
+   Selective_Fire: burst      # the mode a new gun starts with
+   Allowed_Modes:             # change it with sneak + swap hands
       - burst
-      - auto
-
+   Circumstance:
+      Sprinting: deny         # no shooting while sprinting
    Projectile:
-      Speed: 4
-      Type: BULLET
-
-      Damage:
-         Base: 7
-         Explosion_Damage: 0
-         Fire_Ticks: 0
-         Head: 5
-         Critical_Hit:
-            Chance: 2
-            Amount: 4
-
-      Consumed_Amount: 1
-      Per_Shot: 3
-      Cooldown: 1
-      Distance: 60
-      Particle: true
-      Gravity: 0.08
-
-   Weapon_Consumed:
-      Consume_On_Shot: 0
-      Time: -1
-
-   Spread:
-      Starting_Spread: 0.05
-      Time: 5
-      Change:
-         Base: 0.005
-         Bounds:
-            Reset_On_Bound: false
-            Min: 0.05
-            Max: 0.18
-
-   Recoil:
-      Amount: 0.05
-      Push: 0.05
-      Power_Up: 0.0002
-      Pattern:
-         - 0.05;0.05
-         - 0.5;1
-         - 0.5;2
-
+      Gravity: 0.08           # how much it drops
    Sound:
       Default_Sound:
          Sound: ENTITY_GENERIC_EXPLODE
@@ -101,14 +95,9 @@ Shoot:
          Pitch: 1.0
 
 Ammunition:
-   Capacity: 60
    Ammo_Type: "5,56"
-   Consume: 1
-   Restore: 60
 
 Reload:
-   Cooldown: 4
-
    Sound:
       Default_Sound_Before:
          Sound: ENTITY_WITHER_DEATH
@@ -132,15 +121,7 @@ Reload:
             Volume: 1
             Pitch: 1
 
-   Action_Bar:
-      Reloading: "&cReloading...&r"
-      Opening: "&cOpening...&r"
-
-   Type: INSTANT
-
 Scope:
-   Level: 2
-
    Sound:
       Default_Sound:
          Sound: ITEM_SPYGLASS_USE
@@ -152,9 +133,7 @@ Scope:
          Pitch: 1
 
 Modifiers:
-   Flat_Damage: 1.0
    Break_Blocks:
       - GLASS-2
       - ICE-4
-   Penetration: 3-3-0.2
-   Armor_Piercing: 0.5
+   Penetration: 3-3-0.2       # blocks - bodies - share of damage lost each time

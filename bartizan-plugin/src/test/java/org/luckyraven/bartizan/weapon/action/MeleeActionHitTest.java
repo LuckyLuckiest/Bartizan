@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
+import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.ModifiersData;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.ArmorPiercingModifier;
 import org.luckyraven.bartizan.api.weapon.modifiers.ModifierHandler;
@@ -94,7 +95,7 @@ class MeleeActionHitTest {
 		modifiers.setArmorPiercing(new ArmorPiercingModifier(0.1));
 
 		try (MockedStatic<ModifierHandler> handler = mockStatic(ModifierHandler.class)) {
-			handler.when(() -> ModifierHandler.calculateArmorPiercingDamage(anyDouble(), any(), any()))
+			handler.when(() -> ModifierHandler.calculateArmorPiercingDamage(anyDouble(), any(), any(Weapon.class)))
 			       .thenReturn(9.25);
 
 			swing(modifiers, target.entity);

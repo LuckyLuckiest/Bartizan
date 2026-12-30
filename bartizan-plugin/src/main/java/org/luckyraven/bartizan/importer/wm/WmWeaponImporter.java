@@ -378,20 +378,36 @@ public final class WmWeaponImporter {
 	// -------------------------------------------------------------------------
 
 	@Nullable
+	@SuppressWarnings("unchecked")
 	private static AmmoAppend buildGun(ConfigurationSection body, ConfigurationSection shoot,
 	                                   @Nullable ConfigurationSection explosion,
 	                                   Map<String, ConfigurationSection> projectiles,
 	                                   Map<String, ConfigurationSection> ammos, Map<String, Object> yaml,
 	                                   WmImportReport.WeaponEntry report) {
+		int pellets = shoot.getInt("Projectiles_Per_Shot", 1);
+
+		// Class is the first line of a gun file, and it takes the place of Category
+		Map<String, Object> information = new LinkedHashMap<>((Map<String, Object>) yaml.get("Information"));
+		information.remove("Category");
+		Object              equipDelay = information.remove("Equip_Delay");
+		Map<String, Object> skins      = (Map<String, Object>) yaml.get("Skins");
+		yaml.clear();
+		yaml.put("Class", gunClass(shoot, explosion, pellets, report));
+		yaml.put("Information", information);
+		if (skins != null) yaml.put("Skins", skins);
+
+		Map<String, Object> stats = new LinkedHashMap<>();
+		yaml.put("Stats", stats);
 		Map<String, Object> shootOut = new LinkedHashMap<>();
 		yaml.put("Shoot", shootOut);
+
+		if (equipDelay instanceof Integer ticks && ticks > 0) stats.put("Aim_Time", ticks / 20.0);
 
 		buildTrigger(shoot, shootOut, report);
 		buildSelectiveFire(shoot, shootOut, report);
 
 		String projectileRef = body.getString("Projectile", "");
 		ConfigurationSection projectile = projectiles.get(projectileRef);
-		int pellets = shoot.getInt("Projectiles_Per_Shot", 1);
 
 		String type;
 		if (explosion != null) {
@@ -405,7 +421,7 @@ public final class WmWeaponImporter {
 		Map<String, Object> projectileOut = new LinkedHashMap<>();
 		shootOut.put("Projectile", projectileOut);
 		projectileOut.put("Type", type);
-		if (pellets > 1) projectileOut.put("Pellets", pellets);
+		if (pellets > 1) stats.put("Pellets", pellets);
 
 		double wmSpeed = shoot.getDouble("Projectile_Speed", 40.0);
 		double bartizanSpeed = Math.round(wmSpeed / 10.0);
@@ -416,7 +432,7 @@ public final class WmWeaponImporter {
 		projectileOut.put("Speed", (int) bartizanSpeed);
 		report.mapped("Shoot.Projectile_Speed / 10 -> Shoot.Projectile.Speed");
 
-		buildDistance(body, projectileOut, report);
+		buildDistance(body, stats, report);
 		projectileOut.put("Particle", true);
 
 		double wmGravity = projectile != null ? projectile.getDouble("Projectile_Settings.Gravity", 0.0) : 0.0;
@@ -432,42 +448,51 @@ public final class WmWeaponImporter {
 			                     + "hand-tuned drop coefficient)");
 		}
 
-		buildGunDamage(body, explosion, projectileOut, report);
+		buildGunDamage(body, explosion, stats, projectileOut, report);
 		buildGunModifiers(projectile, yaml, report);
 
 		int consumedAmount = shoot.getInt("Ammo_Consumption", 1);
 		projectileOut.put("Consumed_Amount", consumedAmount);
 
-		int perShot = body.getInt("Shoot.Burst.Shots_Per_Burst", 1);
-		projectileOut.put("Per_Shot", perShot);
-
-		int cooldown;
-		if (body.isSet("Shoot.Burst.Ticks_Between_Each_Shot")) {
-			cooldown = body.getInt("Shoot.Burst.Ticks_Between_Each_Shot");
-		} else if (shoot.isSet("Fully_Automatic_Shots_Per_Second")) {
-			double sps = shoot.getDouble("Fully_Automatic_Shots_Per_Second", 10.0);
-			cooldown = Math.max(1, (int) Math.round(20.0 / sps));
-			report.approximated("Fully_Automatic_Shots_Per_Second: " + sps + " -> shared Shoot.Projectile.Cooldown "
-			                     + "= round(20/sps) = " + cooldown + " (one Cooldown field covers every fire mode)");
-		} else if (shoot.isSet("Delay_Between_Shots")) {
-			cooldown = shoot.getInt("Delay_Between_Shots");
-		} else {
-			cooldown = 5;
-		}
-		projectileOut.put("Cooldown", cooldown);
+		if (body.isSet("Shoot.Burst.Shots_Per_Burst")) stats.put("Burst", body.getInt("Shoot.Burst.Shots_Per_Burst"));
+		stats.put("Fire_Rate", fireRate(shoot, report));
 
 		Map<String, Object> weaponConsumed = new LinkedHashMap<>();
 		weaponConsumed.put("Consume_On_Shot", 0);
 		weaponConsumed.put("Time", -1);
 		shootOut.put("Weapon_Consumed", weaponConsumed);
 
-		buildRecoilAndSpread(shoot, shootOut, report);
+		buildRecoilAndSpread(shoot, stats, report);
 
-		AmmoAppend ammo = buildReloadAndAmmo(body, ammos, yaml, report);
+		AmmoAppend ammo = buildReloadAndAmmo(body, ammos, stats, yaml, report);
 
-		buildScope(body, yaml, report);
+		buildScope(body, stats, yaml, report);
 
 		return ammo;
+	}
+
+	/** WM has no classes. The class only fills in what the WM file does not say, such as the spread while walking. */
+	private static String gunClass(ConfigurationSection shoot, @Nullable ConfigurationSection explosion, int pellets,
+	                               WmImportReport.WeaponEntry report) {
+		String name;
+		if (explosion != null) name = "Launcher";
+		else if (pellets > 1) name = "Shotgun";
+		else if (shoot.isSet("Fully_Automatic_Shots_Per_Second") || shoot.isSet("Burst")) name = "Rifle";
+		else name = shoot.getInt("Delay_Between_Shots") >= 20 ? "Sniper" : "Pistol";
+
+		report.approximated("Class: " + name + " - guessed from how the weapon shoots, change it when another one fits");
+		return name;
+	}
+
+	/** Rounds a minute. */
+	private static int fireRate(ConfigurationSection shoot, WmImportReport.WeaponEntry report) {
+		if (shoot.isSet("Fully_Automatic_Shots_Per_Second")) {
+			report.mapped("Shoot.Fully_Automatic_Shots_Per_Second x 60 -> Stats.Fire_Rate");
+			return (int) Math.round(Math.max(0.1, Math.min(20, shoot.getDouble("Fully_Automatic_Shots_Per_Second", 10))) * 60);
+		}
+		int ticks = shoot.getInt("Burst.Ticks_Between_Each_Shot", shoot.getInt("Delay_Between_Shots", 5));
+		report.mapped("Shoot.Burst.Ticks_Between_Each_Shot/Delay_Between_Shots -> Stats.Fire_Rate (1200 / ticks)");
+		return Math.max(1, 1200 / Math.max(1, ticks));
 	}
 
 	private static void buildTrigger(ConfigurationSection shoot, Map<String, Object> shootOut,
@@ -535,17 +560,17 @@ public final class WmWeaponImporter {
 		                     + "from which blocks are present - WM has no explicit Modes: list in this version");
 	}
 
-	/** {@code Shoot.Projectile.Distance} has no direct WM key - derived from the last {@code Damage.Dropoff} range
+	/** {@code Stats.Range} has no direct WM key - derived from the last {@code Damage.Dropoff} range
 	 * (each entry is {@code "<range> <damage delta>"}, ascending) when present, else left at Bartizan's default. */
-	private static void buildDistance(ConfigurationSection body, Map<String, Object> projectileOut,
+	private static void buildDistance(ConfigurationSection body, Map<String, Object> stats,
 	                                  WmImportReport.WeaponEntry report) {
 		List<String> dropoff = body.getStringList("Damage.Dropoff");
 		if (!dropoff.isEmpty()) {
 			String[] lastEntry = dropoff.get(dropoff.size() - 1).trim().split("\\s+");
 			try {
 				int distance = (int) Math.round(Double.parseDouble(lastEntry[0]));
-				projectileOut.put("Distance", distance);
-				report.approximated("Shoot.Projectile.Distance: no WM range cap found - derived " + distance
+				stats.put("Range", distance);
+				report.approximated("Stats.Range: no WM range cap found - derived " + distance
 				                     + " from the last Damage.Dropoff range");
 				return;
 			} catch (NumberFormatException ignored) {
@@ -553,44 +578,51 @@ public final class WmWeaponImporter {
 			}
 		}
 
-		projectileOut.put("Distance", 100);
-		report.approximated("no WM range cap found - defaulted Shoot.Projectile.Distance to 100");
+		stats.put("Range", 100);
+		report.approximated("no WM range cap found - defaulted Stats.Range to 100");
 	}
 
 	private static void buildGunDamage(ConfigurationSection body, @Nullable ConfigurationSection explosion,
-	                                   Map<String, Object> projectileOut, WmImportReport.WeaponEntry report) {
-		Map<String, Object> damage = new LinkedHashMap<>();
-		projectileOut.put("Damage", damage);
-
-		damage.put("Base", (int) Math.round(body.getDouble("Damage.Base_Damage", 5.0)));
-		damage.put("Explosion_Damage", body.getInt("Damage.Base_Explosion_Damage", 0));
-		damage.put("Fire_Ticks", body.getInt("Damage.Fire_Ticks", 0));
-		if (body.isSet("Damage.Head.Bonus_Damage")) damage.put("Head", body.getInt("Damage.Head.Bonus_Damage"));
-		if (body.isSet("Damage.Body.Bonus_Damage")) damage.put("Body", body.getDouble("Damage.Body.Bonus_Damage"));
-		if (body.isSet("Damage.Arms.Bonus_Damage")) damage.put("Arms", body.getDouble("Damage.Arms.Bonus_Damage"));
-		if (body.isSet("Damage.Legs.Bonus_Damage")) damage.put("Legs", body.getDouble("Damage.Legs.Bonus_Damage"));
-		if (body.isSet("Damage.Feet.Bonus_Damage")) damage.put("Feet", body.getDouble("Damage.Feet.Bonus_Damage"));
-		if (body.isSet("Damage.Backstab.Bonus_Damage")) damage.put("Back", body.getDouble("Damage.Backstab.Bonus_Damage"));
-		if (body.isSet("Damage.Armor_Damage")) damage.put("Armor_Damage", body.getInt("Damage.Armor_Damage"));
-		if (body.isSet("Damage.Enable_Owner_Immunity")) {
-			damage.put("Owner_Immunity", body.getBoolean("Damage.Enable_Owner_Immunity"));
+	                                   Map<String, Object> stats, Map<String, Object> projectileOut,
+	                                   WmImportReport.WeaponEntry report) {
+		double damage = body.getDouble("Damage.Base_Damage", 5.0);
+		stats.put("Damage", damage);
+		// WM adds a bonus in the head and the legs, Bartizan multiplies
+		if (damage > 0) {
+			if (body.isSet("Damage.Head.Bonus_Damage")) {
+				stats.put("Head", factor(damage, body.getDouble("Damage.Head.Bonus_Damage")));
+			}
+			if (body.isSet("Damage.Legs.Bonus_Damage")) {
+				stats.put("Legs", factor(damage, body.getDouble("Damage.Legs.Bonus_Damage")));
+			}
 		}
-		if (body.isSet("Damage.Ignore_Teams")) damage.put("Ignore_Teams", body.getBoolean("Damage.Ignore_Teams"));
+		for (String part : List.of("Body", "Arms", "Feet", "Backstab")) {
+			if (body.isSet("Damage." + part + ".Bonus_Damage")) {
+				report.dropped("Damage." + part + ".Bonus_Damage - only the head and the legs have their own number");
+			}
+		}
+		buildDamageDrop(body.getStringList("Damage.Dropoff"), damage, stats, report);
 
-		List<String> dropoff = body.getStringList("Damage.Dropoff");
-		if (!dropoff.isEmpty()) damage.put("Dropoff", dropoff);
+		if (body.getInt("Damage.Fire_Ticks") > 0) projectileOut.put("Fire_Ticks", body.getInt("Damage.Fire_Ticks"));
+		if (body.isSet("Damage.Armor_Damage")) projectileOut.put("Armor_Damage", body.getInt("Damage.Armor_Damage"));
+		if (body.isSet("Damage.Enable_Owner_Immunity")) {
+			projectileOut.put("Owner_Immunity", body.getBoolean("Damage.Enable_Owner_Immunity"));
+		}
+		if (body.isSet("Damage.Ignore_Teams")) projectileOut.put("Ignore_Teams", body.getBoolean("Damage.Ignore_Teams"));
 
-		report.mapped("Damage.Base_Damage/Fire_Ticks/Head/Backstab/Armor_Damage/Dropoff -> Shoot.Projectile.Damage.*");
+		report.mapped("Damage.Base_Damage/Head/Legs/Dropoff -> Stats.*, Damage.Fire_Ticks/Armor_Damage/Ignore_Teams -> "
+		              + "Shoot.Projectile.*");
 
 		if (explosion != null) {
 			double radius = explosion.getDouble("Explosion_Type_Data.Radius", -1);
 			if (radius < 0) {
 				radius = 4.0;
-				report.approximated("Explosion.Explosion_Type_Data has no Radius - defaulted Explosion_Radius to 4.0");
+				report.approximated("Explosion.Explosion_Type_Data has no Radius - defaulted Explosion.Radius to 4.0");
 			}
-			damage.put("Explosion_Radius", radius);
 
 			Map<String, Object> explosionOut = new LinkedHashMap<>();
+			explosionOut.put("Damage", body.getInt("Damage.Base_Explosion_Damage", 0));
+			explosionOut.put("Radius", radius);
 			String shape = explosion.getString("Explosion_Shape", "SPHERE");
 			// Guns only ever ship the linear-falloff sphere (GunWeaponParser's own legacy default) - unlike the
 			// throwable path, there's no "flat" fallback worth picking for a rocket, so every shape value lands
@@ -610,7 +642,30 @@ public final class WmWeaponImporter {
 			buildCluster(explosion, explosionOut, report);
 			buildAirstrike(explosion, explosionOut, report);
 
-			if (!explosionOut.isEmpty()) projectileOut.put("Explosion", explosionOut);
+			projectileOut.put("Explosion", explosionOut);
+		}
+	}
+
+	private static double factor(double damage, double bonus) {
+		return Math.max(0, Math.round((1 + bonus / damage) * 100) / 100.0);
+	}
+
+	/** WM lowers the damage in steps ({@code "<range> <damage delta>"}), Bartizan in one straight line. */
+	private static void buildDamageDrop(List<String> steps, double damage, Map<String, Object> stats,
+	                                    WmImportReport.WeaponEntry report) {
+		if (steps.isEmpty()) {
+			// without this line the damage would fall as in the class
+			stats.put("Damage_Far", damage);
+			return;
+		}
+		try {
+			String[] first = steps.get(0).trim().split("\\s+");
+			String[] last  = steps.get(steps.size() - 1).trim().split("\\s+");
+			stats.put("Full_Damage_To", Double.parseDouble(first[0]));
+			stats.put("Damage_Far", Math.max(0, damage + Double.parseDouble(last[1])));
+			report.approximated("Damage.Dropoff steps -> a straight line from Stats.Full_Damage_To to Stats.Damage_Far");
+		} catch (NumberFormatException | ArrayIndexOutOfBoundsException exception) {
+			report.dropped("Damage.Dropoff - unrecognised shape");
 		}
 	}
 
@@ -661,45 +716,24 @@ public final class WmWeaponImporter {
 		if (!modifiers.isEmpty()) yaml.put("Modifiers", modifiers);
 	}
 
-	/** Synthesized {@code Starting_Spread} for a {@code Spread_Image}/no-spread shotgun - matches the shipped
-	 * {@code shotgun.yml}'s own value, since without it a SPREAD weapon's pellets all travel one ray. */
-	private static final double SYNTHETIC_PELLET_SPREAD = 0.25;
-
-	private static void buildRecoilAndSpread(ConfigurationSection shoot, Map<String, Object> shootOut,
+	private static void buildRecoilAndSpread(ConfigurationSection shoot, Map<String, Object> stats,
 	                                         WmImportReport.WeaponEntry report) {
-		int pellets = shoot.getInt("Projectiles_Per_Shot", 1);
-
 		if (shoot.isSet("Spread.Base_Spread")) {
-			Map<String, Object> spread = new LinkedHashMap<>();
-			spread.put("Starting_Spread", shoot.getDouble("Spread.Base_Spread", 0.0) / 100.0);
-			shootOut.put("Spread", spread);
-			report.mapped("Shoot.Spread.Base_Spread -> Shoot.Spread.Starting_Spread (WM's 0-100 scale / 100)");
-		} else if (pellets > 1) {
-			Map<String, Object> spread = new LinkedHashMap<>();
-			spread.put("Starting_Spread", SYNTHETIC_PELLET_SPREAD);
-			shootOut.put("Spread", spread);
-			report.approximated("Shoot.Spread.Base_Spread absent on a " + pellets + "-pellet weapon (likely a "
-			                     + "Spread.Spread_Image instead) - synthesized Starting_Spread: "
-			                     + SYNTHETIC_PELLET_SPREAD + " (the shipped shotgun.yml value) so pellets actually "
-			                     + "spread instead of travelling one ray");
+			double degrees = Math.toDegrees(Math.atan(shoot.getDouble("Spread.Base_Spread", 0.0) / 100.0));
+			stats.put("Spread", new LinkedHashMap<>(Map.of("Standing", Math.round(degrees * 10) / 10.0)));
+			report.approximated("Shoot.Spread.Base_Spread -> Stats.Spread.Standing in degrees, the rest of the spread comes "
+			                    + "from the class");
 		} else if (shoot.isSet("Spread.Spread_Image")) {
-			report.dropped("Shoot.Spread.Spread_Image - spread images aren't supported, Starting_Spread left "
-			                + "at Bartizan's default");
+			report.dropped("Shoot.Spread.Spread_Image - spread images aren't supported, the spread of the class is used");
 		}
 
 		if (shoot.isSet("Recoil.Mean_X")) {
 			Map<String, Object> recoil = new LinkedHashMap<>();
-			Map<String, Object> random = new LinkedHashMap<>();
-			random.put("Mean_X", shoot.getDouble("Recoil.Mean_X", 0.0));
-			random.put("Mean_Y", shoot.getDouble("Recoil.Mean_Y", 0.0));
-			random.put("Variance_X", shoot.getDouble("Recoil.Variance_X", 0.0));
-			random.put("Variance_Y", shoot.getDouble("Recoil.Variance_Y", 0.0));
-			recoil.put("Random", random);
-			recoil.put("Amount", 0.05);
-			recoil.put("Push", 0.05);
-			recoil.put("Power_Up", 0.0002);
-			shootOut.put("Recoil", recoil);
-			report.mapped("Shoot.Recoil.Mean_X/Y,Variance_X/Y -> Shoot.Recoil.Random.*");
+			recoil.put("Up", Math.min(45, Math.abs(shoot.getDouble("Recoil.Mean_Y", 0.0))));
+			recoil.put("Side", Math.min(45, Math.max(Math.abs(shoot.getDouble("Recoil.Mean_X", 0.0)),
+			                                         Math.sqrt(Math.abs(shoot.getDouble("Recoil.Variance_X", 0.0))))));
+			stats.put("Recoil", recoil);
+			report.approximated("Shoot.Recoil.Mean_X/Y, Variance_X/Y -> Stats.Recoil.Up/Side");
 			if (shoot.isSet("Recoil.Speed") || shoot.isSet("Recoil.Damping")) {
 				report.dropped("Shoot.Recoil.Speed/Damping/Damping_Recovery/Smoothing/Max_Accumulation - WM's "
 				                + "spring-back recoil model has no Bartizan equivalent");
@@ -709,22 +743,20 @@ public final class WmWeaponImporter {
 
 	@Nullable
 	private static AmmoAppend buildReloadAndAmmo(ConfigurationSection body, Map<String, ConfigurationSection> ammos,
-	                                             Map<String, Object> yaml, WmImportReport.WeaponEntry report) {
-		if (!body.isSet("Reload")) return null;
-
-		Map<String, Object> reload = new LinkedHashMap<>();
-		yaml.put("Reload", reload);
-		reload.put("Cooldown", body.getInt("Reload.Reload_Duration", 40));
-		reload.put("Type", "instant");
-		report.mapped("Reload.Reload_Duration -> Reload.Cooldown, Reload.Trigger (drop-item gesture) has no "
-		              + "Bartizan equivalent - reload stays command/out-of-ammo driven");
-
+	                                             Map<String, Object> stats, Map<String, Object> yaml,
+	                                             WmImportReport.WeaponEntry report) {
 		Map<String, Object> ammunition = new LinkedHashMap<>();
 		yaml.put("Ammunition", ammunition);
-		int capacity = body.getInt("Reload.Magazine_Size", 30);
-		ammunition.put("Capacity", capacity);
-		ammunition.put("Restore", capacity);
-		ammunition.put("Consume", 1);
+		if (!body.isSet("Reload")) {
+			ammunition.put("Ammo_Type", "none");
+			return null;
+		}
+
+		stats.put("Magazine", body.getInt("Reload.Magazine_Size", 30));
+		stats.put("Reload_Time", body.getInt("Reload.Reload_Duration", 40) / 20.0);
+		stats.put("Reload_One_By_One", false);
+		report.mapped("Reload.Reload_Duration/Magazine_Size -> Stats.Reload_Time/Magazine, Reload.Trigger (drop-item "
+		              + "gesture) has no Bartizan equivalent - reload stays command/out-of-ammo driven");
 
 		if (body.isSet("Reload.Ammo")) {
 			String ref = body.getString("Reload.Ammo", "");
@@ -745,18 +777,21 @@ public final class WmWeaponImporter {
 		return null;
 	}
 
-	private static void buildScope(ConfigurationSection body, Map<String, Object> yaml,
+	private static void buildScope(ConfigurationSection body, Map<String, Object> stats, Map<String, Object> yaml,
 	                               WmImportReport.WeaponEntry report) {
-		if (!body.isSet("Scope")) return;
+		if (!body.isSet("Scope")) {
+			stats.put("Zoom", 0);
+			return;
+		}
 
 		Map<String, Object> scope = new LinkedHashMap<>();
 		yaml.put("Scope", scope);
 		double zoomAmount = body.getDouble("Scope.Zoom_Amount", 1.5);
-		int roundedZoom = Math.max(1, (int) Math.round(zoomAmount));
-		scope.put("Zoom_Amount", roundedZoom);
+		int roundedZoom = Math.max(1, Math.min(5, (int) Math.round(zoomAmount)));
+		stats.put("Zoom", roundedZoom);
 		if (Math.abs(zoomAmount - roundedZoom) > 0.01) {
-			report.approximated("Scope.Zoom_Amount: " + zoomAmount + " -> rounded to " + roundedZoom
-			                     + " (Scope.Zoom_Amount/Level are ints in Bartizan)");
+			report.approximated("Scope.Zoom_Amount: " + zoomAmount + " -> Stats.Zoom " + roundedZoom
+			                     + " (a whole number up to 5)");
 		}
 		scope.put("Night_Vision", body.getBoolean("Scope.Night_Vision", false));
 		scope.put("Shoot_Delay_After_Scope", body.getInt("Scope.Shoot_Delay_After_Scope", 0));
@@ -771,7 +806,7 @@ public final class WmWeaponImporter {
 			                     + "Zoom_Stacking.Maximum_Stacks/Increase_Per_Stack (a linear step model)");
 		}
 
-		report.mapped("Scope.Zoom_Amount/Night_Vision/Shoot_Delay_After_Scope -> Scope.*");
+		report.mapped("Scope.Zoom_Amount -> Stats.Zoom, Scope.Night_Vision/Shoot_Delay_After_Scope -> Scope.*");
 	}
 
 	// -------------------------------------------------------------------------

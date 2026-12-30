@@ -22,10 +22,8 @@ Attack:
    Knockback: 0.9
    Selective_Fire: single
    Recoil:
-      Amount: 0.0
-      Push: 0.04
-      Power_Up: 0.0
-      Pattern: []
+      Push: 0.04              # how hard the shot pushes the shooter back
+
    Sound:
       Default_Sound:
          Sound: BLOCK_ANVIL_LAND

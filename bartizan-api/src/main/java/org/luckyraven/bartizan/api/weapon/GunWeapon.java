@@ -14,9 +14,15 @@ import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
+import org.luckyraven.bartizan.api.weapon.stats.GunClass;
+import org.luckyraven.bartizan.api.weapon.stats.GunStat;
+import org.luckyraven.bartizan.api.weapon.stats.GunStats;
 
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Getter
@@ -36,6 +42,24 @@ public class GunWeapon extends Weapon {
 	 */
 	private ExplosionData explosionData;
 
+	/** Every number of this gun, worked out in one place. Shooting, bars and placeholders all read it. */
+	private GunStats    stats;
+	/** {@code Class} of the gun file, {@code null} for a gun made in code. */
+	@Nullable
+	private GunClass    gunClass;
+	/** The {@code Stats} keys the gun file left out, so the class filled them. */
+	private Set<String> classValues = Set.of();
+	private NpcTrigger  npcTrigger  = new NpcTrigger(1, 5);
+
+	/**
+	 * {@code Npc} of the gun file: what one pull of the trigger does for police and other computer players.
+	 *
+	 * @param rounds rounds for one pull, at the rate of the gun
+	 * @param pause weapon ticks until the next pull
+	 */
+	public record NpcTrigger(int rounds, int pause) {
+	}
+
 	public GunWeapon(UUID uuid, String name, String displayName, WeaponType category, Material material,
 	                 int customModelData, short durability, List<String> lore, boolean dropHologram,
 	                 @Nullable List<String> deathMessages, SelectiveFire selectiveFire, int weaponConsumedOnShot,
@@ -49,9 +73,43 @@ public class GunWeapon extends Weapon {
 
 		this.damageData    = new DamageData();
 		this.explosionData = new ExplosionData();
+		this.stats         = fileStats();
+	}
+
+	/** The plain numbers this gun was built with. The gun file adds the rest with {@link #setStats}. */
+	private GunStats fileStats() {
+		Map<GunStat, Double> numbers = new EnumMap<>(GunStat.class);
+		numbers.put(GunStat.HEAD, 1.0);
+		numbers.put(GunStat.MOVE_SPEED, 100.0);
+		if (projectileData != null) {
+			numbers.put(GunStat.DAMAGE, projectileData.getDamage());
+			numbers.put(GunStat.RANGE, (double) projectileData.getDistance());
+			numbers.put(GunStat.FIRE_RATE, projectileData.getFireRate());
+		}
+		if (getAmmunitionData() != null) {
+			numbers.put(GunStat.MAGAZINE, (double) getAmmunitionData().getMaxMagCapacity());
+		}
+		if (getReloadData() != null) numbers.put(GunStat.RELOAD_TIME, getReloadData().getCooldown());
+		return GunStats.of(numbers);
+	}
+
+	/** Rounds one click fires in the current mode. */
+	public int roundsPerPull() {
+		return getCurrentSelectiveFire() == SelectiveFire.BURST ? Math.max(1, projectileData.getPerShot()) : 1;
 	}
 
 	// --- Magazine override (uses projectile consumed amount per shot) ---
+
+	@Override
+	public int getMagazineSize() {
+		// asked by the constructor of Weapon, before the numbers of this gun exist
+		return getAmmunitionData() == null || stats == null ? super.getMagazineSize() : (int) stats.get(GunStat.MAGAZINE);
+	}
+
+	@Override
+	public double getReloadSeconds() {
+		return stats.get(GunStat.RELOAD_TIME);
+	}
 
 	@Override
 	public boolean consumeShot() {
@@ -94,12 +152,12 @@ public class GunWeapon extends Weapon {
 		                 .thenComparingDouble(g -> g.projectileData != null ? g.projectileData.getDamage() : 0.0)
 		                 .thenComparingInt(g -> g.projectileData != null ? g.projectileData.getConsumed() : 0)
 		                 .thenComparingInt(g -> g.projectileData != null ? g.projectileData.getPerShot() : 0)
-		                 .thenComparingInt(g -> g.projectileData != null ? g.projectileData.getCooldown() : 0)
+		                 .thenComparingDouble(g -> g.stats.get(GunStat.FIRE_RATE))
 		                 .thenComparingInt(g -> g.projectileData != null ? g.projectileData.getDistance() : 0)
 		                 .thenComparing(g -> g.projectileData != null && g.projectileData.isParticle())
 		                 .thenComparingInt(
 								 g -> g.getAmmunitionData() != null ? g.getAmmunitionData().getMaxMagCapacity() : 0)
-		                 .thenComparingInt(g -> g.getReloadData() != null ? g.getReloadData().getCooldown() : 0)
+		                 .thenComparingDouble(Weapon::getReloadSeconds)
 		                 .thenComparing(GunWeapon::ammoTypeNameForComparison)
 		                 .thenComparingInt(
 								 g -> g.getAmmunitionData() != null ? g.getAmmunitionData().getConsumeRate() : 0)

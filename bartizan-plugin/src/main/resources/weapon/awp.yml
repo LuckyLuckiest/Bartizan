@@ -1,110 +1,63 @@
-# +-----------------+ #
-# |       AWP       | #
-# +-----------------+ #
+# AWP. All numbers of this gun are in this file.
+# Change a number, save, then type /bartizan reload.
+# /bartizan weapon info awp shows all numbers and the time to kill.
+# A line you delete gets the normal value of its class.
+Class: Sniper                 # Pistol, Smg, Rifle, Sniper, Shotgun, Machine_Gun, Launcher
 
 Information:
-   Name: "&bAWP&r"
-   Category: gun
+   Name: "&bAWP"
    Material: NETHERITE_HOE
-   Durability:
-      Base: 100
-      Change:
-         On_Shot: 0
    Lore:
-      - "&7.50 BMG bolt-action sniper rifle.&r"
-      - "&7One shot. One kill. Don't miss.&r"
-   Drop_Hologram: true
-   # Deny_Use_In_Crafting: true (default) — weapons can never be used as crafting ingredients. Only setting it
-   # false has any effect, since true is already the default.
-   # Deny_Use_In_Crafting: true
-   # Ticks after switching to this weapon before it can fire or scope. A heavy sniper takes a moment to shoulder.
-   Equip_Delay: 5
+      - "&7.50 BMG bolt-action sniper rifle."
+      - "&7One shot. One kill. Don't miss."
    Cancel:
-      # Drop_Item: false (default) — sneaking still drops the weapon (or starts a sneak+Q reload) normally.
-      # Drop_Item: false
-      # Swap_Hands: false (default) — F still swaps the weapon to the offhand normally.
-      # Swap_Hands: false
-      # Break_Blocks: true (default) — this weapon cannot break or place blocks while held.
-      # Break_Blocks: true
-      # Cancels the left-click arm-swing animation while this weapon is held — sells the "heavy rifle" feel.
       Arm_Swing: true
-   # Bukkit attribute modifiers applied to the item in the main-hand slot: "<attribute> <operation> <amount>".
-   # Carrying a sniper this heavy slows the player down.
-   Attributes:
-      - "MOVEMENT_SPEED ADD_SCALAR -0.05"
+
+Stats:
+   # --- Damage ---
+   Damage: 24                 # one bullet in the body; a player has 20
+   Damage_Far: 22             # the same bullet at the end of the range
+   Full_Damage_To: 60         # blocks; after this the damage falls in a straight line
+   Range: 120                 # blocks; the bullet ends here
+   Head: 2.0                  # damage times this in the head
+   Legs: 0.8                  # damage times this in legs and feet
+   Armor_Piercing: 0.7        # 0 = armour protects fully, 1 = armour does nothing
+   # --- Shooting ---
+   Fire_Rate: 35              # rounds a minute; 1200 is the most
+   Magazine: 5                # rounds; one piece of ammunition fills it
+   Reload_Time: 5.0           # seconds
+   Reload_One_By_One: false   # true: one round at a time, Reload_Time is for one round
+   # --- Handling ---
+   Aim_Time: 0.7              # seconds to raise the gun: after drawing it, and until it aims exactly
+   Zoom: 3                    # 0 to 5; 0 = this gun cannot aim
+   Move_Speed: 85             # percent of normal walking
+   # --- Spread, in degrees off the crosshair. 1 degree is 1 block at 57 blocks ---
+   Spread:
+      Standing: 10.0
+      Sneaking: 7.5
+      Aiming: 0.02
+      Walking: 4.0            # comes on top while walking, twice while sprinting
+      Jumping: 10.0           # comes on top in the air
+   # --- Recoil, in degrees the view moves with every shot ---
+   Recoil:
+      Up: 5.0
+      Side: 1.0               # at most this far left or right
+      Push: 0.2               # how hard the shot pushes the shooter back
+      Power_Up: 0.001         # ... and up
+
+Npc:                          # only for police and other computer players
+   Rounds: 1                  # rounds for one pull of the trigger
+   Pause: 5                   # weapon ticks until the next pull
 
 Shoot:
-   # Destroy_When_Empty: false (default) — the AWP is a reloadable weapon, not a single-use throwable-like gun.
-   Destroy_When_Empty: false
-   Selective_Fire: single
-   Allowed_Modes:
+   Selective_Fire: single     # the mode a new gun starts with
+   Allowed_Modes:             # change it with sneak + swap hands
       - single
-
+   Circumstance:
+      Sprinting: deny         # no shooting while sprinting
    Projectile:
-      Speed: 8
-      Type: BULLET
-      Damage:
-         Base: 50
-         Explosion_Damage: 0
-         Fire_Ticks: 0
-         Head: 50
-         Critical_Hit:
-            Chance: 10
-            Amount: 30
-         # Dropoff: "<distance> <delta>" entries - the entry with the largest distance <= the actual shot
-         # distance applies its delta (added to Base before armour math); nothing below the first distance.
-         # Uncomment to enable falloff past 20/60/100 blocks:
-         # Dropoff:
-         #    - "20 -5"
-         #    - "60 -15"
-         #    - "100 -25"
-         # Hit-zone deltas (Head above stays the headshot bonus). Legs/Back apply on top of each other.
-         # Positive adds damage, negative subtracts - both default 0 (no zone bonus/penalty).
-         Legs: 0
-         Back: 0
-         # Armor_Damage: durability damage dealt to each worn armour piece per hit (0 = never touch armour).
-         Armor_Damage: 0
-         # Owner_Immunity defaults false and is left unset here - guns don't hit their own shooter anyway.
-         # Ignore_Teams: victims on the shooter's scoreboard team take no damage from this weapon.
-         Ignore_Teams: false
-         # Knockback: shotDir * Knockback replaces vanilla knockback on hit (0 would disable it; omit the key
-         # entirely to keep vanilla knockback untouched). Uncomment to enable:
-         # Knockback: 0.4
-      Consumed_Amount: 1
-      Per_Shot: 1
-      Cooldown: 1.8
-      Distance: 120
-      Particle: true
-      Gravity: 0.08
-
-   Weapon_Consumed:
-      Consume_On_Shot: 0
-      Time: -1
-
-   Spread:
-      Starting_Spread: 0.0
-      Time: 1
-      Change:
-         Base: 0.0
-         Bounds:
-            Reset_On_Bound: true
-            Min: 0.0
-            Max: 0.0
-
-   Recoil:
-      Amount: 0.25
-      Push: 0.2
-      Power_Up: 0.001
-      # Gaussian recoil instead of a fixed Pattern - a heavy sniper kick with a bit of shot-to-shot variance
-      # rather than the exact same kick every time. Variance_X/Variance_Y are used directly as the gaussian
-      # standard deviation (sigma), not squared/rooted, despite the name.
-      Random:
-         # 4.0: matches the old Pattern's [8;0, 0;0] average of 4 per shot.
-         Mean_X: 4.0
-         Mean_Y: 0.0
-         Variance_X: 1.5
-         Variance_Y: 0.5
-
+      Speed: 8                # how fast it flies
+      Gravity: 0.08           # how much it drops
    Sound:
       Default_Sound:
          Sound: ENTITY_GENERIC_EXPLODE
@@ -141,14 +94,9 @@ Shoot:
          Pitch: 1.0
 
 Ammunition:
-   Capacity: 5
    Ammo_Type: "50_bmg"
-   Consume: 1
-   Restore: 5
 
 Reload:
-   Cooldown: 5
-
    Sound:
       Default_Sound_Before:
          Sound: BLOCK_IRON_TRAPDOOR_OPEN
@@ -172,26 +120,11 @@ Reload:
             Volume: 1
             Pitch: 1
 
-   Action_Bar:
-      Reloading: "&cReloading...&r"
-      Opening: "&cOpening...&r"
-
-   Type: instant
-
 Scope:
-   Level: 4
-   # Night_Vision: false (default) — a bolt-action sniper scope is glass, not thermal.
-   Night_Vision: false
-   # Re-pressing scope steps to a tighter stage instead of unscoping immediately: stage n amplifier =
-   # Level + n * Increase_Per_Stack. Past the last stage, the next press unscopes.
-   # The amplifier is capped at 5 regardless of how high Level/Increase_Per_Stack add up - WeaponMechanics'
-   # Zoom_Amount scale goes to 10, but vanilla SLOWNESS 6+ can freeze the player's movement outright.
-   Zoom_Stacking:
-      Maximum_Stacks: 2
+   Zoom_Stacking:             # another press zooms closer
+      Maximum_Stacks: 3
       Increase_Per_Stack: 1
-   # Ticks after scoping in before the gun may fire — settling the crosshair before the shot counts.
-   Shoot_Delay_After_Scope: 4
-
+   Shoot_Delay_After_Scope: 4 # ticks
    Sound:
       Default_Sound:
          Sound: ITEM_SPYGLASS_USE
@@ -203,10 +136,8 @@ Scope:
          Pitch: 1
 
 Modifiers:
-   Flat_Damage: 5.0
-   Penetration: 5-5-0.1
-   Tracer: 33CCFF-true-1.0
-   Armor_Piercing: 0.7
+   Penetration: 5-5-0.1       # blocks - bodies - share of damage lost each time
+   Tracer: 33CCFF-true-1.0    # color - glowing - size
 
 Death_Messages:
    - "&c%victim% was vaporized by %killer%'s %item%."

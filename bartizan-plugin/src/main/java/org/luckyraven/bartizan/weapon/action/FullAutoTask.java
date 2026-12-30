@@ -13,42 +13,10 @@ import org.luckyraven.bartizan.effect.EffectRunner;
 import java.util.function.BooleanSupplier;
 
 /**
- * I will not claim this class as an invention from my side, but it is made by CJCrafter from WeaponMechanics. A
- * brilliant team that created sophisticated and efficient algorithms to make the user experience smooth.
+ * Automatic fire for as long as the trigger is held. It asks the fire clock on every tick; the clock alone decides how
+ * fast the gun is ({@link GunFireDispatcher#tryFire}).
  */
 public class FullAutoTask extends Timer {
-
-	/**
-	 * These values are implemented as a result of not having hardcoded values from FullAutoTask class implemented by
-	 * CJCrafter.
-	 *
-	 * @see <a
-	 * 		href="https://github.com/WeaponMechanics/WeaponMechanics/blob/master/weaponmechanics-core/src/main/java/me/deecaad/weaponmechanics/weapon/shoot/FullAutoTask.java">FullAutoTask
-	 * 		class</a>
-	 */
-	private static final boolean[][] AUTO = new boolean[21][20];
-
-	static {
-		for (int shotsPerSecond = 1; shotsPerSecond < AUTO.length; shotsPerSecond++) {
-			double    accumulate = 0D;
-			boolean[] collection = new boolean[AUTO[shotsPerSecond].length];
-
-			for (int i = 0; i < AUTO[shotsPerSecond].length; i++) {
-				accumulate += shotsPerSecond / 20.0 + 0.00000000001;
-
-				if (accumulate < 1.0) continue;
-
-				accumulate -= 1.0;
-				collection[i] = true;
-			}
-
-			while (!collection[0]) {
-				rotateArray(collection);
-			}
-
-			System.arraycopy(collection, 0, AUTO[shotsPerSecond], 0, AUTO[shotsPerSecond].length);
-		}
-	}
 
 	private final JavaPlugin      plugin;
 	private final WeaponService   weaponService;
@@ -60,7 +28,6 @@ public class FullAutoTask extends Timer {
 	private final Runnable        onCancel;
 	private final EffectRunner    effectRunner;
 
-	private int     tickIndex;
 	private boolean firstTick = true;
 
 	/**
@@ -70,8 +37,7 @@ public class FullAutoTask extends Timer {
 	public FullAutoTask(JavaPlugin plugin, WeaponService weaponService, GunWeapon weapon, WeaponRaytracer raytracer,
 	                    Player player, ItemStack weaponItem, BooleanSupplier triggerHeld, Runnable onCancel,
 	                    EffectRunner effectRunner) {
-		// Delay 1, not the cooldown: the caller fires the first round synchronously via fireFirstRound() the moment
-		// the trigger is pulled, and the scheduled ticks continue the cadence table from index 1.
+		// the caller fires the first round via fireFirstRound() the moment the trigger is pulled
 		super(plugin, 1L, 1L);
 
 		this.plugin        = plugin;
@@ -84,14 +50,6 @@ public class FullAutoTask extends Timer {
 		this.onCancel      = onCancel;
 		this.effectRunner  = effectRunner;
 
-		this.tickIndex = 0;
-	}
-
-	private static void rotateArray(boolean[] array) {
-		boolean first = array[0];
-
-		System.arraycopy(array, 1, array, 0, array.length - 1);
-		array[array.length - 1] = first;
 	}
 
 	/**
@@ -99,7 +57,7 @@ public class FullAutoTask extends Timer {
 	 * the press is the hold, so a tap shorter than a tick still fires its round.
 	 */
 	public void fireFirstRound() {
-		fireCadenceTick();
+		fireIfDue();
 	}
 
 	@Override
@@ -119,30 +77,19 @@ public class FullAutoTask extends Timer {
 		}
 
 		// BZ-FA-27: the release of even the shortest click arrives one tick after the press, just too late for this
-		// task's first tick - a round here doubled every quick click of a 20-a-second gun. The cadence moves on, so
-		// slower guns, which have no round due on this tick, keep theirs.
+		// task's first tick - a round here doubled every quick click of a 20-a-second gun.
 		if (firstTick) {
 			firstTick = false;
-			tickIndex++;
 			return;
 		}
 
-		fireCadenceTick();
+		fireIfDue();
 	}
 
-	private void fireCadenceTick() {
-		int cooldown       = Math.max(1, weapon.getProjectileData().getCooldown());
-		int tickValue      = 20 / cooldown;
-		int shotsPerSecond = Math.max(1, Math.min(tickValue, 20));
+	private void fireIfDue() {
+		if (!GunFireDispatcher.tryFire(weapon, 0)) return;
 
-		if (AUTO[shotsPerSecond][tickIndex]) {
-			GunAction gunAction = new GunAction(plugin, weaponService, weapon, raytracer, effectRunner);
-
-			gunAction.weaponShoot(player);
-		}
-
-		// Advance tick
-		tickIndex = (tickIndex + 1) % 20;
+		new GunAction(plugin, weaponService, weapon, raytracer, effectRunner).weaponShoot(player);
 	}
 
 	/**

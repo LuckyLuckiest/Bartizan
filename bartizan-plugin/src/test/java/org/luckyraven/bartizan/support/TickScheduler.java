@@ -3,6 +3,7 @@ package org.luckyraven.bartizan.support;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.mockito.stubbing.Answer;
 
 import java.util.ArrayList;
@@ -65,6 +66,7 @@ public final class TickScheduler {
 	 */
 	public void tick() {
 		now++;
+		ServerTick.advance(1);
 		for (Task task : List.copyOf(tasks)) {
 			if (task.cancelled || task.nextRun > now) continue;
 

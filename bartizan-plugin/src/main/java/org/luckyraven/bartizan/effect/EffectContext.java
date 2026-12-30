@@ -73,7 +73,7 @@ public class EffectContext {
 				.source(shooter)
 				.muzzle(WeaponMuzzle.compute(shooter, lookDirection, weapon))
 				.ammoLeft(weapon.getAmmunitionData() != null ? weapon.getCurrentMagCapacity() : 0)
-				.ammoMax(weapon.getAmmunitionData() != null ? weapon.getAmmunitionData().getMaxMagCapacity() : 0);
+				.ammoMax(weapon.getMagazineSize());
 	}
 
 	/**

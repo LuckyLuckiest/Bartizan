@@ -66,12 +66,12 @@ public class InstantReload extends Reload {
 		// consume — the commit point), close (the final wait before the reload completes). Shares default to
 		// 0.25/0.6/0.15 (Reload.Stages.Open/Insert/Close.Share) when the file has no Stages: section.
 		ReloadStagesData stages      = reloadData.getStages();
-		long             cooldown    = reloadData.getCooldown();
+		long             cooldown    = durationTicks();
 		long             openTicks   = stages.openTicks(cooldown);
 		long             insertTicks = stages.insertTicks(cooldown);
 		long             closeTicks  = stages.closeTicks(cooldown);
 
-		timer = new SequenceTimer(plugin);
+		timer = new SequenceTimer(plugin, 0L, 1L);
 
 		// Phase 2 resume — never for the NPC path (inventory == null). A stale/expired pending resume is consumed
 		// (cleared) regardless, so it can't be mistakenly offered to a later attempt.
@@ -87,14 +87,11 @@ public class InstantReload extends Reload {
 		// its consistency.
 		final int startStage = resumedStage >= 2 ? 0 : resumedStage;
 
-		long period              = timer.getPeriod();
-		long totalDurationTicks  = cooldown * period;
-		long elapsedTicksAlready = elapsedTicksFor(startStage, openTicks, insertTicks) * period;
+		long elapsedTicksAlready = elapsedTicksFor(startStage, openTicks, insertTicks);
 
-		// start reloading the gun. Reload.Cooldown counts timer periods (one second each on the default
-		// SequenceTimer), so the tick duration the HUD bar and the item-cooldown overlay run on is cooldown * period.
+		// start reloading the gun; the HUD bar and the item-cooldown overlay run for exactly this long
 		timer.addIntervalTaskPair(0, time -> {
-			super.startReloading(player, totalDurationTicks, elapsedTicksAlready);
+			super.startReloading(player, cooldown, elapsedTicksAlready);
 			enterStage(startStage, 3);
 		});
 
@@ -159,7 +156,9 @@ public class InstantReload extends Reload {
 				// Ammo_Type: none (ammoToConsume == null) — infinite supply, nothing to check/remove.
 
 				// add to the weapon capacity
-				getWeapon().addAmmunition(ammunitionData.getRestore());
+				// a full magazine stays full when an attachment makes it bigger
+				boolean fills = ammunitionData.getRestore() >= ammunitionData.getMaxMagCapacity();
+				getWeapon().addAmmunition(fills ? getWeapon().getMagazineSize() : ammunitionData.getRestore());
 
 				if (inventory != null) {
 					// update the weapon data in the player's inventory

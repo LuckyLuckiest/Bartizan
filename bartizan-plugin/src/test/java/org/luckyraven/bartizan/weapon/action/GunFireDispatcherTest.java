@@ -14,6 +14,7 @@ import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.DurabilityData;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
 import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.util.ServerTick;
 import org.luckyraven.bartizan.weapon.WeaponService;
 import org.luckyraven.keystone.timer.CountdownTimer;
 import org.mockito.MockedConstruction;
@@ -46,7 +47,7 @@ class GunFireDispatcherTest {
 				.damage(5.0)
 				.consumed(1)
 				.perShot(perShot)
-				.cooldown(cooldown)
+				.fireRate(1200.0 / cooldown)
 				.distance(60)
 				.build();
 		GunWeapon gun = new GunWeapon(UUID.randomUUID(), "test_gun", "&fTest Gun", WeaponType.GUN, Material.IRON_HOE,
@@ -89,18 +90,60 @@ class GunFireDispatcherTest {
 		}
 	}
 
-	// BZ-EV-07
+	// BZ-CF-21, BZ-EV-07: the fire clock
 
-	@Test
-	@DisplayName("SINGLE locks for one cooldown, even when the BURST Per_Shot is larger")
-	void lockTicks_single_isOneCooldown() {
-		assertEquals(6, GunFireDispatcher.lockTicksFor(gun(3, 6, SelectiveFire.SINGLE, -1)));
+	/** The ticks a gun of this rate fires on while the trigger is held from tick 100 for {@code ticks} ticks. */
+	private static List<Long> held(UUID gun, double rate, int ticks) {
+		List<Long> shots = new ArrayList<>();
+		for (long tick = 0; tick < ticks; tick++) {
+			if (GunFireDispatcher.tryFire(gun, 100 + tick, 1200 / rate, 0)) shots.add(tick);
+		}
+		return shots;
 	}
 
 	@Test
-	@DisplayName("BURST locks for Per_Shot cooldowns")
-	void lockTicks_burst_isPerShotCooldowns() {
-		assertEquals(18, GunFireDispatcher.lockTicksFor(gun(3, 6, SelectiveFire.BURST, -1)));
+	@DisplayName("700 rounds a minute stay 700: the parts of a tick add up")
+	void clock_keepsTheRealRate() {
+		assertEquals(List.of(0L, 2L, 4L, 6L, 7L, 9L, 11L, 12L, 14L), held(UUID.randomUUID(), 700, 16));
+		for (int rate : new int[]{40, 265, 450, 600, 700, 750, 800, 1100, 1200}) {
+			assertEquals(rate, held(UUID.randomUUID(), rate, 1200).size(), 1, "rate " + rate);
+		}
+	}
+
+	@Test
+	@DisplayName("two click packets in one tick are one shot, and a gun that rested gets no shots for free")
+	void clock_noFreeShots() {
+		UUID gun = UUID.randomUUID();
+		assertTrue(GunFireDispatcher.tryFire(gun, 100, 1200 / 700.0, 0));
+		assertFalse(GunFireDispatcher.tryFire(gun, 100, 1200 / 700.0, 0));
+
+		assertTrue(GunFireDispatcher.tryFire(gun, 500, 1200 / 700.0, 0));
+		assertFalse(GunFireDispatcher.tryFire(gun, 501, 1200 / 700.0, 0));
+	}
+
+	@Test
+	@DisplayName("a click up to one tick early counts, but does not make the gun faster")
+	void clock_earlyClick() {
+		UUID gun   = UUID.randomUUID();
+		int  shots = 0;
+		for (long tick = 0; tick < 1200; tick++) if (GunFireDispatcher.tryFire(gun, 100 + tick, 3, 1)) shots++;
+
+		assertEquals(400, shots, 1);
+	}
+
+	@Test
+	@DisplayName("a burst locks for its rounds and a pause of two more")
+	void clock_burst() {
+		GunWeapon burst = gun(3, 2, SelectiveFire.BURST, -1);
+
+		assertTrue(GunFireDispatcher.tryFire(burst, 0));
+		int waited = 0;
+		do {
+			ServerTick.advance(1);
+			waited++;
+		} while (!GunFireDispatcher.tryFire(burst, 0));
+
+		assertEquals(10, waited, "(3 + 2) rounds of 2 ticks");
 	}
 
 	// BZ-FA-12
@@ -115,7 +158,7 @@ class GunFireDispatcherTest {
 
 		GunFireDispatcher.lock(live, 20);
 
-		Field field = GunFireDispatcher.class.getDeclaredField("pressLockUntilTick");
+		Field field = GunFireDispatcher.class.getDeclaredField("pressLockUntilMillis");
 		field.setAccessible(true);
 		Map<UUID, Long> locks = (Map<UUID, Long>) field.get(null);
 		assertFalse(locks.containsKey(expired), "an expired lock outlived the next lock call");

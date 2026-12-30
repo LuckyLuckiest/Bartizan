@@ -27,8 +27,8 @@ import java.util.Set;
  * </pre>
  *
  * <p>If {@code Allowed_Modes} is omitted, the parser defaults to a singleton set containing only the configured
- * {@code Selective_Fire} (i.e. the weapon cannot cycle). The starting mode must always appear in {@code Allowed_Modes}
- * when both are specified — otherwise an {@link InvalidConfigurationException} is thrown.
+ * {@code Selective_Fire} (i.e. the weapon cannot cycle). The starting mode always counts as allowed, also when the
+ * list leaves it out.
  */
 public final class SelectiveFireSectionParser {
 
@@ -77,11 +77,8 @@ public final class SelectiveFireSectionParser {
 				throw new InvalidConfigurationException(
 						"Weapon '" + fileName + "' has an empty Allowed_Modes list — list at least one mode");
 			}
-			if (!allowed.contains(current)) {
-				throw new InvalidConfigurationException(
-						"Weapon '" + fileName + "' has Selective_Fire: " + currentString +
-						" but '" + currentString + "' is not in Allowed_Modes " + allowed);
-			}
+			// the mode a weapon starts with is always one it may use
+			allowed.add(current);
 		} else {
 			allowed = EnumSet.of(current);
 		}

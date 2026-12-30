@@ -325,15 +325,16 @@ class WeaponInteractInputTest {
 	}
 
 	@Test
-	@DisplayName("the SINGLE press-lock watchdog runs on the main thread")
-	void singleWatchdog_isSynchronous() {
+	@DisplayName("a SINGLE shot starts nothing off the main thread")
+	void single_nothingAsync() {
 		gun(HandlingData.Trigger.RIGHT_CLICK);
 
 		try (MockedConstruction<GunAction> ignored = mockConstruction(GunAction.class)) {
 			listener.onPlayerInteract(click(Action.RIGHT_CLICK_AIR));
 		}
 
-		assertNoAsyncTimer();
+		verify(scheduler, never()).runTaskTimerAsynchronously(any(Plugin.class), any(Runnable.class), anyLong(),
+		                                                      anyLong());
 	}
 
 	@Test

@@ -49,10 +49,8 @@ Throw:
       #    Impact_When: [block, entity]   # detonate on landing/entity contact instead of waiting out the fuse
       #    Delay_After_Impact: 5
    Recoil:
-      Amount: 0.0
-      Push: 0.1
-      Power_Up: 0.0
-      Pattern: []
+      Push: 0.1               # how hard the shot pushes the shooter back
+
    Sound:
       Default_Sound:
          Sound: ENTITY_SNOWBALL_THROW

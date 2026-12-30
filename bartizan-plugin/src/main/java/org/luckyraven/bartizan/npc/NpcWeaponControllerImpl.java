@@ -14,27 +14,23 @@ import org.luckyraven.bartizan.api.event.WeaponShootEvent;
 import org.luckyraven.bartizan.api.npc.NpcWeaponController;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
-import org.luckyraven.bartizan.api.weapon.SelectiveFire;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
 import org.luckyraven.bartizan.raytrace.WeaponShooting;
+import org.luckyraven.bartizan.weapon.action.GunFireDispatcher;
 import org.luckyraven.keystone.item.ItemBuilder;
-import org.luckyraven.keystone.timer.SequenceTimer;
+import org.luckyraven.keystone.timer.Timer;
 
 import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
- * Bartizan's sole {@link NpcWeaponController} — NPC firing cadence, ported <b>line by line</b> from
- * {@code cops-n-crooks/npc/NpcCombatDelegate.java} per bartizan.md §1.6(8) (do not re-derive the arithmetic).
- * Only the {@code performGanglandWeaponAttack}/{@code performSingleShot}/{@code performBurstFire}/
- * {@code performAutoShot}/{@code fireSingleRound}/{@code triggerReload}/{@code refreshHeldItem}/
- * {@code canAttack}/{@code scaleCooldown}/{@code decrementAttackCooldown} slice of that file is ported — facing
- * ({@code faceTarget}/{@code applyAimError}), melee and vanilla-ranged fallback, and reaction-time-on-target-switch
- * stay in {@code AbstractNpc}/{@code NpcCombatDelegate} (Gangland/Keystone side); this class is only ever consulted
- * once the owning NPC has already decided to use its held Bartizan weapon.
+ * How a computer player uses a gun. The gun file says what one pull of the trigger does ({@code Npc.Rounds} and
+ * {@code Npc.Pause}); the fire clock of the gun spaces the rounds, as it does for a player. Facing, melee and the
+ * vanilla-ranged fallback stay in Keystone's {@code AbstractNpc}: this class is only asked once the owning NPC has
+ * decided to use its held Bartizan weapon.
  *
  * <p><b>{@code aimErrorDegrees} is accepted and stored but has no effect on this path</b> — verified in the
  * original: {@code applyAimError} is called only from the vanilla bow/crossbow facing helpers, never from
@@ -47,8 +43,8 @@ import java.util.function.Supplier;
  * 1 per AI tick - exactly the 0.5.x cadence; the default 1.0 fires up to {@code aiTickRate} times faster (migration.md
  * §16). {@link #tick()} still takes one tick off for an older Keystone that never calls {@code tick(int)}.
  *
- * <p><b>Burst re-aim (0.6.0).</b> SINGLE and AUTO fire right after Keystone's {@code faceTarget}, but a BURST's later
- * rounds land ticks after it while shooter and target move. {@link #performBurstFire} stores the target and the
+ * <p><b>Burst re-aim (0.6.0).</b> A single round leaves right after Keystone's {@code faceTarget}, but the later rounds
+ * of a pull land ticks after it while shooter and target move. {@link #tryFire} stores the target and the
  * shooter's facing minus the ideal eye-to-eye direction: Keystone has just applied the difficulty aim error, so that
  * offset IS the aim error. Each round ({@link #reaim()}) faces the stored target's current eyes plus the same offset,
  * so a moving NPC keeps tracking without shooting any straighter; {@code aimErrorDegrees} stays unused.
@@ -80,6 +76,8 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 	/** The target of the latest burst and the aim error Keystone applied to it; read by {@link #reaim()}. */
 	private LivingEntity burstTarget;
 	private Vector       burstAimOffset = new Vector();
+	/** Rounds of the current burst still to fire. */
+	int                  burstRounds;
 
 	public NpcWeaponControllerImpl(JavaPlugin plugin, LivingEntity shooter, Weapon weapon,
 	                               double fireRateMultiplier, double aimErrorDegrees, EffectRunner effectRunner) {
@@ -134,106 +132,51 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 			return false;
 		}
 
-		SelectiveFire mode = gun.getCurrentSelectiveFire();
-		if (mode == null) mode = SelectiveFire.AUTO;
+		// Npc.Rounds and Npc.Pause of the gun file say what one pull of the trigger does, whatever mode the gun is in
+		int rounds = gun.getNpcTrigger().rounds();
+		if (rounds > 1) {
+			if (plugin == null) return false;
 
-		return switch (mode) {
-			case SINGLE -> performSingleShot(gun);
-			case BURST -> performBurstFire(gun, self, target);
-			case AUTO -> performAutoShot(gun);
-		};
-	}
+			// Keystone's faceTarget has just applied the aim error, so facing minus ideal IS that error (class javadoc).
+			Vector ideal = ideal(self, target);
+			burstTarget    = target;
+			burstAimOffset = ideal == null ? new Vector() : self.getEyeLocation().getDirection().subtract(ideal);
 
-	/** Ported from {@code NpcCombatDelegate.performSingleShot} (`:260-270`) — one trigger per shot. */
-	private boolean performSingleShot(GunWeapon gun) {
-		if (!fireRound(gun)) return false;
-
-		int perShot  = Math.max(gun.getProjectileData().getPerShot(), 1);
-		int cooldown = Math.max(gun.getProjectileData().getCooldown(), 1);
-		attackCooldown = scaleCooldown(Math.max(perShot * cooldown, 5));
-
-		if (weapon.isMagazineEmpty()) {
-			triggerReload();
+			attackCooldown = pause(gun);
+			scheduleBurst(gun, rounds);
+			return true;
 		}
+
+		if (!GunFireDispatcher.tryFireRound(gun) || !fireRound(gun)) return false;
+
+		attackCooldown = pause(gun);
+		if (weapon.isMagazineEmpty()) triggerReload();
 
 		return true;
 	}
 
-	/** Ported from {@code NpcCombatDelegate.performAutoShot} (`:272-281`) — hold-to-fire. */
-	private boolean performAutoShot(GunWeapon gun) {
-		if (!fireRound(gun)) return false;
-
-		int cooldown = gun.getProjectileData().getCooldown();
-		attackCooldown = scaleCooldown(Math.max(cooldown, 5));
-
-		if (weapon.isMagazineEmpty()) {
-			triggerReload();
-		}
-
-		return true;
+	/** Fires the rounds of one pull, each as soon as the fire clock of the gun allows it. */
+	void scheduleBurst(GunWeapon gun, int rounds) {
+		burstRounds = rounds;
+		new Timer(plugin, 1L, 1L) {
+			@Override
+			public void run() {
+				if (!burstTick(gun)) stop();
+			}
+		}.start(false);
 	}
 
-	/** Ported from {@code NpcCombatDelegate.performBurstFire} (`:283-306`) — one trigger per burst. */
-	private boolean performBurstFire(GunWeapon gun, LivingEntity self, LivingEntity target) {
-		if (plugin == null) return false;
-
-		int perShot  = Math.max(gun.getProjectileData().getPerShot(), 1);
-		int cooldown = Math.max(gun.getProjectileData().getCooldown(), 1);
-
-		int totalBurstTicks = perShot * cooldown + cooldown;
-		attackCooldown = scaleCooldown(Math.max(totalBurstTicks, 5));
-
-		// Keystone's faceTarget has just applied the aim error, so facing minus ideal IS that error (class javadoc).
-		Vector ideal = ideal(self, target);
-		burstTarget    = target;
-		burstAimOffset = ideal == null ? new Vector() : self.getEyeLocation().getDirection().subtract(ideal);
-
-		scheduleBurst(gun, perShot, cooldown);
-
-		return true;
-	}
-
-	/**
-	 * Bukkit-touching burst scheduling, ported from {@code NpcCombatDelegate.performBurstFire} (`:292-306`)
-	 * verbatim: a {@link SequenceTimer} firing {@code perShot} rounds, interval {@code 0} for the first round and
-	 * {@code cooldown} thereafter, started async-false (house rule {@code feedback_repeating_timer_async} — this
-	 * touches Bukkit entity/weapon state). Extracted as its own method (rather than inlined in
-	 * {@link #performBurstFire}) so {@code NpcWeaponCadenceTest} can stub it — see the class javadoc.
-	 */
-	void scheduleBurst(GunWeapon gun, int perShot, int cooldown) {
-		SequenceTimer burstTimer = new SequenceTimer(plugin, 1L, 1L);
-
-		for (int i = 0; i < perShot; i++) {
-			int interval = i == 0 ? 0 : cooldown;
-
-			burstTimer.addIntervalTaskPair(interval, timer -> burstRound(gun, timer));
-		}
-
-		burstTimer.start(false);
-	}
-
-	/**
-	 * One scheduled round of {@link #scheduleBurst}. Package-private so {@code NpcWeaponCadenceTest} pins the
-	 * dead-shooter guard without a live scheduler.
-	 */
-	void burstRound(GunWeapon gun, SequenceTimer timer) {
-		// bug docket BZ-NU-04: the shooter may have died or been destroy()'d between rounds of this same burst -
-		// stop here instead of firing against a dead/removed entity. Safe to call from inside the body:
-		// SequenceTimer runs it outside its monitor (see that class's javadoc).
-		if (isShooterGone()) {
-			timer.stop();
-			return;
-		}
-		if (!reaim()) {
-			timer.stop();
-			return;
-		}
+	/** One tick of {@link #scheduleBurst}. {@code false} ends it. */
+	boolean burstTick(GunWeapon gun) {
+		// bug docket BZ-NU-04: the shooter may have died or been destroy()'d between rounds of this same burst
+		if (isShooterGone()) return false;
+		if (!GunFireDispatcher.tryFireRound(gun)) return true;
+		if (!reaim()) return false;
 
 		fireRound(gun);
+		if (weapon.isMagazineEmpty()) triggerReload();
 
-		if (weapon.isMagazineEmpty()) {
-			triggerReload();
-		}
+		return --burstRounds > 0;
 	}
 
 	/**
@@ -298,7 +241,8 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 			return false;
 		}
 
-		boolean consumed = weapon.consumeShot();
+		int     magBeforeShot = weapon.getCurrentMagCapacity();
+		boolean consumed      = weapon.consumeShot();
 		if (!consumed) {
 			triggerReload();
 			return false;
@@ -308,7 +252,7 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 		Bukkit.getPluginManager().callEvent(event);
 
 		if (event.isCancelled()) {
-			weapon.addAmmunition(1);
+			weapon.setCurrentMagCapacity(magBeforeShot);
 			return false;
 		}
 
@@ -375,10 +319,10 @@ public class NpcWeaponControllerImpl implements NpcWeaponController {
 		attackCooldown = Math.max(0, attackCooldown - Math.max(0, elapsedServerTicks));
 	}
 
-	/** Ported from {@code NpcCombatDelegate.scaleCooldown} (`:364-367`). */
-	private int scaleCooldown(int baseCooldown) {
-		int scaled = (int) Math.round(baseCooldown * fireRateMultiplier);
-		return Math.max(scaled, 5);
+	/** Weapon ticks until the next pull: {@code Npc.Pause}, longer for an easy NPC, never shorter than 5. */
+	private int pause(GunWeapon gun) {
+		int pause = gun.getNpcTrigger().pause();
+		return Math.max((int) Math.round(pause * fireRateMultiplier), Math.min(5, pause));
 	}
 
 }
