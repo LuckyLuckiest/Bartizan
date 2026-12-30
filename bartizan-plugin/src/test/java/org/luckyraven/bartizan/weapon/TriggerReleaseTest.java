@@ -26,6 +26,7 @@ import org.luckyraven.bartizan.api.support.WeaponFixtures;
 import org.luckyraven.bartizan.api.testsupport.BukkitRegistryFixture;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
+import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.WeaponType;
 import org.luckyraven.bartizan.api.weapon.dto.HandlingData;
 import org.luckyraven.bartizan.api.weapon.dto.ScopeData;
@@ -38,7 +39,7 @@ import org.mockito.MockedStatic;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -452,9 +453,13 @@ class TriggerReleaseTest {
 	@Test
 	@DisplayName("Weapon#buildItem hands the built item to the finisher, which every copy of the template shares")
 	void itemFinisher_runsOnBuildAndIsSharedByCopies() {
-		GunWeapon           template = gun(Material.IRON_HOE);
-		List<ItemStack>     finished = new ArrayList<>();
-		Consumer<ItemStack> finisher = finished::add;
+		GunWeapon                     template = gun(Material.IRON_HOE);
+		List<ItemStack>               finished = new ArrayList<>();
+		List<Weapon>                  guns     = new ArrayList<>();
+		BiConsumer<Weapon, ItemStack> finisher = (gun, stack) -> {
+			guns.add(gun);
+			finished.add(stack);
+		};
 		template.setItemFinisher(finisher);
 
 		GunWeapon copy  = template.copyWithUUID(UUID.randomUUID());
@@ -463,6 +468,7 @@ class TriggerReleaseTest {
 		assertSame(finisher, copy.getItemFinisher());
 		assertEquals(1, finished.size());
 		assertSame(built, finished.get(0));
+		assertSame(copy, guns.get(0), "the copy the item belongs to, not the template");
 	}
 
 }
