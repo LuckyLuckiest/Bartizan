@@ -8,6 +8,8 @@ import org.luckyraven.bartizan.api.event.WeaponRaytraceImpactEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Player;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -72,10 +74,13 @@ class IncendiaryActionPendingDamageTest {
 
 	/** One spray on a victim with {@code before} health that has {@code after} left. */
 	private static LivingEntity spray(double before, double after, boolean inWater) {
+		return spray(mock(LivingEntity.class), before, after, inWater);
+	}
+
+	private static LivingEntity spray(LivingEntity target, double before, double after, boolean inWater) {
 		IncendiaryAction action = new IncendiaryAction(mock(JavaPlugin.class), mock(WeaponService.class),
 		                                               WeaponFixtures.incendiaryWeapon(5, 1), mock(WeaponRaytracer.class),
 		                                               mock(PluginFireRegistry.class), mock(EffectRunner.class));
-		LivingEntity target = mock(LivingEntity.class);
 		when(target.getUniqueId()).thenReturn(UUID.randomUUID());
 		when(target.isValid()).thenReturn(true);
 		when(target.getHealth()).thenReturn(before, after);
@@ -85,6 +90,7 @@ class IncendiaryActionPendingDamageTest {
 
 		try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
 		     MockedStatic<WearableService> wearables = mockStatic(WearableService.class)) {
+			bukkit.when(Bukkit::getPluginManager).thenReturn(mock(PluginManager.class)); // no Citizens there
 			action.applyIncendiaryImpact(impact, new IncendiaryData(30.0, 5.0, 60, 2, 1), 0.4, new HashSet<>());
 		}
 		return target;
@@ -95,6 +101,17 @@ class IncendiaryActionPendingDamageTest {
 	void refusedHit_noFire() {
 		verify(spray(20, 20, false), never()).setFireTicks(anyInt());
 		verify(spray(20, 19.6, false)).setFireTicks(anyInt());
+	}
+
+	@Test
+	@DisplayName("BZ-RT-34: god mode keeps the flamethrower off, also when the shooter is in creative mode")
+	void godMode_neitherHurtNorBurning() {
+		Player god = mock(Player.class);
+		when(god.isInvulnerable()).thenReturn(true);
+		spray(god, 20, 19.6, false);
+
+		verify(god, never()).damage(anyDouble(), any());
+		verify(god, never()).setFireTicks(anyInt());
 	}
 
 	@Test

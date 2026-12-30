@@ -746,12 +746,10 @@ public class WeaponRaytracerImpl implements WeaponRaytracer, BeanLifecycle {
 	 * shares it (BZ-RT-21) and it's directly unit-testable with a mocked {@link LivingEntity}.
 	 */
 	public static void damageIgnoringInvulnerability(LivingEntity living, double amount, @Nullable LivingEntity shooter) {
-		boolean wasInvulnerable = living.isInvulnerable();
-		// BZ-RT-34 (owner's decision): god mode protects a real player from everything. The trick below is for NPCs, which
-		// are shot at while still flagged from their spawn. Not left to damage(): the game lets a creative shooter
-		// through the flag.
-		if (wasInvulnerable && living instanceof Player && !isNpc(living)) return;
+		// the trick below is for NPCs, which are shot at while still flagged from their spawn
+		if (DirectHit.isInGodMode(living)) return;
 
+		boolean wasInvulnerable = living.isInvulnerable();
 		living.setInvulnerable(false);
 		// BZ-RT-24: on Paper 1.21 isInvulnerable() is derived, not the raw flag - also true for a removed entity (a
 		// player on the death screen) and a player whose client has not loaded since respawn/join. Still true with the

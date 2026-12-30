@@ -20,6 +20,7 @@ import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.api.weapon.MeleeWeapon;
 import org.luckyraven.bartizan.effect.EffectContext;
 import org.luckyraven.bartizan.effect.EffectRunner;
+import org.luckyraven.bartizan.raytrace.DirectHit;
 import org.luckyraven.bartizan.raytrace.WeaponRaytracerImpl;
 import org.luckyraven.bartizan.wearable.WearableService;
 import org.luckyraven.bartizan.weapon.WeaponService;
@@ -187,6 +188,7 @@ public class MeleeAction {
 		if (target.isDead()) return;
 		Location eye = event.getShooter().getEyeLocation();
 		if (hitInThisSwing.putIfAbsent(target.getUniqueId(), flatDistance(eye, target)) != null) return;
+		if (DirectHit.isInGodMode(target)) return;
 
 		Player player = event.getShooter() instanceof Player p ? p : null;
 		double healthBefore = WeaponRaytracerImpl.effectiveHealth(target);

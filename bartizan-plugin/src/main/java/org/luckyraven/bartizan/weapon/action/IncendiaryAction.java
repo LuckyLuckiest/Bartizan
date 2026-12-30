@@ -28,6 +28,7 @@ import org.luckyraven.bartizan.fire.PluginFireRegistry;
 import org.luckyraven.bartizan.listener.WeaponInteract;
 import org.luckyraven.bartizan.api.raytrace.RaytraceRequest;
 import org.luckyraven.bartizan.raytrace.WeaponMuzzle;
+import org.luckyraven.bartizan.raytrace.DirectHit;
 import org.luckyraven.bartizan.raytrace.WeaponRaytracerImpl;
 import org.luckyraven.bartizan.api.raytrace.WeaponRaytracer;
 import org.luckyraven.bartizan.util.EmptyMagSoundGate;
@@ -218,6 +219,7 @@ public class IncendiaryAction {
 		if (hit instanceof LivingEntity target) {
 			// One hit per target per spray tick, regardless of how many of the cone's rays land on it.
 			if (!sprayed.add(target.getUniqueId())) return;
+			if (DirectHit.isInGodMode(target)) return;
 
 			// Always attribute damage to the shooter so getKiller() is set and the death message
 			// is correctly assigned. When there is no configured flat bonus a sub-tick amount

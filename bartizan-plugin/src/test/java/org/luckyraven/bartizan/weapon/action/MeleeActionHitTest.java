@@ -49,6 +49,17 @@ class MeleeActionHitTest {
 	}
 
 	@Test
+	@DisplayName("BZ-RT-34: god mode stops a melee hit before the game is asked")
+	void godMode_noHit() {
+		Target target = new Target(0, 2, Player.class);
+		when(target.entity.isInvulnerable()).thenReturn(true);
+
+		swing(new ModifiersData(), target.entity);
+
+		verify(target.entity, never()).damage(anyDouble(), any());
+	}
+
+	@Test
 	@DisplayName("BZ-FA-33: the hit protection is cleared before the hit, and put back when the hit was refused")
 	void hitProtection_clearedThenRestoredWhenRefused() {
 		Target target = new Target(0, 2);
@@ -141,11 +152,16 @@ class MeleeActionHitTest {
 	/** A victim that refuses every hit (health never drops), with 15 ticks of hit protection left. */
 	private final class Target {
 
-		private final LivingEntity  entity        = mock(LivingEntity.class);
+		private final LivingEntity  entity;
 		private final AtomicInteger noDamageTicks = new AtomicInteger(15);
 		private final AtomicInteger ticksAtDamage = new AtomicInteger(-1);
 
 		private Target(double x, double z) {
+			this(x, z, LivingEntity.class);
+		}
+
+		private Target(double x, double z, Class<? extends LivingEntity> kind) {
+			entity = mock(kind);
 			when(entity.getUniqueId()).thenReturn(UUID.randomUUID());
 			when(entity.getLocation()).thenReturn(new Location(world, x, 64, z));
 			when(entity.getHealth()).thenReturn(20.0);

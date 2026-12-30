@@ -27,6 +27,8 @@ public final class DirectHit {
 	 * @return {@code true} when the hit landed. A refused hit leaves the victim's short hit protection as it was.
 	 */
 	public static boolean deal(LivingEntity target, double damage, @Nullable LivingEntity attacker, String weaponName) {
+		if (isInGodMode(target)) return false;
+
 		int protection = target.getNoDamageTicks();
 		target.setNoDamageTicks(0);
 		double healthBefore = WeaponRaytracerImpl.effectiveHealth(target);
@@ -62,6 +64,14 @@ public final class DirectHit {
 		target.setNoDamageTicks(protection);
 		target.setVelocity(velocity);
 		return true;
+	}
+
+	/**
+	 * God mode protects a real player from every weapon (BZ-RT-34, the owner's decision). Not left to {@code damage()}:
+	 * the game lets an attacker in creative mode through the flag. NPCs keep theirs from their spawn and are shot anyway.
+	 */
+	public static boolean isInGodMode(LivingEntity target) {
+		return target instanceof Player && target.isInvulnerable() && !WeaponRaytracerImpl.isNpc(target);
 	}
 
 	/**

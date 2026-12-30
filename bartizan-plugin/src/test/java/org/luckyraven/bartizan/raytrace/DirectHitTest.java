@@ -84,4 +84,19 @@ class DirectHitTest {
 		}
 	}
 
+	@Test
+	@DisplayName("BZ-RT-34: god mode stops every weapon before the game is asked, an NPC's flag does not")
+	void deal_godMode() {
+		Player god = victim(20, 6);
+		when(god.isInvulnerable()).thenReturn(true);
+
+		WeaponRaytracerImplInvulnerabilityTest.withNpcCheck(false, () ->
+				assertFalse(DirectHit.deal(god, 14, mock(LivingEntity.class), "tomahawk")));
+		verify(god, never()).damage(anyDouble(), any());
+
+		LivingEntity zombie = mock(LivingEntity.class);
+		when(zombie.isInvulnerable()).thenReturn(true);
+		assertFalse(DirectHit.isInGodMode(zombie));
+	}
+
 }
