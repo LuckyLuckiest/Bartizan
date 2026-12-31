@@ -623,7 +623,7 @@ This one breaks: a sound type is removed and replaced. Server owner side: `docum
 - The old sound blocks of a gun file (`Shoot.Sound`, `Reload.Sound`, `Scope.Sound`) are no longer a place to read
   from in code. The files still load: their sounds go into the new sheet.
 
-## 0.7.8 API delta
+## 0.8.0 API delta
 
 Only additions.
 
