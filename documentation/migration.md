@@ -901,7 +901,7 @@ same event silences the sounds of that event.
 - Another plugin's pack and no Gangland: the Minecraft sounds. If you put the gun sounds into that pack, set
   `Pack_Check: any_pack`.
 
-## 28. 0.7.7 → 0.7.8 — gun attachments
+## 28. 0.7.7 → 0.8.0 — gun attachments
 
 Nothing to do. The server keeps working as it did, and no gun has an attachment until an admin gives one.
 
