@@ -18,6 +18,7 @@ import org.luckyraven.bartizan.attachment.AttachmentService.PutOn;
 import org.luckyraven.bartizan.weapon.WeaponService;
 
 import java.lang.reflect.Field;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -207,7 +208,7 @@ class AttachmentServiceTest {
 
 	@Test
 	@DisplayName("for other plugins: the loose items, and a new gun without one; the gun given in stays")
-	void forOtherPlugins() {
+	void forOtherPlugins() throws Exception {
 		ItemStack       gun   = server.with(server.gun("rifle"), "grip", "compensator"), before = gun.clone();
 		List<ItemStack> loose = new ArrayList<>(service.looseItems(gun));
 
@@ -215,6 +216,10 @@ class AttachmentServiceTest {
 		assertEquals(Map.of(AttachmentPlace.MUZZLE, "compensator"), AttachmentTag.names(service.without(gun, "grip")));
 		assertNull(service.without(gun, "red_dot"));
 		assertEquals(before, gun);
+
+		Files.delete(tempDir.resolve("attachment/grip.yml"));
+		server.attachments.load();
+		assertNull(service.without(gun, "grip"), "there is no item to give back");
 	}
 
 	private int count(ItemStack like) {

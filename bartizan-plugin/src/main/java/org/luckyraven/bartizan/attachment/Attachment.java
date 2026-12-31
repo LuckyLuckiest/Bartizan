@@ -40,7 +40,7 @@ public record Attachment(String name, AttachmentPlace place, Set<String> fits, M
 		if (customModelData > 0) item.setCustomModelData(customModelData);
 
 		ItemStack built = item.build();
-		AttachmentTag.rememberLines(built);
+		AttachmentTag.rememberText(built);
 		return built;
 	}
 

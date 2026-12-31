@@ -5,6 +5,7 @@ import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.bartizan.api.weapon.dto.ScopeData;
 import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 import org.luckyraven.bartizan.api.weapon.stats.StatChange;
+import org.luckyraven.bartizan.configuration.WeaponAddon;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,7 @@ public final class AttachmentApplier {
 		}
 
 		gun.setStats(template.getStats().with(changes));
+		WeaponAddon.applyDrawTime(gun);
 		if (scope != null && plain != null) {
 			boolean zooms = changes.stream().anyMatch(change -> change.stat() == GunStat.ZOOM);
 			scope.setLevel(zooms ? (int) Math.round(gun.getStats().get(GunStat.ZOOM)) : plain.getLevel());

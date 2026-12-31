@@ -1,9 +1,15 @@
 package org.luckyraven.bartizan.file;
 
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -25,6 +31,23 @@ class BartizanMessagesTest {
 		assertEquals(BartizanMessages.Type.ERROR, typeOf(BartizanMessages.WEARABLE_INVALID));
 		assertEquals(BartizanMessages.Type.ERROR, typeOf(BartizanMessages.WEARABLE_NOT_REGISTERED));
 		assertEquals(BartizanMessages.Type.ERROR, typeOf(BartizanMessages.WEARABLE_NOT_WEARABLE));
+	}
+
+	@Test
+	@DisplayName("every text is in the shipped file; a key such as On or Off is no text for a YAML reader")
+	void everyTextExists() throws Exception {
+		YamlConfiguration file = new YamlConfiguration();
+		try (InputStream in = getClass().getClassLoader().getResourceAsStream("message/message_en.yml")) {
+			file.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+		}
+		Field path = BartizanMessages.class.getDeclaredField("path");
+		path.setAccessible(true);
+
+		List<Object> missing = new ArrayList<>();
+		for (BartizanMessages text : BartizanMessages.values()) {
+			if (!file.contains((String) path.get(text))) missing.add(path.get(text));
+		}
+		assertEquals(List.of(), missing);
 	}
 
 	private static BartizanMessages.Type typeOf(BartizanMessages entry) throws ReflectiveOperationException {

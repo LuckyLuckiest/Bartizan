@@ -15,6 +15,8 @@ public class ScopeData implements Cloneable {
 	private ScopeType type = ScopeType.SLOWNESS;
 	// weapons-roadmap.md gate HH
 	private boolean nightVision;
+	/** Whether aiming gave the player the effect that is on now; a potion of their own stays. */
+	private boolean nightVisionGiven;
 	private int      zoomStacks   = 1;
 	private int      zoomPerStack = 1;
 	private int      shootDelayAfterScope;

@@ -38,7 +38,7 @@ public interface WeaponItemApi {
 
 	/**
 	 * @return a new gun without that attachment, the given one stays as it is; {@code null} when it is not on this gun,
-	 * or may not come off now (a reload is running). The caller then leaves the gun as it is.
+	 * or may not come off now (its file is missing, or a reload is running). The caller then leaves the gun as it is.
 	 */
 	@Nullable
 	ItemStack removeAttachment(@Nullable ItemStack gun, String name);

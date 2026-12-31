@@ -76,6 +76,29 @@ class AttachmentApplierTest {
 	}
 
 	@Test
+	@DisplayName("a changed aim time also counts for the wait after drawing the gun")
+	void drawTime() throws Exception {
+		server.write("stock.yml", """
+				Information:
+				   Material: SHULKER_SHELL
+				Place: grip
+				Fits:
+				   - rifle
+				Changes:
+				   Aim_Time:
+				      Set: 3
+				""");
+		server.attachments.load();
+		int       before = template.getHandlingData().getEquipDelay();
+		ItemStack gun    = server.with(server.gun("rifle"), "stock");
+
+		assertEquals(60, server.live(gun).getHandlingData().getEquipDelay());
+		AttachmentTag.remove(gun, AttachmentPlace.GRIP);
+		assertEquals(before, server.live(gun).getHandlingData().getEquipDelay());
+		assertEquals(before, template.getHandlingData().getEquipDelay());
+	}
+
+	@Test
 	@DisplayName("a hundred uses: the numbers stay and nothing is worked out again")
 	void hundredUses() {
 		ItemStack gun   = server.with(server.gun("rifle"), "grip");

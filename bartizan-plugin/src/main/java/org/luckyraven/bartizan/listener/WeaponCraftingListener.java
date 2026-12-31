@@ -8,6 +8,7 @@ import org.luckyraven.keystone.bean.autowire.AutowireTarget;
 import org.luckyraven.keystone.bean.listener.ListenerHandler;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.HandlingData;
+import org.luckyraven.bartizan.attachment.AttachmentTag;
 import org.luckyraven.bartizan.weapon.WeaponService;
 
 /**
@@ -30,6 +31,12 @@ public class WeaponCraftingListener implements Listener {
 	public void onPrepareItemCraft(PrepareItemCraftEvent event) {
 		for (ItemStack item : event.getInventory().getMatrix()) {
 			if (item == null) continue;
+
+			// the game does not look at tags: two grips and a chest would become a shulker box
+			if (AttachmentTag.nameOf(item) != null) {
+				event.getInventory().setResult(null);
+				return;
+			}
 
 			String weaponName = weaponService.getHeldWeaponName(item);
 			if (weaponName == null) continue;

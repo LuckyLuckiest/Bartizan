@@ -91,6 +91,22 @@ class AttachmentTagTest {
 	}
 
 	@Test
+	@DisplayName("a name from the anvil comes back, a new name in the file does not count as one")
+	void anvilName() {
+		ItemStack grip = server.loose("grip"), gun = server.gun("rifle");
+		change(grip, meta -> meta.setDisplayName("Bob's Grip"));
+		AttachmentTag.put(gun, AttachmentPlace.GRIP, grip);
+		Attachment old = server.attachments.get("grip").orElseThrow();
+		assertTrue(AttachmentTag.peek(gun, AttachmentPlace.GRIP, old).isSimilar(grip));
+
+		ItemStack other = server.gun("rifle");
+		AttachmentTag.put(other, AttachmentPlace.GRIP, server.loose("grip"));
+		Attachment today = new Attachment(old.name(), old.place(), old.fits(), old.material(), "Handle", old.lore(), "",
+		                                  0, 0, old.changes(), null);
+		assertTrue(AttachmentTag.peek(other, AttachmentPlace.GRIP, today).isSimilar(today.buildItem()));
+	}
+
+	@Test
 	@DisplayName("a changed file text does not double the lines or lose the foreign one")
 	void changedText() throws Exception {
 		ItemStack grip = server.loose("grip");

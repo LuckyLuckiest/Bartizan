@@ -116,10 +116,10 @@ public final class AttachmentService {
 		return items;
 	}
 
-	/** A new gun without it; {@code null} when it is not on this gun or the gun is reloading. */
+	/** A new gun without it; {@code null} when it is not on this gun, its file is missing or the gun is reloading. */
 	@Nullable
 	public ItemStack without(@Nullable ItemStack gun, String name) {
-		if (!isGun(gun) || isReloading(gun)) return null;
+		if (!isGun(gun) || isReloading(gun) || attachments.get(name).isEmpty()) return null;
 
 		for (Map.Entry<AttachmentPlace, String> entry : AttachmentTag.names(gun).entrySet()) {
 			if (!entry.getValue().equals(name)) continue;

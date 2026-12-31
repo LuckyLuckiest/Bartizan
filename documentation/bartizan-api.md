@@ -633,7 +633,7 @@ Only additions.
 |---|---|
 | `GunWeapon#getAttachments()` | Returns the `GunAttachments` of the gun: what is on it |
 | `WeaponItemApi#attachments(gun)` | Copies of the attachments on a gun item (muzzle, sight, grip, magazine), with tags and lines of other plugins. Empty for everything else |
-| `WeaponItemApi#removeAttachment(gun, name)` | A new gun without it, the given one is not changed. `null` when it is not on this gun or a reload is running: leave the gun as it is |
+| `WeaponItemApi#removeAttachment(gun, name)` | A new gun without it, the given one is not changed. `null` when it is not on this gun, its file is missing or a reload is running: leave the gun as it is |
 | `WeaponItemApi#attachmentName(item)` | The name of a loose attachment, `null` for every other item |
 
 The item text `attachment:<name>` gives a loose attachment. A gun with attachments reads as `rifle+compensator+grip`,

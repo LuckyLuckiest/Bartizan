@@ -60,8 +60,8 @@ Information:
 # The lines on a gun, under its own text. %bar% is the green and gray bar.
 # A line set to "" is not shown.
 Attachments:
-   On: "&e%attachment% &7is on the gun now."
-   Off: "&e%attachment% &7is off the gun."
+   Put_On: "&e%attachment% &7is on the gun now."
+   Taken_Off: "&e%attachment% &7is off the gun."
    Not_A_Gun: "&7This needs one gun."
    Wrong_Gun: "&e%attachment% &7does not fit on this gun."
    Place_Taken: "&7Something else sits there. Right-click the gun to take it off first."

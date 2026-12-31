@@ -520,6 +520,8 @@ The console and `/bartizan reload` say which file and which line is wrong.
 - You never changed a shipped file: it becomes the new version by itself when Bartizan has one.
 - You changed it: yours stays. The new version lies beside it as `name.yml.new`. That file is not loaded.
 - You deleted it: it stays deleted. To get it back, delete its line in `delivered.txt` in the plugin folder, and restart.
+- You deleted every file in `attachment/`: all the shipped files come back at the next start or `/bartizan reload`. To
+  have no attachments at all, leave one other file in the folder, for example an empty `none.txt`.
 
 ### When a file is gone
 

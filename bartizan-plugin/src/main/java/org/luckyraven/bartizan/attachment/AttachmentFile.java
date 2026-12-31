@@ -15,6 +15,7 @@ import org.luckyraven.keystone.persistence.config.ConfigNode;
 import org.luckyraven.keystone.persistence.config.ConfigParser;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
 import org.luckyraven.keystone.persistence.config.MappingNode;
+import org.luckyraven.keystone.persistence.config.NullNode;
 import org.luckyraven.keystone.persistence.config.NodeReader;
 import org.luckyraven.keystone.persistence.config.ScalarNode;
 import org.luckyraven.keystone.persistence.config.Severity;
@@ -134,8 +135,12 @@ final class AttachmentFile {
 	/** Fills {@code changes} and returns what the file says about night vision. */
 	@Nullable
 	private Boolean changes(NodeReader root, List<StatChange> changes) {
-		MappingNode block = root.get("Changes").asMapping().orNull();
-		if (block == null) return null;
+		ConfigNode lines = root.get("Changes").node();
+		if (lines == null || lines instanceof NullNode) return null;
+		if (!(lines instanceof MappingNode block)) {
+			wrong(lines, "Changes", "the numbers stand below it, each on its own line, without a dash.");
+			return null;
+		}
 
 		Boolean nightVision = null;
 		for (Map.Entry<String, ConfigNode> entry : block.entries().entrySet()) {
@@ -152,7 +157,7 @@ final class AttachmentFile {
 				continue;
 			}
 
-			Map<String, ConfigNode> ways = node instanceof MappingNode lines ? lines.entries() : Map.of();
+			Map<String, ConfigNode> ways = node instanceof MappingNode below ? below.entries() : Map.of();
 			if (ways.size() != 1) {
 				wrong(node, "Changes." + key, "exactly one of the lines Add, Multiply or Set is needed below it.");
 				continue;

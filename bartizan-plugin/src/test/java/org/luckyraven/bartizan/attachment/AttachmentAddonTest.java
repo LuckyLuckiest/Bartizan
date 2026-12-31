@@ -129,6 +129,19 @@ class AttachmentAddonTest {
 	}
 
 	@Test
+	@DisplayName("a list below Changes is a mistake, no Changes at all is fine")
+	void changesAsList() throws Exception {
+		server.write("list.yml", GOOD.replace("   Recoil:\n      Multiply: 0.5\n", "   - Recoil: 0.5\n"));
+		server.write("none.yml", GOOD.substring(0, GOOD.indexOf("Changes:")));
+		server.attachments.load();
+
+		assertTrue(server.attachments.get("list").isEmpty());
+		assertEquals(List.of(), get("none").changes());
+		assertEquals(1, server.attachments.getProblems().size(), server.attachments.getProblems().toString());
+		assertTrue(server.attachments.getProblems().get(0).contains("was not loaded"));
+	}
+
+	@Test
 	@DisplayName("an unknown gun, a knife, or a zoom for a gun that cannot aim: a warning, the other guns still count")
 	void guns() throws Exception {
 		server.guns.getWeapon("scout").getScopeData().setType(ScopeType.SPYGLASS); // needs 1.17, the test server is 1.16
