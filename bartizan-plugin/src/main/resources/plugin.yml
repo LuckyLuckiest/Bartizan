@@ -18,7 +18,12 @@ commands:
       permission: bartizan.command.main
       aliases:
          - btz
+   attachments:
+      description: See what is on the gun in your hand and take it off.
+      permission: bartizan.attachments
 
 permissions:
    bartizan.command.main:
       default: op
+   bartizan.attachments:
+      default: true

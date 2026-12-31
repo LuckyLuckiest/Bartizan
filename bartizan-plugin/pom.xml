@@ -93,6 +93,10 @@
             <groupId>org.luckyraven</groupId>
             <artifactId>keystone-item</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.luckyraven</groupId>
+            <artifactId>keystone-inventory</artifactId>
+        </dependency>
         <!-- NpcWeaponControllerImpl implements NpcWeaponController extends keystone-npc's NpcRangedAttack SPI
              interface (bartizan.md §1.6(8)/§B17). bartizan-api declares this at `provided` scope, which Maven does
              NOT propagate transitively to a dependent module — without this entry javac cannot resolve
