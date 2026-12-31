@@ -11,6 +11,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.weapon.GunWeapon;
 import org.luckyraven.keystone.item.ItemBuilder;
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
+import org.luckyraven.bartizan.attachment.AttachmentApplier;
+import org.luckyraven.bartizan.attachment.AttachmentTag;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
 import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
@@ -33,7 +36,9 @@ import java.util.concurrent.ConcurrentHashMap;
 @CustomLog
 public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog {
 
-	private final WeaponAddon weaponAddon;
+	private final WeaponAddon     weaponAddon;
+	@Nullable
+	private final AttachmentAddon attachments;
 
 	/**
 	 * Live instance per weapon item, keyed by the uuid the item carries in NBT. In-memory only: the item's own tags
@@ -46,7 +51,13 @@ public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog
 	private final Map<UUID, Weapon> weapons;
 
 	public WeaponService(WeaponAddon weaponAddon) {
+		this(weaponAddon, null);
+	}
+
+	/** @param attachments {@code null}: guns ignore what is attached to them */
+	public WeaponService(WeaponAddon weaponAddon, @Nullable AttachmentAddon attachments) {
 		this.weaponAddon = weaponAddon;
+		this.attachments = attachments;
 		this.weapons     = new ConcurrentHashMap<>(); // read off the main thread by peekWeapon/isWeapon
 	}
 
@@ -383,8 +394,11 @@ public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog
 		if (uuid == null) return null;
 
 		Weapon live = weapons.get(uuid);
-		if (live != null) return live;
+		return live != null ? live : snapshot(item, uuid);
+	}
 
+	@Nullable
+	private Weapon snapshot(ItemStack item, UUID uuid) {
 		Weapon template = getWeaponTemplate(getHeldWeaponName(item));
 		if (template == null) return null;
 
@@ -436,6 +450,16 @@ public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog
 		return finalUuid;
 	}
 
+	/**
+	 * After our own change of a gun item: writes the name, the lines and the look on it that belong to it now. The live
+	 * gun is not touched, so this is safe for an item nobody holds yet; it reads the item itself at its next use.
+	 */
+	public void syncItem(ItemStack gun, @Nullable Player player) {
+		UUID   uuid     = getWeaponUUID(gun);
+		Weapon snapshot = uuid == null ? null : snapshot(gun, uuid);
+		if (snapshot != null) snapshot.updateWeaponData(new ItemBuilder(gun), player);
+	}
+
 	private void setWeaponData(Weapon weapon, Player player) {
 		// need to collect data and save their values
 		ItemBuilder itemBuilder = getHeldWeaponItem(player);
@@ -469,6 +493,11 @@ public abstract class WeaponService implements Comparator<Weapon>, WeaponCatalog
 		weapon.setLoadedAmmoType(ammoType);
 		// an unrecognised/removed skin name is treated as none, not left stale on the in-memory instance
 		if (!weapon.setSelectedSkin(skinName)) weapon.setSelectedSkin(null);
+
+		if (attachments != null && weapon instanceof GunWeapon gun &&
+		    weaponAddon.getWeapon(gun.getName()) instanceof GunWeapon template) {
+			AttachmentApplier.apply(gun, template, AttachmentTag.names(itemBuilder.build()), attachments::get);
+		}
 	}
 
 }

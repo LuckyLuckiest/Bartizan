@@ -1,0 +1,23 @@
+# Red dot sight. Click a gun with it in your inventory to put it on.
+# Change a number, save, then type /bartizan reload.
+Information:
+   Name: "&eRed dot"
+   Material: HEART_OF_THE_SEA
+   Custom_Model_Data: 0       # look of the loose attachment, for a resource pack
+   Lore:
+      - "&7The bullets spread 20% less."
+      - "&8Click a gun with it to put it on."
+   Gun_Line: "&7Red dot: &fspreads 20% less"
+   Gun_Custom_Model_Data: 0   # look of the gun while this is on it; 0 = no change
+Place: sight                  # muzzle, sight, grip, magazine; a gun holds one for each place
+Fits:                         # names of the gun files
+   - pistol
+   - mp5
+   - rifle
+   - golden_ak47
+   - steyr_aug
+   - revolver
+   - shotgun
+Changes:                      # Add, Multiply or Set
+   Spread:
+      Multiply: 0.8

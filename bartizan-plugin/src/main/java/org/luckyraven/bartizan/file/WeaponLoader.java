@@ -49,29 +49,31 @@ public class WeaponLoader extends FolderLoader {
 	}
 
 	/**
-	 * Base names of every {@code weapon/*.yml} bundled at {@code codeSource} (the plugin jar, or a classes directory
-	 * under tests), so the expected-file list can never drift from what the jar actually ships.
+	 * Base names of every {@code .yml} of {@code folder} bundled at {@code codeSource} (the plugin jar, or a classes
+	 * directory under tests), so the expected-file list can never drift from what the jar actually ships.
 	 */
-	public static List<String> bundledWeaponNames(@Nullable URL codeSource) {
+	public static List<String> bundledNames(@Nullable URL codeSource, String folder) {
 		if (codeSource == null) return List.of();
 
 		List<String> names = new ArrayList<>();
 		try {
 			File source = new File(codeSource.toURI());
 			if (source.isDirectory()) {
-				File[] files = new File(source, "weapon").listFiles((dir, name) -> name.endsWith(".yml"));
+				File[] files = new File(source, folder).listFiles((dir, name) -> name.endsWith(".yml"));
 				if (files != null) for (File file : files) names.add(file.getName());
 			} else {
+				String start = folder + "/";
 				try (JarFile jar = new JarFile(source)) {
 					jar.stream()
 					   .map(ZipEntry::getName)
-					   .filter(name -> name.startsWith("weapon/") && name.endsWith(".yml") && name.indexOf('/', 7) < 0)
-					   .map(name -> name.substring(7))
+					   .filter(name -> name.startsWith(start) && name.endsWith(".yml") &&
+					                   name.indexOf('/', start.length()) < 0)
+					   .map(name -> name.substring(start.length()))
 					   .forEach(names::add);
 				}
 			}
 		} catch (IOException | URISyntaxException | IllegalArgumentException exception) {
-			log.warn("Could not list the bundled weapon defaults in {}: {}", codeSource, exception.getMessage());
+			log.warn("Could not list the bundled files of {} in {}: {}", folder, codeSource, exception.getMessage());
 		}
 		Collections.sort(names);
 		return names.stream().map(name -> name.substring(0, name.length() - 4)).toList();
@@ -80,7 +82,7 @@ public class WeaponLoader extends FolderLoader {
 	@Override
 	public void initialize() {
 		DeliveredFiles files = new DeliveredFiles(bartizan.getDataFolder().toPath(), WeaponLoader::shipped);
-		files.deliver("weapon", shippedFiles());
+		files.deliver("weapon", shippedFiles("weapon"));
 		files.deliver("", List.of(SoundFile.NAME));
 
 		problems.clear();
@@ -111,16 +113,17 @@ public class WeaponLoader extends FolderLoader {
 		}, fileManager);
 	}
 
-	/** Every weapon file in our jar, so the list can never drift from what we ship. */
-	private static List<String> shippedFiles() {
+	/** Every file of a folder in our jar, so the list can never drift from what we ship. */
+	public static List<String> shippedFiles(String folder) {
 		CodeSource source = WeaponLoader.class.getProtectionDomain().getCodeSource();
-		return bundledWeaponNames(source == null ? null : source.getLocation()).stream()
-		                                                                       .map(name -> name + ".yml")
-		                                                                       .toList();
+		return bundledNames(source == null ? null : source.getLocation(), folder).stream()
+		                                                                         .map(name -> name + ".yml")
+		                                                                         .toList();
 	}
 
+	/** The text of a file in our jar. */
 	@Nullable
-	private static String shipped(String name) {
+	public static String shipped(String name) {
 		try (InputStream in = WeaponLoader.class.getResourceAsStream("/" + name)) {
 			return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
 		} catch (IOException exception) {

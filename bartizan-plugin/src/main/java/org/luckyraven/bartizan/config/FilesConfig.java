@@ -1,5 +1,6 @@
 package org.luckyraven.bartizan.config;
 
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.configuration.AmmunitionAddon;
@@ -102,5 +103,14 @@ public final class FilesConfig {
 	public WeaponLoader weaponLoader(FileManager fileManager, AmmunitionManager ammunitionManager,
 	                                 WeaponAddon weaponAddon) {
 		return new WeaponLoader(bartizan, fileManager, weaponAddon, ammunitionManager);
+	}
+
+	/**
+	 * {@code WeaponLoader} is an ordering-only parameter: an attachment file names guns, so on a start and on every
+	 * reload the guns are read first.
+	 */
+	@Bean
+	public AttachmentAddon attachmentAddon(WeaponLoader weaponLoader, WeaponAddon weaponAddon) {
+		return new AttachmentAddon(bartizan.getDataFolder().toPath(), weaponAddon);
 	}
 }

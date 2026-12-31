@@ -2,6 +2,7 @@ package org.luckyraven.bartizan.config;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.ServicePriority;
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.bartizan.BartizanApiImpl;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
@@ -63,8 +64,8 @@ public final class WiringConfig {
 	// ---------------------------------------------------------------------------------------------------------------
 
 	@Bean
-	public WeaponManager weaponManager(WeaponAddon weaponAddon) {
-		return new WeaponManager(weaponAddon);
+	public WeaponManager weaponManager(WeaponAddon weaponAddon, AttachmentAddon attachmentAddon) {
+		return new WeaponManager(weaponAddon, attachmentAddon);
 	}
 
 	@Bean
