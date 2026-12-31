@@ -67,15 +67,37 @@ Shoot:
    Recoil:
       Push: 0.06              # how hard the shot pushes the shooter back
 
-   Sound:
-      Default_Sound:
+# Only what differs from Base in sounds.yml.
+Sound:
+   Heard_Blocks: 64
+   Shot:
+      Main:
          Sound: ENTITY_ELDER_GUARDIAN_CURSE
          Volume: 0.7
          Pitch: 1.5
-      Empty_Default_Sound:
+   Empty:
+      Click:
          Sound: BLOCK_BEACON_DEACTIVATE
          Volume: 0.6
          Pitch: 1.5
+   Reload_Start:
+      Mag_Out:
+         Sound: BLOCK_BEACON_POWER_SELECT
+         Volume: 0.8
+         Pitch: 1.2
+   Reload_Insert:
+      Mag_In:
+         Sound: none
+      Catch:
+         Sound: none
+   Reload_End:
+      Bolt_Back:
+         Sound: none
+      Bolt_Forward:
+         Sound: BLOCK_BEACON_ACTIVATE
+         Volume: 0.6
+         Pitch: 1.2
+         After: 0
 
 Ammunition:
    Ammo_Type: energy_cell
@@ -87,15 +109,6 @@ Ammunition:
 Reload:
    Cooldown: 4
    Type: instant
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_BEACON_POWER_SELECT
-         Volume: 0.8
-         Pitch: 1.2
-      Default_Sound_After:
-         Sound: BLOCK_BEACON_ACTIVATE
-         Volume: 0.6
-         Pitch: 1.2
    Action_Bar:
       Reloading: "&dRecharging core...&r"
       Opening: "&dOpening...&r"

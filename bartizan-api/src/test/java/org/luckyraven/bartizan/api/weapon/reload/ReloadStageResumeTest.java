@@ -22,7 +22,6 @@ import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
 import org.luckyraven.bartizan.api.weapon.dto.MeleeData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadData;
 import org.luckyraven.bartizan.api.weapon.dto.ReloadStagesData;
-import org.luckyraven.bartizan.api.weapon.dto.SoundData;
 import org.luckyraven.keystone.item.nbt.NbtBridge;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.mockito.MockedConstruction;
@@ -199,7 +198,6 @@ class ReloadStageResumeTest {
 		AmmunitionData ammunitionData = new AmmunitionData(mockAmmo, 6, 1, 6);
 		ReloadData     reloadData     = ReloadData.builder().cooldown(4).type(ReloadType.getType("instant")).build();
 		MeleeWeapon    weapon         = weaponWith(reloadData, ammunitionData);
-		weapon.setSoundData(new SoundData());
 
 		InstantReload   reload    = weaponStillInInventory(new InstantReload(weapon, mockAmmo));
 		JavaPlugin      plugin    = mock(JavaPlugin.class);
@@ -262,7 +260,6 @@ class ReloadStageResumeTest {
 		ReloadData     reloadData     = ReloadData.builder().cooldown(4).type(ReloadType.getType("instant"))
 		                                          .unloadAmmoOnReload(true).build();
 		MeleeWeapon    weapon         = itemWritesStubbed(weaponWith(reloadData, ammunitionData));
-		weapon.setSoundData(new SoundData());
 
 		InstantReload   reload    = weaponStillInInventory(new InstantReload(weapon, mockAmmo));
 		JavaPlugin      plugin    = mock(JavaPlugin.class);

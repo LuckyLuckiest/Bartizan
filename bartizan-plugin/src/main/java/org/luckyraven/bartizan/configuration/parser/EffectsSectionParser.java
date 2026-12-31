@@ -8,11 +8,9 @@ import org.luckyraven.keystone.persistence.config.NodeReader;
 import org.luckyraven.keystone.persistence.config.ScalarNode;
 import org.luckyraven.keystone.persistence.config.SequenceNode;
 import org.luckyraven.keystone.persistence.config.Severity;
-import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.bartizan.api.weapon.dto.EffectHook;
 import org.luckyraven.bartizan.api.weapon.dto.EffectSpec;
 import org.luckyraven.bartizan.api.weapon.dto.EffectsData;
-import org.luckyraven.bartizan.api.weapon.dto.SoundData;
 import org.luckyraven.bartizan.effect.EffectRunner;
 
 import java.util.ArrayList;
@@ -20,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -32,12 +31,11 @@ import java.util.stream.Collectors;
  */
 public final class EffectsSectionParser {
 
-	/**
-	 * The default {@code On_Shoot} muzzle-flash particle, shared by {@link #builtInDefaults()} (the
-	 * {@code Default_Effects} fallback) and {@link #lowerLegacySounds} (appended alongside the lowered
-	 * {@code Shoot.Sound.*} spec for every shipped gun) so the flash actually plays regardless of which of those
-	 * two paths ends up populating a weapon's {@code On_Shoot} hook.
-	 */
+	private static final Set<String> OLD_SHIPPED_SOUNDS = Set.of("ENTITY_ARROW_HIT_PLAYER 1.0 1.6",
+	                                                             "ENTITY_PLAYER_ATTACK_CRIT 1.0 1.0",
+	                                                             "ENTITY_GENERIC_EXPLODE 2.0 1.0");
+
+	/** The flash at the muzzle that every weapon shows, unless it names effects of its own for a shot. */
 	private static final EffectSpec MUZZLE_FLASH = buildMuzzleFlash();
 
 	private EffectsSectionParser() {
@@ -87,105 +85,37 @@ public final class EffectsSectionParser {
 	}
 
 	/**
-	 * The four feedback entries {@code settings.yml} ships under {@code Default_Effects:} (weapons-roadmap.md gate
-	 * {@code HA}, follow-up review item C; the {@code On_Shoot} muzzle flash added at gate {@code HE} part b),
-	 * mirrored here in code for {@code BartizanSettings} to fall back to when the root {@code Default_Effects:}
-	 * key is entirely absent from the loaded file — Keystone never merges a missing section into an upgraded
-	 * pre-HA server's file, so crit/deny/explosion/muzzle-flash feedback would otherwise go silent rather than
-	 * falling back to these.
-	 * <p>
-	 * The {@link #MUZZLE_FLASH} spec here is the same instance {@link #lowerLegacySounds} appends alongside the
-	 * lowered shot-sound spec for every shipped gun — so this fallback (used only when a weapon configures
-	 * neither a shot sound nor its own {@code Effects.On_Shoot} list) and the sound-lowering path (used by every
-	 * shipped gun) both actually produce the flash, instead of only one of them (gate {@code HE} part b review:
-	 * previously only this fallback carried it, so it never fired for any shipped gun).
+	 * The {@code Default_Effects:} of {@code settings.yml}. Before 0.7.7 it shipped three sounds; an untouched copy of them
+	 * must not silence {@code sounds.yml}. A sound the owner chose stays.
+	 */
+	public static EffectsData parseDefaults(NodeReader section, ConfigReport report) {
+		EffectsData data = parse(section, report);
+		for (EffectHook hook : List.of(EffectHook.ON_CRITICAL, EffectHook.ON_EXPLODE)) {
+			data.put(hook, data.forHook(hook).stream().filter(spec -> !isOldShippedSound(spec)).toList());
+		}
+		return data;
+	}
+
+	private static boolean isOldShippedSound(EffectSpec spec) {
+		return spec.type().equals("sound") && OLD_SHIPPED_SOUNDS.contains(
+				spec.arg("Sound") + " " + spec.arg("Volume") + " " + spec.arg("Pitch"));
+	}
+
+	/**
+	 * What {@code settings.yml} ships under {@code Default_Effects:}, for a file from before that section: Keystone never
+	 * adds a missing section to a file. The sounds stand in {@code sounds.yml}.
 	 */
 	public static EffectsData builtInDefaults() {
 		EffectsData data = EffectsData.empty();
 
 		data.put(EffectHook.ON_SHOOT, List.of(MUZZLE_FLASH));
 
-		// a private ding for the shooter, plus the vanilla crit crunch heard at the target
-		Map<String, String> ding = new LinkedHashMap<>();
-		ding.put("Sound", "ENTITY_ARROW_HIT_PLAYER");
-		ding.put("Volume", "1.0");
-		ding.put("Pitch", "1.6");
-		ding.put("Target", "source");
-		Map<String, String> crunch = new LinkedHashMap<>();
-		crunch.put("Sound", "ENTITY_PLAYER_ATTACK_CRIT");
-		crunch.put("Volume", "1.0");
-		crunch.put("Pitch", "1.0");
-		crunch.put("At", "victim");
-		data.put(EffectHook.ON_CRITICAL, List.of(new EffectSpec("sound", ding), new EffectSpec("sound", crunch)));
-
 		Map<String, String> deny = new LinkedHashMap<>();
 		deny.put("Text", "&c%deny_reason%");
 		deny.put("Target", "source");
 		data.put(EffectHook.ON_DENY, List.of(new EffectSpec("action_bar", deny)));
 
-		Map<String, String> explode = new LinkedHashMap<>();
-		explode.put("Sound", "ENTITY_GENERIC_EXPLODE");
-		explode.put("Volume", "2.0");
-		explode.put("Pitch", "1.0");
-		explode.put("At", "impact");
-		data.put(EffectHook.ON_EXPLODE, List.of(new EffectSpec("sound", explode)));
-
 		return data;
-	}
-
-	/**
-	 * Lowers the legacy {@code Shoot.Sound.*} / {@code Reload.Sound.*} slots into their {@link EffectHook}
-	 * equivalents, but only for a hook the weapon declared no {@code Effects:} list for — a weapon's own list always
-	 * wins, no merging.
-	 */
-	public static void lowerLegacySounds(@Nullable SoundData sounds, EffectsData effects) {
-		if (sounds == null) return;
-
-		// Keystone's SoundEffect.playSounds(player, custom, vanilla) played exactly ONE sound: custom when
-		// present, else vanilla — never both. At/Target below reproduce which shots broadcast vs play privately
-		// pre-HA: shot keeps a broadcast At (the gun path already was); impact broadcasts at the hit; empty-mag,
-		// scope and reload start/end had no location and played privately to the shooter only (no At).
-		//
-		// ON_SHOOT also appends MUZZLE_FLASH: every shipped gun has a Shoot.Sound.Default_Sound, so this lowering
-		// — not builtInDefaults()'s Default_Effects fallback — is what actually populates ON_SHOOT for those guns;
-		// without appending it here the flash never fires for any of them (gate HE part b review).
-		lowerPair(effects, EffectHook.ON_SHOOT, sounds.getShotDefault(), sounds.getShotCustom(), "source", "source",
-		         true);
-		lowerPair(effects, EffectHook.ON_EMPTY, sounds.getEmptyMagDefault(), sounds.getEmptyMagCustom(), "source",
-		         null, false);
-		lowerPair(effects, EffectHook.ON_HIT, sounds.getImpactDefault(), sounds.getImpactCustom(), "source",
-		         "impact", false);
-		lowerPair(effects, EffectHook.ON_SCOPE_IN, sounds.getScopeDefault(), sounds.getScopeCustom(), "source",
-		         null, false);
-		lowerPair(effects, EffectHook.ON_RELOAD_START, sounds.getReloadDefaultBefore(), sounds.getReloadCustomStart(),
-		         "source", null, false);
-		lowerPair(effects, EffectHook.ON_RELOAD_END, sounds.getReloadDefaultAfter(), sounds.getReloadCustomEnd(),
-		         "source", null, false);
-		// a cancelled reload (hotbar switch, death) skips On_Reload_End, so it plays the same end sound here
-		lowerPair(effects, EffectHook.ON_RELOAD_CANCEL, sounds.getReloadDefaultAfter(), sounds.getReloadCustomEnd(),
-		         "source", null, false);
-	}
-
-	private static void lowerPair(EffectsData effects, EffectHook hook, @Nullable SoundEffect vanilla,
-	                              @Nullable SoundEffect custom, String target, @Nullable String at,
-	                              boolean includeMuzzleFlash) {
-		if (effects.has(hook)) return;
-
-		SoundEffect chosen = custom != null ? custom : vanilla;
-		if (chosen == null) return;
-
-		EffectSpec soundSpec = soundSpec(custom != null ? "custom_sound" : "sound", chosen, target, at);
-		effects.put(hook, includeMuzzleFlash ? List.of(soundSpec, MUZZLE_FLASH) : List.of(soundSpec));
-	}
-
-	private static EffectSpec soundSpec(String type, SoundEffect sound, String target, @Nullable String at) {
-		Map<String, String> args = new LinkedHashMap<>();
-		args.put("Sound", sound.sound());
-		args.put("Volume", String.valueOf(sound.volume()));
-		args.put("Pitch", String.valueOf(sound.pitch()));
-		args.put("Target", target);
-		if (at != null) args.put("At", at);
-		return new EffectSpec(type, args);
 	}
 
 	@Nullable

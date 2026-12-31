@@ -12,6 +12,8 @@ import org.luckyraven.bartizan.effect.impl.BossBarHookEffect;
 import org.luckyraven.bartizan.file.BartizanSettings;
 
 import java.lang.reflect.Field;
+import org.luckyraven.bartizan.sound.GunSounds;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -90,7 +92,7 @@ class EffectRunnerTest {
 		});
 		registry.put("sound", countingEffect());
 
-		EffectRunner runner = new EffectRunner(registry);
+		EffectRunner runner = new EffectRunner(registry, mock(GunSounds.class));
 
 		EffectSpec boom  = new EffectSpec("boom", Map.of());
 		EffectSpec sound = new EffectSpec("sound", Map.of());
@@ -129,7 +131,7 @@ class EffectRunnerTest {
 		registry.put("boss_bar", bossBar);
 		registry.put("sound", countingEffect());
 
-		new EffectRunner(registry).onShutdown();
+		new EffectRunner(registry, mock(GunSounds.class)).onShutdown();
 
 		verify(bossBar).onShutdown();
 	}
@@ -137,7 +139,7 @@ class EffectRunnerTest {
 	private EffectRunner newRunner(Effect soundEffect) {
 		Map<String, Effect> registry = new HashMap<>();
 		registry.put("sound", soundEffect);
-		return new EffectRunner(registry);
+		return new EffectRunner(registry, mock(GunSounds.class));
 	}
 
 	private Effect countingEffect() {

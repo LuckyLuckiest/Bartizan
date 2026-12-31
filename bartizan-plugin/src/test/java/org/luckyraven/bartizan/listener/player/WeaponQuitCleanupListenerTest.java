@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -48,7 +49,7 @@ class WeaponQuitCleanupListenerTest {
 		WeaponManager   weaponManager = mock(WeaponManager.class);
 		HudService      hudService    = mock(HudService.class);
 		WearableEffectsService wearable = mock(WearableEffectsService.class);
-		EffectRunner    effectRunner  = mock(EffectRunner.class);
+		EffectRunner    effectRunner  = mock(EffectRunner.class, RETURNS_DEEP_STUBS);
 
 		WeaponQuitCleanupListener listener =
 				new WeaponQuitCleanupListener(weaponManager, effectRunner, hudService, wearable);
@@ -76,7 +77,7 @@ class WeaponQuitCleanupListenerTest {
 		WeaponManager   weaponManager = mock(WeaponManager.class);
 		HudService      hudService    = mock(HudService.class);
 		WearableEffectsService wearable = mock(WearableEffectsService.class);
-		EffectRunner    effectRunner  = mock(EffectRunner.class);
+		EffectRunner    effectRunner  = mock(EffectRunner.class, RETURNS_DEEP_STUBS);
 
 		WeaponQuitCleanupListener listener =
 				new WeaponQuitCleanupListener(weaponManager, effectRunner, hudService, wearable);
@@ -104,7 +105,7 @@ class WeaponQuitCleanupListenerTest {
 		WeaponManager   weaponManager = mock(WeaponManager.class);
 		HudService      hudService    = mock(HudService.class);
 		WearableEffectsService wearable = mock(WearableEffectsService.class);
-		EffectRunner    effectRunner  = mock(EffectRunner.class);
+		EffectRunner    effectRunner  = mock(EffectRunner.class, RETURNS_DEEP_STUBS);
 
 		WeaponQuitCleanupListener listener =
 				new WeaponQuitCleanupListener(weaponManager, effectRunner, hudService, wearable);
@@ -134,7 +135,7 @@ class WeaponQuitCleanupListenerTest {
 		WeaponManager   weaponManager = mock(WeaponManager.class);
 		HudService      hudService    = mock(HudService.class);
 		WearableEffectsService wearable = mock(WearableEffectsService.class);
-		EffectRunner    effectRunner  = mock(EffectRunner.class);
+		EffectRunner    effectRunner  = mock(EffectRunner.class, RETURNS_DEEP_STUBS);
 
 		WeaponQuitCleanupListener listener =
 				new WeaponQuitCleanupListener(weaponManager, effectRunner, hudService, wearable);
@@ -143,7 +144,7 @@ class WeaponQuitCleanupListenerTest {
 		// real bean graph — WeaponQuitCleanupListener has no other way to reach it (see WeaponInteract#get()).
 		WeaponInteract interact = new WeaponInteract(mock(JavaPlugin.class), mock(WeaponService.class),
 				mock(WeaponRaytracer.class), mock(PluginFireRegistry.class), CombatEligibility.DEFAULT,
-				mock(EffectRunner.class), mock(BlockDamageManager.class), mock(StatusEffectService.class),
+				mock(EffectRunner.class, RETURNS_DEEP_STUBS), mock(BlockDamageManager.class), mock(StatusEffectService.class),
 				mock(SpyglassScopeTask.class));
 
 		Player player = mock(Player.class);
@@ -178,13 +179,13 @@ class WeaponQuitCleanupListenerTest {
 	@DisplayName("onPlayerDeath clears WeaponInteract's per-weapon tracking state too, stopping a live burst")
 	void onPlayerDeath_clearsWeaponInteractTrackingState() throws Exception {
 		WeaponManager weaponManager = mock(WeaponManager.class);
-		WeaponQuitCleanupListener listener = new WeaponQuitCleanupListener(weaponManager, mock(EffectRunner.class),
+		WeaponQuitCleanupListener listener = new WeaponQuitCleanupListener(weaponManager, mock(EffectRunner.class, RETURNS_DEEP_STUBS),
 		                                                                   mock(HudService.class),
 		                                                                   mock(WearableEffectsService.class));
 
 		WeaponInteract interact = new WeaponInteract(mock(JavaPlugin.class), mock(WeaponService.class),
 				mock(WeaponRaytracer.class), mock(PluginFireRegistry.class), CombatEligibility.DEFAULT,
-				mock(EffectRunner.class), mock(BlockDamageManager.class), mock(StatusEffectService.class),
+				mock(EffectRunner.class, RETURNS_DEEP_STUBS), mock(BlockDamageManager.class), mock(StatusEffectService.class),
 				mock(SpyglassScopeTask.class));
 
 		Player player = mock(Player.class);
@@ -217,7 +218,7 @@ class WeaponQuitCleanupListenerTest {
 	@DisplayName("a quitting player's weapons are dropped from the registry (BZ-WM-04)")
 	void onQuit_forgetsQuittersWeapons() {
 		WeaponManager weaponManager = mock(WeaponManager.class);
-		WeaponQuitCleanupListener listener = new WeaponQuitCleanupListener(weaponManager, mock(EffectRunner.class),
+		WeaponQuitCleanupListener listener = new WeaponQuitCleanupListener(weaponManager, mock(EffectRunner.class, RETURNS_DEEP_STUBS),
 		                                                                   mock(HudService.class),
 		                                                                   mock(WearableEffectsService.class));
 		Player player = mock(Player.class);

@@ -401,12 +401,15 @@ public class WearableService implements WearableCatalog {
 	 *
 	 * @param target the entity wearing the armor
 	 * @param amount durability damage to apply per worn piece; a no-op when {@code <= 0}
+	 * @return {@code true} when a piece broke
 	 */
-	public void damageArmor(LivingEntity target, int amount) {
-		if (amount <= 0) return;
+	public boolean damageArmor(LivingEntity target, int amount) {
+		if (amount <= 0) return false;
 
 		EntityEquipment equipment = target.getEquipment();
-		if (equipment == null) return;
+		if (equipment == null) return false;
+
+		boolean broke = false;
 
 		for (EquipmentSlot slot : ARMOR_SLOTS) {
 			ItemStack item = equipment.getItem(slot);
@@ -421,6 +424,7 @@ public class WearableService implements WearableCatalog {
 			int newDamage = damageable.getDamage() + amount;
 			if (newDamage >= maxDurability) {
 				equipment.setItem(slot, null);
+				broke = true;
 				XSound.ENTITY_ITEM_BREAK.record().soundPlayer().atLocation(target.getLocation()).play();
 			} else {
 				damageable.setDamage(newDamage);
@@ -428,6 +432,7 @@ public class WearableService implements WearableCatalog {
 				equipment.setItem(slot, item);
 			}
 		}
+		return broke;
 	}
 
 }

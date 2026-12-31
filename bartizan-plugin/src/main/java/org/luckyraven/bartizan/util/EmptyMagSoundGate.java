@@ -40,6 +40,14 @@ public final class EmptyMagSoundGate {
 	private EmptyMagSoundGate() {
 	}
 
+	/** The empty click, and for a worn-out weapon the line that says why nothing happens. */
+	public static void refuse(Player player, Weapon weapon, EffectRunner effectRunner) {
+		effectRunner.run(weapon, EffectHook.ON_EMPTY, EffectContext.builder().weapon(weapon).source(player).build());
+		if (!weapon.isBroken()) return;
+		effectRunner.run(weapon, EffectHook.ON_DENY,
+		                 EffectContext.builder().weapon(weapon).source(player).denyReason("Broken").build());
+	}
+
 	public static void play(JavaPlugin plugin, Player player, Weapon weapon, EffectRunner effectRunner) {
 		// the same key WeaponInteract refreshes the gate with: a throwable's uuid is shared by every holder of its
 		// type, so keyed by that alone one player's empty click muted another's and the refresh never matched
@@ -52,8 +60,7 @@ public final class EmptyMagSoundGate {
 			return;
 		}
 
-		EffectContext ctx = EffectContext.builder().weapon(weapon).source(player).build();
-		effectRunner.run(weapon, EffectHook.ON_EMPTY, ctx);
+		refuse(player, weapon, effectRunner);
 
 		AtomicBoolean pressing = new AtomicBoolean(true);
 		PRESS_FLAGS.put(uuid, pressing);

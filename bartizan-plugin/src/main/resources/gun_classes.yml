@@ -30,44 +30,10 @@ Common:
          Speed: 4
          Gravity: 0.1
          Particle: true
-      Sound:
-         Default_Sound:
-            Sound: ENTITY_GENERIC_EXPLODE
-            Volume: 1.3
-            Pitch: 2.0
-         Empty_Default_Sound:
-            Sound: BLOCK_NOTE_BLOCK_HAT
-            Volume: 1.0
-            Pitch: 0.8
-         Flyby_Range: 3.0
-         Flyby_Default_Sound:
-            Sound: ENTITY_ARROW_SHOOT
-            Volume: 0.6
-            Pitch: 2.0
-         Impact_Default_Sound:
-            Sound: BLOCK_STONE_HIT
-            Volume: 1.0
-            Pitch: 1.5
    Reload:
-      Sound:
-         Default_Sound_Before:
-            Sound: BLOCK_IRON_TRAPDOOR_OPEN
-            Volume: 1.0
-            Pitch: 1.0
-         Default_Sound_After:
-            Sound: BLOCK_IRON_TRAPDOOR_CLOSE
-            Volume: 1.0
-            Pitch: 1.0
       Action_Bar:
          Reloading: "&cReloading..."
          Opening: "&cOpening..."
-   Scope:
-      Sound:
-         Default_Sound:
-            Sound: ITEM_SPYGLASS_USE
-            Volume: 1.0
-            Pitch: 1.0
-
 Pistol:
    Stats:
       Damage: 4.25

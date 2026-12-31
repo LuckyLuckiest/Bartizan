@@ -57,68 +57,70 @@ Shoot:
    Projectile:
       Speed: 5                # how fast it flies
       Gravity: 0.12           # how much it drops
-   Sound:
-      Default_Sound:
+
+# Only what differs from sounds.yml (Base, then Pistol). Pack: the resource pack sound.
+Sound:
+   Shot:
+      Bang:
          Sound: ENTITY_GENERIC_EXPLODE
-         Volume: 1.2
-         Pitch: 1.6
-      Custom_Sound:
-         Sound: sound.gta.pistol_shoot
-         Volume: 1
-         Pitch: 1.5
-      Empty_Default_Sound:
-         Sound: BLOCK_NOTE_BLOCK_HAT
-         Volume: 1.0
-         Pitch: 0.8
-      Empty_Custom_Sound:
-         Sound: sound.gta.empty_mag9
-         Volume: 1
-         Pitch: 1.5
-      Flyby_Range: 3.0
-      Flyby_Default_Sound:
-         Sound: ENTITY_ARROW_SHOOT
          Volume: 0.7
-         Pitch: 1.6
-      Flyby_Custom_Sound:
-         Sound: sound.gta.bullet_fly_by
-         Volume: 0.8
-         Pitch: 1.0
-      Impact_Default_Sound:
-         Sound: BLOCK_ANVIL_HIT
-         Volume: 0.9
+         Pitch: 1.7
+      Weight:
+         Sound: ENTITY_ZOMBIE_ATTACK_IRON_DOOR
+         Volume: 0.5
+         Pitch: 1.5
+      Pack:
+         Sound: sound.gta.pistol_shoot
+         Pitch: 1.5
+   Action:
+      Bolt:
+         Sound: BLOCK_LEVER_CLICK
+         Volume: 0.4
          Pitch: 1.4
-      Impact_Custom_Sound:
+         After: 3
+   Middle:
+      Body:
+         Pitch: 1.2
+   Far:
+      Thump:
+         Volume: 0.9
+         Pitch: 0.9
+   Pass:
+      Pack:
          Sound: sound.gta.bullet_fly_by
-         Volume: 1.0
-         Pitch: 1.0
+   Empty:
+      Pack:
+         Sound: sound.gta.empty_mag9
+         Pitch: 1.5
+   Reload_Start:
+      Mag_Out:
+         Pitch: 2.0
+      Pack:
+         Sound: sound.gta.ak47_reload_start
+         Pitch: 2.0
+   Reload_Insert:
+      Mag_In:
+         Sound: BLOCK_TRIPWIRE_CLICK_ON
+         Pitch: 1.4
+      Catch:
+         Sound: none
+      Pack:
+         Sound: sound.gta.reload_end
+   Reload_End:
+      Bolt_Back:
+         Sound: none
+      Bolt_Forward:
+         Volume: 0.8
+         Pitch: 1.6
+         After: 0
+      Pack:
+         Sound: sound.gta.empty_mag12
 
 Ammunition:
    Ammo_Type: "9mm"
 
 Reload:
    Unload_Ammo_On_Reload: true
-   Sound:
-      Default_Sound_Before:
-         Sound: BLOCK_LEVER_CLICK
-         Volume: 1.0
-         Pitch: 1.0
-      Default_Sound_After:
-         Sound: BLOCK_LEVER_CLICK
-         Volume: 1.0
-         Pitch: 0.7
-      Custom_Sound:
-         Start:
-            Sound: sound.gta.ak47_reload_start
-            Volume: 1
-            Pitch: 3
-         Mid:
-            Sound: sound.gta.reload_end
-            Volume: 1
-            Pitch: 1
-         End:
-            Sound: sound.gta.empty_mag12
-            Volume: 1
-            Pitch: 1
    Action_Bar:
       Reloading: "&cSwinging cylinder..."
 

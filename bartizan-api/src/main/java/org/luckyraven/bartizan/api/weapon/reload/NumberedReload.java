@@ -5,7 +5,6 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.luckyraven.keystone.item.ItemBuilder;
-import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.bartizan.api.combat.CombatEligibility;
 import org.luckyraven.keystone.timer.SequenceTimer;
 import org.luckyraven.bartizan.api.weapon.Weapon;
@@ -146,11 +145,6 @@ public class NumberedReload extends Reload {
 						stopReloading();
 						return;
 					}
-				}
-
-				// reload middle sound — intentionally stays direct here, no On_Reload_Mid hook in v1
-				if (player != null) {
-					SoundEffect.playSounds(player, getWeapon().getSoundData().getReloadCustomMid(), null);
 				}
 
 				if (inventory != null && removeAmmunition && ammoForThisInsertion != null) {

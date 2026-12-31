@@ -29,6 +29,7 @@ import org.luckyraven.keystone.exception.PluginException;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
 import org.luckyraven.bartizan.api.item.AttributeModifiers;
 import org.luckyraven.bartizan.api.weapon.dto.*;
+import org.luckyraven.bartizan.api.weapon.sound.SoundSheet;
 import org.luckyraven.bartizan.api.weapon.durability.DurabilityCalculator;
 import org.luckyraven.bartizan.api.weapon.recoil.RecoilManager;
 import org.luckyraven.bartizan.api.weapon.spread.SpreadManager;
@@ -67,7 +68,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 	private       UUID                   uuid;
 	// Configuration groups (mutable — set by WeaponAddon after construction)
 	private       DurabilityData         durabilityData;
-	private       SoundData              soundData;
+	private       SoundSheet             sounds = SoundSheet.SILENT;
 	private       ReloadActionBarData    reloadActionBarData;
 	// Defaults to an empty (all-null/empty-list) instance so a weapon YAML with no `Modifiers:` section still
 	// gives every hasXxx()/getXxx() caller a safe, non-null object instead of an NPE (BZ-WM-01).
@@ -840,7 +841,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		// the exact TreeMap the source (and every sibling clone) still points at (BZ-WM-07).
 		this.tags = new TreeMap<>();
 		this.durabilityData      = source.durabilityData != null ? source.durabilityData.clone() : null;
-		this.soundData           = source.soundData != null ? source.soundData.clone() : null;
+		this.sounds              = source.sounds;
 		this.reloadActionBarData = source.reloadActionBarData != null ? source.reloadActionBarData.clone() : null;
 		this.modifiersData       = source.modifiersData != null ? source.modifiersData.clone() : null;
 		this.recoilData          = source.recoilData != null ? source.recoilData.clone() : null;

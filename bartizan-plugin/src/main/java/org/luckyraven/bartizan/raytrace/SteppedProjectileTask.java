@@ -31,10 +31,9 @@ import org.luckyraven.bartizan.api.weapon.dto.ExplosionData;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Detonation;
 import org.luckyraven.bartizan.api.weapon.dto.ExplosionData.Trigger;
 import org.luckyraven.bartizan.api.weapon.dto.ProjectileData;
-import org.luckyraven.bartizan.api.weapon.dto.SoundData;
+import org.luckyraven.bartizan.api.weapon.sound.SoundSheet;
 import org.luckyraven.bartizan.api.weapon.modifiers.action.TracerModifier;
 import org.luckyraven.bartizan.effect.EffectRunner;
-import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.keystone.timer.CountdownTimer;
 import org.luckyraven.keystone.timer.RepeatingTimer;
 import org.luckyraven.keystone.util.ParticleUtil;
@@ -228,24 +227,22 @@ public class SteppedProjectileTask {
 	 * item (g)).
 	 */
 	private void checkFlyby(Location from, Location to) {
-		SoundData sounds = ctx.getRequest().getWeapon().getSoundData();
-		if (sounds == null || sounds.getFlybyRange() <= 0) return;
-
-		SoundEffect sound = sounds.getFlybyCustom() != null ? sounds.getFlybyCustom() : sounds.getFlybyDefault();
-		if (sound == null) return;
+		if (!ctx.getRequest().isPlayFlyby()) return;
+		SoundSheet sounds = ctx.getRequest().getWeapon().getSounds();
+		if (sounds == null || sounds.getPassBlocks() <= 0) return;
 
 		World world = from.getWorld();
 		if (world == null) return;
 
-		double       range   = sounds.getFlybyRange();
+		double       range   = sounds.getPassBlocks();
 		LivingEntity shooter = ctx.getRequest().getShooter();
 		for (Player player : world.getPlayers()) {
 			if (player.equals(shooter) || flybyNotified.contains(player.getUniqueId())) continue;
 
-			double dist = WeaponRaytracerImpl.pointToSegmentDistance(
-					player.getEyeLocation().toVector(), from.toVector(), to.toVector());
-			if (dist <= range) {
-				sound.playSound(player);
+			Vector eye     = player.getEyeLocation().toVector();
+			Vector nearest = WeaponRaytracerImpl.nearestOnSegment(eye, from.toVector(), to.toVector());
+			if (eye.distance(nearest) <= range) {
+				effectRunner.getSounds().passed(ctx.getRequest().getWeapon(), player, nearest.toLocation(world), shooter);
 				flybyNotified.add(player.getUniqueId());
 			}
 		}

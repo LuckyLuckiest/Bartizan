@@ -11,9 +11,9 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.weapon.stats.GunStat;
 import org.luckyraven.bartizan.configuration.parser.GunFile;
+import org.luckyraven.bartizan.configuration.parser.SoundFile;
 import org.luckyraven.keystone.nms.NmsVersion;
 import org.luckyraven.keystone.util.Placeholder;
-import org.luckyraven.keystone.sound.SoundEffect;
 import org.luckyraven.keystone.persistence.FileHandler;
 import org.luckyraven.keystone.persistence.config.ConfigIssue;
 import org.luckyraven.keystone.persistence.config.ConfigNode;
@@ -195,11 +195,11 @@ public class WeaponAddon {
 
 		/* apply shared post-parse sections */
 		weapon.setDurabilityData(new DurabilityData());
-		weapon.setSoundData(new SoundData());
+		if (shoot != null) shoot.get("Sound"); // an old sound block is no unknown key
+		weapon.setSounds(SoundFile.read(root, gunFile == null ? null : gunFile.kind(), report));
 		weapon.getDurabilityData().setOnShot(onShotDurability);
 		applyHandling(information, shoot, weapon, report);
-		applyShootSounds(shoot, weapon, report);
-		applyReloadSoundsAndActionBar(root, weapon, report);
+		applyReloadActionBar(root, weapon, report);
 		applyOptionalShootConfig(shoot, weapon, report);
 		if (weapon instanceof GunWeapon gun) applyGunHandling(gun);
 		applyScope(root, materialString, weapon, report);
@@ -486,16 +486,13 @@ public class WeaponAddon {
 	}
 
 	/**
-	 * Parses the root {@code Effects:} section (weapons-roadmap.md gate {@code HA}, §1) and lowers the legacy
-	 * {@code Shoot.Sound.*}/{@code Reload.Sound.*} slots into it, so old shipped YAML keeps producing feedback
-	 * through the same {@link org.luckyraven.bartizan.effect.EffectRunner} path without any file edits.
+	 * Parses the root {@code Effects:} section (weapons-roadmap.md gate {@code HA}, §1).
 	 */
 	private void applyEffects(NodeReader root, @Nullable NodeReader shoot, Weapon weapon, ConfigReport report) {
 		MappingNode effectsSection = root.get("Effects").asMapping().orNull();
 		NodeReader  effects        = effectsSection != null ? NodeReader.of(effectsSection, report) : null;
 
 		EffectsData effectsData = EffectsSectionParser.parse(effects, report);
-		EffectsSectionParser.lowerLegacySounds(weapon.getSoundData(), effectsData);
 		ChargeSectionParser.lowerChargeFeedback(shoot, effectsData);
 		if (weapon instanceof BeamWeapon) {
 			BeamWeaponParser.lowerImpactEffects(shoot, effectsData);
@@ -584,7 +581,16 @@ public class WeaponAddon {
 
 	private void applyScope(NodeReader root, @Nullable String materialString, Weapon weapon, ConfigReport report) {
 		MappingNode scopeSection = root.get("Scope").asMapping().orNull();
-		if (scopeSection == null) return;
+		if (scopeSection == null) {
+			// the Zoom number alone makes a gun aim; the block only adds to it
+			if (weapon instanceof GunWeapon gun && gun.getStats().get(GunStat.ZOOM) > 0) {
+				ScopeData plain = new ScopeData();
+				plain.setType(ScopeType.SLOWNESS);
+				plain.setLevel((int) Math.round(gun.getStats().get(GunStat.ZOOM)));
+				weapon.setScopeData(plain);
+			}
+			return;
+		}
 
 		NodeReader scope = NodeReader.of(scopeSection, report);
 		if (weapon instanceof GunWeapon gun && gun.getStats().get(GunStat.ZOOM) <= 0) {
@@ -593,6 +599,7 @@ public class WeaponAddon {
 			return;
 		}
 
+		scope.get("Sound");
 		ScopeData scopeData = new ScopeData();
 		weapon.setScopeData(scopeData);
 
@@ -619,16 +626,6 @@ public class WeaponAddon {
 				scopeData.setZoomPerStack(zoomStacking.get("Increase_Per_Stack").asInt().min(0).orDefault(1));
 			}
 		}
-
-		MappingNode soundSection = scope.get("Sound").asMapping().orNull();
-		if (soundSection == null) return;
-
-		NodeReader sound = NodeReader.of(soundSection, report);
-
-		weapon.getSoundData().setScopeDefault(parseSound(sound, "Default_Sound",
-		                                                 SoundEffect.SoundType.VANILLA, report));
-		weapon.getSoundData().setScopeCustom(parseSound(sound, "Custom_Sound",
-		                                                SoundEffect.SoundType.CUSTOM, report));
 	}
 
 	/**
@@ -678,61 +675,13 @@ public class WeaponAddon {
 		return ScopeType.SPYGLASS;
 	}
 
-	private void applyShootSounds(@Nullable NodeReader shoot, Weapon weapon, ConfigReport report) {
-		if (shoot == null) return;
-		MappingNode soundSection = shoot.get("Sound").asMapping().orNull();
-		if (soundSection == null) return;
-
-		NodeReader sound = NodeReader.of(soundSection, report);
-
-		weapon.getSoundData().setShotDefault(parseSound(sound, "Default_Sound",
-		                                                SoundEffect.SoundType.VANILLA, report));
-		weapon.getSoundData().setShotCustom(parseSound(sound, "Custom_Sound",
-		                                               SoundEffect.SoundType.CUSTOM, report));
-		weapon.getSoundData().setEmptyMagDefault(parseSound(sound, "Empty_Default_Sound",
-		                                                    SoundEffect.SoundType.VANILLA, report));
-		weapon.getSoundData().setEmptyMagCustom(parseSound(sound, "Empty_Custom_Sound",
-		                                                   SoundEffect.SoundType.CUSTOM, report));
-
-		double flybyRange = sound.get("Flyby_Range").asDouble().orDefault(0.0);
-		weapon.getSoundData().setFlybyRange(flybyRange);
-		weapon.getSoundData().setFlybyDefault(parseSound(sound, "Flyby_Default_Sound",
-		                                                 SoundEffect.SoundType.VANILLA, report));
-		weapon.getSoundData().setFlybyCustom(parseSound(sound, "Flyby_Custom_Sound",
-		                                                SoundEffect.SoundType.CUSTOM, report));
-		weapon.getSoundData().setImpactDefault(parseSound(sound, "Impact_Default_Sound",
-		                                                  SoundEffect.SoundType.VANILLA, report));
-		weapon.getSoundData().setImpactCustom(parseSound(sound, "Impact_Custom_Sound",
-		                                                 SoundEffect.SoundType.CUSTOM, report));
-	}
-
-	private void applyReloadSoundsAndActionBar(NodeReader root, Weapon weapon, ConfigReport report) {
+	private void applyReloadActionBar(NodeReader root, Weapon weapon, ConfigReport report) {
 		MappingNode reloadSection = root.get("Reload").asMapping().orNull();
 		if (reloadSection == null) return;
 
 		NodeReader reload = NodeReader.of(reloadSection, report);
 
-		MappingNode reloadSoundSection = reload.get("Sound").asMapping().orNull();
-		if (reloadSoundSection != null) {
-			NodeReader reloadSound = NodeReader.of(reloadSoundSection, report);
-
-			weapon.getSoundData().setReloadDefaultBefore(parseSound(reloadSound, "Default_Sound_Before",
-			                                                        SoundEffect.SoundType.VANILLA, report));
-			weapon.getSoundData().setReloadDefaultAfter(parseSound(reloadSound, "Default_Sound_After",
-			                                                       SoundEffect.SoundType.VANILLA, report));
-
-			MappingNode customSoundSection = reloadSound.get("Custom_Sound").asMapping().orNull();
-			if (customSoundSection != null) {
-				NodeReader custom = NodeReader.of(customSoundSection, report);
-				weapon.getSoundData().setReloadCustomStart(parseSound(custom, "Start",
-				                                                      SoundEffect.SoundType.CUSTOM, report));
-				weapon.getSoundData().setReloadCustomMid(parseSound(custom, "Mid",
-				                                                    SoundEffect.SoundType.CUSTOM, report));
-				weapon.getSoundData().setReloadCustomEnd(parseSound(custom, "End",
-				                                                    SoundEffect.SoundType.CUSTOM, report));
-			}
-		}
-
+		reload.get("Sound");
 		MappingNode actionBarSection = reload.get("Action_Bar").asMapping().orNull();
 		if (actionBarSection != null) {
 			NodeReader actionBar = NodeReader.of(actionBarSection, report);
@@ -776,19 +725,6 @@ public class WeaponAddon {
 			           "shoot.muzzle_offset");
 			return fallback;
 		}
-	}
-
-	@Nullable
-	private SoundEffect parseSound(NodeReader parent, String key, SoundEffect.SoundType type,
-	                                      ConfigReport report) {
-		MappingNode section = parent.get(key).asMapping().orNull();
-		if (section == null) return null;
-		NodeReader r     = NodeReader.of(section, report);
-		String     sound = r.get("Sound").asString().orNull();
-		if (sound == null) return null;
-		float volume = (float) r.get("Volume").asDouble().orDefault(1.0);
-		float pitch  = (float) r.get("Pitch").asDouble().orDefault(1.0);
-		return new SoundEffect(type, sound, volume, pitch);
 	}
 
 }

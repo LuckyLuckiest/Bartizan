@@ -10,6 +10,7 @@ import org.luckyraven.keystone.persistence.config.ConfigIssue;
 import org.luckyraven.keystone.persistence.config.ConfigReport;
 import org.luckyraven.bartizan.ammo.AmmunitionManager;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
+import org.luckyraven.bartizan.configuration.parser.SoundFile;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
@@ -78,9 +79,15 @@ public class WeaponLoader extends FolderLoader {
 
 	@Override
 	public void initialize() {
-		new DeliveredFiles(bartizan.getDataFolder().toPath(), WeaponLoader::shipped).deliver("weapon", shippedFiles());
+		DeliveredFiles files = new DeliveredFiles(bartizan.getDataFolder().toPath(), WeaponLoader::shipped);
+		files.deliver("weapon", shippedFiles());
+		files.deliver("", List.of(SoundFile.NAME));
 
 		problems.clear();
+		ConfigReport sounds = new ConfigReport();
+		SoundFile.load(bartizan.getDataFolder().toPath().resolve(SoundFile.NAME), sounds);
+		sounds.issues().forEach(issue -> problems.add(WeaponAddon.chatLine(issue)));
+		if (!sounds.isEmpty()) sounds.log(log);
 		this.load(true, fileHandler -> {
 			// a file with a writing mistake reads as empty; say the mistake, not what seems to be missing
 			ConfigReport parsed = fileHandler.getParseReport();
