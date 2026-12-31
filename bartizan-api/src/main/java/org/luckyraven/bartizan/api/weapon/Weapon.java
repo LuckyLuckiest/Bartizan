@@ -251,9 +251,10 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		if (scopingIn) {
 			scope(player, true);
 
-			if (scopeData.isNightVision()) {
+			// a player with a night vision potion keeps it: only what the scope gave is taken away in #unScope
+			if (scopeData.isNightVision() && !hasEffect(player, XPotion.NIGHT_VISION)) {
 				scopeData.setNightVisionGiven(true);
-			applyEffect(player, XPotion.NIGHT_VISION, 0);
+				applyEffect(player, XPotion.NIGHT_VISION, 0);
 			}
 
 			// Scope.Shoot_Delay_After_Scope: mirrors Reload.Shoot_Delay_After_Reload's lock (Reload#endReloading).
@@ -888,6 +889,10 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		       .map(XPotion::getPotionEffectType)
 		       .ifPresent(type -> player.addPotionEffect(
 					   new PotionEffect(type, Integer.MAX_VALUE, amplifier)));
+	}
+
+	private boolean hasEffect(Player player, XPotion potion) {
+		return XPotion.of(potion.name()).map(XPotion::getPotionEffectType).map(player::hasPotionEffect).orElse(false);
 	}
 
 	protected void removeEffect(Player player, XPotion potion) {
