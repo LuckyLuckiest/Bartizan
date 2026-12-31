@@ -3,6 +3,7 @@ package org.luckyraven.bartizan.config;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.ServicePriority;
 import org.luckyraven.bartizan.attachment.AttachmentAddon;
+import org.luckyraven.bartizan.attachment.AttachmentPage;
 import org.luckyraven.bartizan.attachment.AttachmentService;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.bartizan.BartizanApiImpl;
@@ -39,6 +40,8 @@ import org.luckyraven.keystone.bean.Configuration;
 import org.luckyraven.keystone.bean.SettingsLookup;
 import org.luckyraven.keystone.bean.autowire.DependencyContainer;
 import org.luckyraven.keystone.command.CommandManager;
+import org.luckyraven.keystone.cooldown.InMemoryCooldownService;
+import org.luckyraven.keystone.inventory.InventoryService;
 
 import java.util.Random;
 
@@ -77,6 +80,20 @@ public final class WiringConfig {
 	@Bean
 	public AttachmentService attachmentService(WeaponService weaponService, AttachmentAddon attachmentAddon) {
 		return new AttachmentService(weaponService, attachmentAddon);
+	}
+
+	/** A bean, so that a reload closes the pages that are open. */
+	@Bean
+	public InventoryService inventoryService() {
+		InventoryService inventories = new InventoryService(new InMemoryCooldownService());
+		inventories.registerListeners(bartizan);
+		return inventories;
+	}
+
+	@Bean
+	public AttachmentPage attachmentPage(InventoryService inventories, AttachmentService service,
+	                                     AttachmentAddon attachmentAddon) {
+		return new AttachmentPage(bartizan, inventories, service, attachmentAddon);
 	}
 
 	@Bean

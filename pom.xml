@@ -152,6 +152,12 @@
             </dependency>
             <dependency>
                 <groupId>org.luckyraven</groupId>
+                <artifactId>keystone-inventory</artifactId>
+                <version>${keystone.version}</version>
+                <scope>provided</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.luckyraven</groupId>
                 <artifactId>keystone-persistence</artifactId>
                 <version>${keystone.version}</version>
                 <scope>provided</scope>

@@ -2,6 +2,9 @@ package org.luckyraven.bartizan.bootstrap;
 
 import lombok.CustomLog;
 import lombok.Getter;
+import org.luckyraven.bartizan.attachment.AttachmentPage;
+import org.luckyraven.bartizan.attachment.AttachmentService;
+import org.luckyraven.bartizan.command.AttachmentsPlayerCommand;
 import org.bukkit.command.PluginCommand;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.bartizan.util.ServerTick;
@@ -103,6 +106,7 @@ public final class BartizanContext {
 
 		runListenerPhase();
 		runCommandPhase();
+		bindAttachmentsCommand();
 		ServerTick.start(bartizan);
 	}
 
@@ -117,6 +121,14 @@ public final class BartizanContext {
 		listenerService.scanAndRegisterListeners(LISTENER_PACKAGE, bartizan);
 		listenerService.registerEvents();
 		log.debug("Listener phase complete: {} listener(s) registered", listenerService.getListeners().size());
+	}
+
+	/** {@code /attachments} is for players, so it stands outside the operators' command tree. */
+	private void bindAttachmentsCommand() {
+		PluginCommand command = bartizan.getCommand("attachments");
+		if (command == null) return;
+		command.setExecutor(new AttachmentsPlayerCommand(container.getInstance(AttachmentService.class),
+		                                                 container.getInstance(AttachmentPage.class)));
 	}
 
 	private void runCommandPhase() {
