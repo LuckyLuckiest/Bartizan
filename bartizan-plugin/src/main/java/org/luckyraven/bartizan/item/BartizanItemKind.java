@@ -11,7 +11,8 @@ public enum BartizanItemKind implements ItemKind {
 
 	WEAPON("weapon"),
 	AMMUNITION("ammunition"),
-	WEARABLE("wearable");
+	WEARABLE("wearable"),
+	ATTACHMENT("attachment");
 
 	private final String label;
 

@@ -7,6 +7,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
+import org.luckyraven.bartizan.attachment.AttachmentFixture;
+import org.luckyraven.bartizan.attachment.AttachmentService;
+import org.luckyraven.bartizan.attachment.AttachmentTag;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 import org.luckyraven.bartizan.support.PerStackNbtAccessor;
 import org.luckyraven.bartizan.api.support.WeaponFixtures;
@@ -20,6 +25,7 @@ import org.luckyraven.keystone.item.nbt.NbtBridge;
 import org.luckyraven.keystone.util.ChatUtil;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 
@@ -76,7 +82,7 @@ class WeaponItemApiTest {
 
 		service = new WeaponService(addon) {
 		};
-		api = new WeaponItemApiImpl(service);
+		api = new WeaponItemApiImpl(service, new AttachmentService(service, mock(AttachmentAddon.class)));
 	}
 
 	@AfterEach
@@ -153,6 +159,33 @@ class WeaponItemApiTest {
 	@DisplayName("cleanDisplayName is null for a stack carrying no weapon tag")
 	void cleanDisplayName_nullForANonWeaponStack() {
 		assertNull(api.cleanDisplayName(new ItemStack(Material.STONE)));
+	}
+
+	@Test
+	@DisplayName("attachments are copies in the order of the places; removeAttachment gives a new gun and keeps the input")
+	void attachments_listRemoveName(@TempDir Path folder) throws Exception {
+		try (AttachmentFixture server = new AttachmentFixture(folder, "rifle")) {
+			WeaponItemApi real = new WeaponItemApiImpl(server.service,
+			                                           new AttachmentService(server.service, server.attachments));
+			ItemStack gun = server.with(server.gun("rifle"), "grip", "compensator");
+
+			List<ItemStack> list = real.attachments(gun);
+			assertEquals(List.of("compensator", "grip"), list.stream().map(real::attachmentName).toList());
+			list.get(0).setAmount(5);
+			assertEquals(1, real.attachments(gun).get(0).getAmount());
+
+			ItemStack without = real.removeAttachment(gun, "grip");
+			assertNotSame(gun, without);
+			assertEquals(List.of("compensator"), List.copyOf(AttachmentTag.names(without).values()));
+			assertEquals(2, AttachmentTag.names(gun).size());
+
+			assertNull(real.removeAttachment(without, "grip"));
+			assertNull(real.removeAttachment(null, "grip"));
+			assertTrue(real.attachments(null).isEmpty());
+			assertTrue(real.attachments(server.loose("grip")).isEmpty());
+			assertNull(real.attachmentName(gun));
+			assertNull(real.attachmentName(null));
+		}
 	}
 
 }
