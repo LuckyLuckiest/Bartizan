@@ -39,6 +39,18 @@
 		"usage": "/bartizan ammo info <name>",
 		"description": "Shows the information of the held ammo or of the specified name."
 	},
+	"attachment_help": {
+		"usage": "/bartizan attachment help <page>",
+		"description": "Shows the specified page in the attachment menu."
+	},
+	"attachment_list": {
+		"usage": "/bartizan attachment list",
+		"description": "Shows all the available attachments."
+	},
+	"attachment_give": {
+		"usage": "/bartizan attachment give <player> <name> <amount>",
+		"description": "Gives the specified attachment to a player, if registered. Usable from console. Amount is capped at 2304 (36 stacks)."
+	},
 	"wearable_help": {
 		"usage": "/bartizan wearable help <page>",
 		"description": "Shows the specified page in the wearable menu."

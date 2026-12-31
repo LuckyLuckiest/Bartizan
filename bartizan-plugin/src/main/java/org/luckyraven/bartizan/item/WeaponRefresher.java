@@ -7,6 +7,7 @@ import org.jetbrains.annotations.Nullable;
 import org.luckyraven.keystone.item.ItemBuilder;
 import org.luckyraven.keystone.item.ItemRefresher;
 import org.luckyraven.bartizan.api.weapon.Weapon;
+import org.luckyraven.bartizan.attachment.AttachmentTag;
 import org.luckyraven.bartizan.weapon.WeaponService;
 import org.luckyraven.bartizan.api.weapon.WeaponTag;
 
@@ -43,6 +44,14 @@ public class WeaponRefresher implements ItemRefresher {
 
 		built.setAmount(source.getAmount());
 		return built;
+	}
+
+	/** A gun with attachments is shown as it is: a plain new one would lose them. */
+	@Override
+	@Nullable
+	public ItemStack decorate(ItemStack source, @Nullable Player context) {
+		if (!AttachmentTag.names(source).isEmpty()) return source.clone();
+		return ItemRefresher.super.decorate(source, context);
 	}
 
 }
