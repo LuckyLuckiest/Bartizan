@@ -1,0 +1,19 @@
+# Long scope. Click a gun with it in your inventory to put it on.
+# Change a number, save, then type /bartizan reload.
+Information:
+   Name: "&eLong scope"
+   Material: NAUTILUS_SHELL
+   Custom_Model_Data: 0       # look of the loose attachment, for a resource pack
+   Lore:
+      - "&7Aiming zooms one step closer."
+      - "&8Click a gun with it to put it on."
+   Gun_Line: "&7Long scope: &fzooms closer"
+   Gun_Custom_Model_Data: 0   # look of the gun while this is on it; 0 = no change
+Place: sight                  # muzzle, sight, grip, magazine; a gun holds one for each place
+Fits:                         # names of the gun files
+   - rifle
+   - golden_ak47
+   - steyr_aug
+Changes:                      # Add, Multiply or Set
+   Zoom:
+      Add: 1

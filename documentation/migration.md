@@ -900,3 +900,24 @@ same event silences the sounds of that event.
 - Bartizan alone, without a pack: the Minecraft sounds.
 - Another plugin's pack and no Gangland: the Minecraft sounds. If you put the gun sounds into that pack, set
   `Pack_Check: any_pack`.
+
+## 28. 0.7.7 → 0.7.8 — gun attachments
+
+Nothing to do. The server keeps working as it did, and no gun has an attachment until an admin gives one.
+
+### What you notice
+
+- Guns can take attachments. Five come with the plugin. The chapter "Attachments" in
+  [gun-files.md](gun-files.md) explains them.
+- A new command `/attachments` shows the page of the gun in your hand. Its permission is `bartizan.attachments`, and
+  everyone has it.
+- Attachments do not appear on their own. An admin gives them with `/bartizan attachment give`. Crafting comes in a later
+  version.
+
+### What is new on the server
+
+| New | What to do |
+|---|---|
+| The folder `plugins/Bartizan/attachment/` with five files | Nothing. The files come at the start |
+| New texts in `message/message_en.yml` (the block `Attachments:` and `Attachment:` under `Commands:`) | Nothing. If you have your own text file, the new texts come from the plugin until you add them |
+| Your gun files | Nothing |

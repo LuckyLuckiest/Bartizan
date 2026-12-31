@@ -49,7 +49,8 @@ class BartizanItemVocabularyAmmoClaimTest {
 		BartizanItemVocabulary vocabulary = new BartizanItemVocabulary(
 				mock(WeaponConverter.class), mock(AmmunitionConverter.class), mock(WearableConverter.class),
 				mock(WeaponItemSerializer.class), serializer, mock(WearableItemSerializer.class),
-				mock(WeaponRefresher.class), mock(WearableRefresher.class), new AmmunitionItemRefresher(manager));
+				mock(WeaponRefresher.class), mock(WearableRefresher.class), new AmmunitionItemRefresher(manager),
+				mock(AttachmentConverter.class), mock(AttachmentItemSerializer.class));
 
 		Map<ItemSerializer, Predicate<ItemStack>> claims = new HashMap<>();
 		vocabulary.contribute(new ItemVocabularyRegistrar() {

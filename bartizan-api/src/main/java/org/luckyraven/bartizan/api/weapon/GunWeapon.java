@@ -6,6 +6,7 @@ import org.bukkit.Material;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.luckyraven.bartizan.api.ammo.Ammunition;
+import org.luckyraven.bartizan.api.attachment.GunAttachments;
 import org.luckyraven.bartizan.api.weapon.SelectiveFire;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.bartizan.api.weapon.dto.AmmunitionData;
@@ -52,6 +53,8 @@ public class GunWeapon extends Weapon {
 	// every number under Stats as it was read, in the order of the file format
 	private Map<String, String> statNumbers = Map.of();
 	private NpcTrigger  npcTrigger  = new NpcTrigger(1, 5);
+	/** What hangs on this gun, as its item said at the last use. {@link #stats} already counts it. */
+	private GunAttachments attachments = GunAttachments.NONE;
 
 	/**
 	 * {@code Npc} of the gun file: what one pull of the trigger does for police and other computer players.
@@ -121,6 +124,12 @@ public class GunWeapon extends Weapon {
 	}
 
 	// --- Overrides ---
+
+	@Override
+	public int resolveCustomModelData(SkinState state) {
+		int look = attachments.customModelData();
+		return look > 0 ? look : super.resolveCustomModelData(state);
+	}
 
 	@Override
 	public GunWeapon copyWithUUID(UUID newUuid) {

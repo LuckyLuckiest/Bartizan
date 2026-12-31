@@ -29,7 +29,7 @@ class WeaponLoaderBundledNamesTest {
 			}
 		}
 
-		assertEquals(List.of("awp", "rifle"), WeaponLoader.bundledWeaponNames(jar.toUri().toURL()));
+		assertEquals(List.of("awp", "rifle"), WeaponLoader.bundledNames(jar.toUri().toURL(), "weapon"));
 	}
 
 	@Test
@@ -38,13 +38,13 @@ class WeaponLoaderBundledNamesTest {
 		Files.writeString(temp.resolve("weapon/knife.yml"), "");
 		Files.writeString(temp.resolve("weapon/notes.md"), "");
 
-		assertEquals(List.of("knife"), WeaponLoader.bundledWeaponNames(temp.toUri().toURL()));
+		assertEquals(List.of("knife"), WeaponLoader.bundledNames(temp.toUri().toURL(), "weapon"));
 	}
 
 	@Test
 	void everyShippedDefaultIsExpected() {
-		List<String> names = WeaponLoader.bundledWeaponNames(
-				WeaponLoader.class.getProtectionDomain().getCodeSource().getLocation());
+		List<String> names = WeaponLoader.bundledNames(
+				WeaponLoader.class.getProtectionDomain().getCodeSource().getLocation(), "weapon");
 
 		assertEquals(25, names.size(), names.toString());
 		assertTrue(names.containsAll(List.of("pistol", "awp", "golden_ak47", "arc_lance", "syringe_gun", "scout")));
@@ -52,6 +52,6 @@ class WeaponLoaderBundledNamesTest {
 
 	@Test
 	void missingCodeSourceIsEmpty() {
-		assertEquals(List.of(), WeaponLoader.bundledWeaponNames(null));
+		assertEquals(List.of(), WeaponLoader.bundledNames(null, "weapon"));
 	}
 }

@@ -5,6 +5,8 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.luckyraven.bartizan.api.weapon.Weapon;
 import org.luckyraven.keystone.bean.BeanLifecycle;
+import org.jetbrains.annotations.Nullable;
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
 import org.luckyraven.bartizan.configuration.WeaponAddon;
 
 /**
@@ -17,7 +19,11 @@ import org.luckyraven.bartizan.configuration.WeaponAddon;
 public class WeaponManager extends WeaponService implements BeanLifecycle {
 
 	public WeaponManager(WeaponAddon weaponAddon) {
-		super(weaponAddon);
+		this(weaponAddon, null);
+	}
+
+	public WeaponManager(WeaponAddon weaponAddon, @Nullable AttachmentAddon attachments) {
+		super(weaponAddon, attachments);
 	}
 
 	/**

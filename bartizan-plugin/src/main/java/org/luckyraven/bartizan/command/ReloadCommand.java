@@ -4,6 +4,7 @@ import lombok.CustomLog;
 import lombok.Getter;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
 import org.luckyraven.bartizan.Bartizan;
 import org.luckyraven.bartizan.bootstrap.BartizanContext;
 import org.luckyraven.bartizan.command.data.InformationManager;
@@ -73,7 +74,10 @@ public final class ReloadCommand extends Command {
 
 			WeaponLoader weapons = context.get(WeaponLoader.class);
 			if (commandSender instanceof Player && weapons != null) {
-				chatLines(weapons.getProblems(), BartizanMessages.RELOAD_MORE_PROBLEMS.toString())
+				List<String>    problems    = new ArrayList<>(weapons.getProblems());
+				AttachmentAddon attachments = context.get(AttachmentAddon.class);
+				if (attachments != null) problems.addAll(attachments.getProblems());
+				chatLines(problems, BartizanMessages.RELOAD_MORE_PROBLEMS.toString())
 						.forEach(line -> commandSender.sendMessage(BartizanChatUtil.color("&c") + line));
 			}
 		} catch (Throwable throwable) {

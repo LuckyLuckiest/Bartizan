@@ -9,6 +9,10 @@ import org.luckyraven.bartizan.item.AmmunitionConverter;
 import org.luckyraven.bartizan.item.AmmunitionItemRefresher;
 import org.luckyraven.bartizan.item.AmmunitionItemSerializer;
 import org.luckyraven.bartizan.item.BartizanItemVocabulary;
+import org.luckyraven.bartizan.attachment.AttachmentAddon;
+import org.luckyraven.bartizan.attachment.AttachmentService;
+import org.luckyraven.bartizan.item.AttachmentConverter;
+import org.luckyraven.bartizan.item.AttachmentItemSerializer;
 import org.luckyraven.bartizan.item.WeaponConverter;
 import org.luckyraven.bartizan.item.WeaponItemApiImpl;
 import org.luckyraven.bartizan.item.WeaponItemSerializer;
@@ -85,12 +89,22 @@ public final class ItemConfig {
 		return new AmmunitionItemRefresher(ammunitionManager);
 	}
 
+	@Bean
+	public AttachmentConverter attachmentConverter(AttachmentAddon attachmentAddon) {
+		return new AttachmentConverter(attachmentAddon);
+	}
+
+	@Bean
+	public AttachmentItemSerializer attachmentItemSerializer(AttachmentAddon attachmentAddon) {
+		return new AttachmentItemSerializer(attachmentAddon);
+	}
+
 	/**
 	 * {@link WeaponItemApi} — the cross-plugin build/compare/display-name helpers (bartizan.md §1.6(9)).
 	 */
 	@Bean
-	public WeaponItemApiImpl weaponItemApi(WeaponService weaponService) {
-		return new WeaponItemApiImpl(weaponService);
+	public WeaponItemApiImpl weaponItemApi(WeaponService weaponService, AttachmentService attachmentService) {
+		return new WeaponItemApiImpl(weaponService, attachmentService);
 	}
 
 	/**
@@ -109,12 +123,15 @@ public final class ItemConfig {
 	                                             WearableItemSerializer wearableItemSerializer,
 	                                             WeaponRefresher weaponRefresher,
 	                                             WearableRefresher wearableRefresher,
-	                                             AmmunitionItemRefresher ammunitionItemRefresher) {
+	                                             AmmunitionItemRefresher ammunitionItemRefresher,
+	                                             AttachmentConverter attachmentConverter,
+	                                             AttachmentItemSerializer attachmentItemSerializer) {
 		BartizanItemVocabulary vocabulary = new BartizanItemVocabulary(weaponConverter, ammunitionConverter,
 		                                                               wearableConverter, weaponItemSerializer,
 		                                                               ammunitionItemSerializer, wearableItemSerializer,
 		                                                               weaponRefresher, wearableRefresher,
-		                                                               ammunitionItemRefresher);
+		                                                               ammunitionItemRefresher, attachmentConverter,
+		                                                               attachmentItemSerializer);
 		Bukkit.getServicesManager().register(ItemVocabulary.class, vocabulary, bartizan, ServicePriority.Normal);
 		log.info("Item vocabulary published: {}", vocabulary.namespace());
 		return vocabulary;

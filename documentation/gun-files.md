@@ -401,6 +401,145 @@ hides the `(aimed)` after Accuracy.
 **See the numbers in the game:** `/bartizan weapon info <gun>` prints the numbers of a gun. `/bartizan reload` shows
 problems in the gun files in chat.
 
+## Attachments
+
+An attachment is a small item that changes one gun. A player puts it on the gun, and the numbers of the gun change
+while it is on. Every attachment is one file in `plugins/Bartizan/attachment/`. Bartizan ships five of them.
+
+### Put on and take off
+
+To put one on, pick it up and click the gun with it. The gun must be in your inventory. Left and right click both work.
+
+To take one off, right-click the gun with an empty cursor, or type `/attachments` while you hold the gun. The page
+lists the four places. Click a taken place to take its attachment off. It goes into your inventory, so you need a free
+slot for it. With a full inventory it stays on the gun.
+
+You cannot put one on or take one off in creative mode, or while the gun is reloading. A gun holds one attachment for
+each place. If the place is taken, take the old one off first. The game tells you why when it does not work.
+
+### The four places
+
+| Place | Shipped file |
+|---|---|
+| `muzzle` | `compensator.yml` |
+| `sight` | `red_dot.yml`, `long_scope.yml`, `night_scope.yml` |
+| `grip` | `grip.yml` |
+| `magazine` | none yet |
+
+### The shipped files
+
+| File (name on the item) | Place | What it does | Guns (gun file names) |
+|---|---|---|---|
+| `compensator.yml` (Compensator) | muzzle | Recoil times 0.7: the gun kicks 30% less | pistol, mp5, rifle, golden_ak47, steyr_aug, scout, awp |
+| `grip.yml` (Grip) | grip | Recoil times 0.8: the gun kicks 20% less | mp5, rifle, golden_ak47, steyr_aug, shotgun |
+| `red_dot.yml` (Red dot) | sight | Spread times 0.8: the bullets spread 20% less | pistol, mp5, rifle, golden_ak47, steyr_aug, revolver, shotgun |
+| `long_scope.yml` (Long scope) | sight | Zoom plus 1: aiming zooms one step closer | rifle, golden_ak47, steyr_aug |
+| `night_scope.yml` (Night scope) | sight | Night vision on while you aim | rifle, golden_ak47, steyr_aug, scout, awp |
+
+### Write your own file
+
+Copy a shipped file, change it, save it, and type `/bartizan reload`. This file has every key:
+
+```yaml
+# Brake: a muzzle attachment. Save it as attachment/brake.yml
+Information:
+   Name: "&eBrake"                        # name on the item (optional; default: the file name)
+   Material: IRON_NUGGET                  # the loose item (required); not a block, food, fuel or tool
+   Custom_Model_Data: 0                   # look of the loose item, for a resource pack; 0 = none
+   Lore:                                  # lines under the name on the item (optional)
+      - "&7The gun kicks 10% less."
+      - "&8Click a gun with it to put it on."
+   Gun_Line: "&7Brake: &fkicks 10% less"  # line on the gun (optional); "" = none
+   Gun_Custom_Model_Data: 0               # look of the gun while it is on; 0 = no change
+Place: muzzle                             # muzzle, sight, grip or magazine (required)
+Fits:                                     # gun file names (required, at least one)
+   - pistol
+   - rifle
+Changes:                                  # the numbers it changes (optional)
+   Recoil:
+      Multiply: 0.9                       # Set, Multiply or Add; exactly one for each number
+```
+
+`Gun_Custom_Model_Data` wins over the skin of the gun. A number above 0 is the look the gun gets while the attachment
+is on it.
+
+### The numbers you can change
+
+| Key | What it is | Lowest | Highest |
+|---|---|---|---|
+| `Damage` | damage of one bullet in the body, up close | 0 | 1000 |
+| `Range` | blocks until the bullet ends | 1 | 300 |
+| `Head` | times the damage in the head | 0 | 20 |
+| `Armor_Piercing` | 0 = armour protects fully, 1 = armour does nothing | 0 | 1 |
+| `Fire_Rate` | rounds a minute | 1 | 1200 |
+| `Reload_Time` | seconds | 0 | 120 |
+| `Aim_Time` | seconds to raise the gun and aim exactly | 0 | 10 |
+| `Zoom` | 0 = no zoom | 0 | 5 |
+| `Spread` | factor on the whole spread | 0 | 10 |
+| `Recoil` | degrees the view goes up with every shot | 0 | 45 |
+| `Night_Vision` | only `Set: true` or `Set: false` | | |
+
+Every number starts from the number of the gun. `Spread` starts from 1.
+
+`Zoom` and `Night_Vision` need a gun that can aim. A gun without a scope leaves them out. A spyglass (the scout) has a
+fixed zoom, so `Zoom` does nothing on it.
+
+### How the numbers come together
+
+1. Every `Set` replaces the number of the gun.
+2. Every `Multiply` multiplies it.
+3. Every `Add` adds to it.
+4. The result is kept between the lowest and the highest number of the table.
+
+The order of the attachments does not matter. Example: a gun has Recoil 1.0. The compensator is `Multiply: 0.7` and
+the grip is `Multiply: 0.8`. Then 1.0 x 0.7 x 0.8 = 0.56, so the gun has Recoil 0.56.
+
+### Keys that do nothing yet
+
+`Magazine`, `Move_Speed`, `Players_Hear`, `Police_Hear`, `Shots` and `Muzzle_Flash` are not used yet. You can keep them
+in a file. The console says the line does nothing, and the rest of the file works.
+
+### A mistake in a file
+
+| Mistake | What happens |
+|---|---|
+| Broken YAML, or `Place`, `Fits`, `Information` or `Material` missing or wrong | The attachment is not loaded |
+| A `Material` that is a block, food, fuel or tool, or does not exist on the server | The attachment is not loaded |
+| A `Changes` key that is no number (a typo), a number that is not a number, or not exactly one of Set, Multiply or Add | The attachment is not loaded |
+| `Night_Vision` with anything but `true` or `false` | The attachment is not loaded |
+| An unknown gun name in `Fits` | That gun is left out. The other guns still count |
+| `Zoom` or `Night_Vision` on a gun that cannot aim | That gun is left out |
+| One of the keys that do nothing yet | A warning. The rest of the file works |
+| Two files with the same name (`Long scope.yml` and `long_scope.yml`) | The second one is not loaded |
+| A number above its highest or below its lowest | Not an error. The highest or lowest is used |
+
+The console and `/bartizan reload` say which file and which line is wrong.
+
+### Updates of the shipped files
+
+- You never changed a shipped file: it becomes the new version by itself when Bartizan has one.
+- You changed it: yours stays. The new version lies beside it as `name.yml.new`. That file is not loaded.
+- You deleted it: it stays deleted. To get it back, delete its line in `delivered.txt` in the plugin folder, and restart.
+- You deleted every file in `attachment/`: all the shipped files come back at the next start or `/bartizan reload`. To
+  have no attachments at all, leave one other file in the folder, for example an empty `none.txt`.
+
+### When a file is gone
+
+A gun keeps the attachment, even when its file is gone. The attachment does nothing while the file is missing. The
+place stays taken, and you cannot take the attachment off. The page shows it in red with "Missing on this server. It
+comes back with its file." When the file is back, the attachment works again.
+
+### Buying
+
+A gun with an attachment on it is not bought by signs, shops or traders. Take all the attachments off first.
+
+### Commands
+
+- `/attachments`: the page of the gun in your hand. Everyone has it.
+- `/bartizan attachment list`: the attachments that are loaded (admin).
+- `/bartizan attachment give <player> <name> <amount>`: gives loose attachments (admin). The name is the file name without
+  `.yml`.
+
 ## A wrong number
 
 A wrong number never breaks a gun. The console says which file, which line and what is used instead.

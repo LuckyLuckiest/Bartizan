@@ -20,11 +20,11 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The lines Bartizan writes under the own lore of a gun: six bars and the magazine. */
+/** The lines Bartizan writes under the own lore of a gun: six bars, the magazine and what is attached. */
 public final class GunItemLines {
 
 	/** Our lines as written, kept on the item: the next write finds them by it, other plugins' lines stay. */
-	static final NamespacedKey LINES = NamespacedKey.fromString("bartizan:lines");
+	public static final NamespacedKey LINES = NamespacedKey.fromString("bartizan:lines");
 
 	private static final int    MARKS         = 20;
 	private static final double PLAYER_HEALTH = 20;
@@ -126,6 +126,8 @@ public final class GunItemLines {
 		lines.add((oneByOne ? BartizanMessages.GUN_MAGAZINE_ONE_BY_ONE : BartizanMessages.GUN_MAGAZINE).toString()
 				          .replace("%magazine%", String.valueOf(gun.getMagazineSize()))
 				          .replace("%reload%", number(gun.getReloadSeconds())));
+
+		lines.addAll(gun.getAttachments().lines());
 
 		lines.removeIf(String::isEmpty);
 		if (!lines.isEmpty() && gun.getLore() != null && !gun.getLore().isEmpty()) lines.add(0, "");

@@ -1,0 +1,21 @@
+# Night scope. Click a gun with it in your inventory to put it on.
+# Change a number, save, then type /bartizan reload.
+Information:
+   Name: "&eNight scope"
+   Material: PRISMARINE_CRYSTALS
+   Custom_Model_Data: 0       # look of the loose attachment, for a resource pack
+   Lore:
+      - "&7You see in the dark while you aim."
+      - "&8Click a gun with it to put it on."
+   Gun_Line: "&7Night scope: &fsee in the dark"
+   Gun_Custom_Model_Data: 0   # look of the gun while this is on it; 0 = no change
+Place: sight                  # muzzle, sight, grip, magazine; a gun holds one for each place
+Fits:                         # names of the gun files
+   - rifle
+   - golden_ak47
+   - steyr_aug
+   - scout
+   - awp
+Changes:                      # Add, Multiply or Set
+   Night_Vision:
+      Set: true

@@ -622,3 +622,19 @@ This one breaks: a sound type is removed and replaced. Server owner side: `docum
 - `Weapon#getSoundData` and the class `SoundData`. Read the sounds with `Weapon#getSounds()` instead.
 - The old sound blocks of a gun file (`Shoot.Sound`, `Reload.Sound`, `Scope.Sound`) are no longer a place to read
   from in code. The files still load: their sounds go into the new sheet.
+
+## 0.7.8 API delta
+
+Only additions.
+
+### New
+
+| Member | What it does |
+|---|---|
+| `GunWeapon#getAttachments()` | Returns the `GunAttachments` of the gun: what is on it |
+| `WeaponItemApi#attachments(gun)` | Copies of the attachments on a gun item (muzzle, sight, grip, magazine), with tags and lines of other plugins. Empty for everything else |
+| `WeaponItemApi#removeAttachment(gun, name)` | A new gun without it, the given one is not changed. `null` when it is not on this gun, its file is missing or a reload is running: leave the gun as it is |
+| `WeaponItemApi#attachmentName(item)` | The name of a loose attachment, `null` for every other item |
+
+The item text `attachment:<name>` gives a loose attachment. A gun with attachments reads as `rifle+compensator+grip`,
+which no converter builds: it is never traded as a plain `weapon:rifle`.

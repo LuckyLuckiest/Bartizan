@@ -363,10 +363,16 @@ public class WeaponAddon {
 		                                    recoil.get("Power_Up").asDouble().orDefault(0.0)));
 	}
 
+	/** Also after an attachment changed {@code Aim_Time}. */
+	public static void applyDrawTime(GunWeapon gun) {
+		HandlingData handling = gun.getHandlingData();
+		if (handling != null) handling.setEquipDelay((int) Math.round(gun.getStats().get(GunStat.AIM_TIME) * 20));
+	}
+
 	/** {@code Aim_Time} and {@code Move_Speed} work through what every weapon has: the draw delay and an attribute. */
 	private static void applyGunHandling(GunWeapon gun) {
 		HandlingData handling = gun.getHandlingData();
-		handling.setEquipDelay((int) Math.round(gun.getStats().get(GunStat.AIM_TIME) * 20));
+		applyDrawTime(gun);
 
 		// also when it is 0, so that the old speed goes off the guns players already have
 		double speed = gun.getStats().get(GunStat.MOVE_SPEED) / 100 - 1;

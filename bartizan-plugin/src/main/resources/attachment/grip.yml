@@ -1,0 +1,21 @@
+# Grip. Click a gun with it in your inventory to put it on.
+# Change a number, save, then type /bartizan reload.
+Information:
+   Name: "&eGrip"
+   Material: SHULKER_SHELL
+   Custom_Model_Data: 0       # look of the loose attachment, for a resource pack
+   Lore:
+      - "&7The gun kicks 20% less."
+      - "&8Click a gun with it to put it on."
+   Gun_Line: "&7Grip: &fkicks 20% less"
+   Gun_Custom_Model_Data: 0   # look of the gun while this is on it; 0 = no change
+Place: grip                   # muzzle, sight, grip, magazine; a gun holds one for each place
+Fits:                         # names of the gun files
+   - mp5
+   - rifle
+   - golden_ak47
+   - steyr_aug
+   - shotgun
+Changes:                      # Add, Multiply or Set
+   Recoil:
+      Multiply: 0.8

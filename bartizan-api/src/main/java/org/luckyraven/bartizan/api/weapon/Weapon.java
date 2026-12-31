@@ -229,7 +229,8 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 		scopeData.setCurrentStack(0);
 
 		removeEffect(player, XPotion.SLOWNESS);
-		if (scopeData.isNightVision()) {
+		if (scopeData.isNightVisionGiven()) {
+			scopeData.setNightVisionGiven(false);
 			removeEffect(player, XPotion.NIGHT_VISION);
 		}
 	}
@@ -251,7 +252,8 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 			scope(player, true);
 
 			if (scopeData.isNightVision()) {
-				applyEffect(player, XPotion.NIGHT_VISION, 0);
+				scopeData.setNightVisionGiven(true);
+			applyEffect(player, XPotion.NIGHT_VISION, 0);
 			}
 
 			// Scope.Shoot_Delay_After_Scope: mirrors Reload.Shoot_Delay_After_Reload's lock (Reload#endReloading).
@@ -849,6 +851,7 @@ public abstract class Weapon implements Cloneable, Comparable<Weapon> {
 
 		if (this.scopeData != null) {
 			this.scopeData.setScoped(false);
+			this.scopeData.setNightVisionGiven(false);
 			this.scopeData.setCurrentStack(0);
 		}
 
