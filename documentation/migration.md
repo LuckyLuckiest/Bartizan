@@ -919,5 +919,5 @@ Nothing to do. The server keeps working as it did, and no gun has an attachment 
 | New | What to do |
 |---|---|
 | The folder `plugins/Bartizan/attachment/` with five files | Nothing. The files come at the start |
-| New texts in `message/message_en.yml` (the block `Attachments:` and `Attachment:` under `Commands:`) | Nothing, if you did not change that file. If you did, copy these blocks from the new file |
+| New texts in `message/message_en.yml` (the block `Attachments:` and `Attachment:` under `Commands:`) | Nothing. If you have your own text file, the new texts come from the plugin until you add them |
 | Your gun files | Nothing |
