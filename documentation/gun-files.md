@@ -515,7 +515,7 @@ in a file. The console says the line does nothing, and the rest of the file work
 
 The console and `/bartizan reload` say which file and which line is wrong.
 
-### The shipped files
+### Updates of the shipped files
 
 - You never changed a shipped file: it becomes the new version by itself when Bartizan has one.
 - You changed it: yours stays. The new version lies beside it as `name.yml.new`. That file is not loaded.

@@ -911,7 +911,7 @@ Nothing to do. The server keeps working as it did, and no gun has an attachment 
   [gun-files.md](gun-files.md) explains them.
 - A new command `/attachments` shows the page of the gun in your hand. Its permission is `bartizan.attachments`, and
   everyone has it.
-- Nobody gets attachments by himself. An admin gives them with `/bartizan attachment give`. Crafting comes in a later
+- Attachments do not appear on their own. An admin gives them with `/bartizan attachment give`. Crafting comes in a later
   version.
 
 ### What is new on the server
